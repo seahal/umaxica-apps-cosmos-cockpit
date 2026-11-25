@@ -9,9 +9,12 @@ module Base
         # RP from current org-authority state; no browser session or cookie takes part.
         class TechCapabilityChecksController < ActionController::API
           include ::DefaultNoStore
+          include ::FqdnAvailabilityGate
 
-          prepend_before_action :apply_default_no_store
           include ::RateLimit
+
+          ensure_fqdn_gate_first!
+          prepend_before_action :apply_default_no_store
 
           AUTHENTICATION_MODE = :open
 

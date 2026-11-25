@@ -60,7 +60,7 @@ class Base::Org::Support::SessionRevocationsTest < ActionDispatch::IntegrationTe
     assert_not SupportClientPolicy.new(@other, user: @operator).apply(:show?)
   end
 
-  test "Governance account listing remains available while Access-owned session reads and revocation fail closed" do
+  test "Governance account pages remain available while a revocation without step-up is challenged" do
     [OperatorCapabilityGrant::SUPPORT_ACCOUNT_READ_APP,
      OperatorCapabilityGrant::SUPPORT_SESSION_REVOKE_APP,].each do |capability|
       OperatorCapabilityGrant.create!(
@@ -74,9 +74,8 @@ class Base::Org::Support::SessionRevocationsTest < ActionDispatch::IntegrationTe
 
     get base_org_support_client_url(@client.public_id, ri: "jp", host: @host), headers: headers
 
-    assert_response :service_unavailable
-    assert_nil response.location
-    assert_not_includes response.body, @client.public_id
+    assert_response :success
+    assert_includes response.body, @client.public_id
 
     get base_org_support_client_revocation_url(@client.public_id, SecureRandom.uuid, ri: "jp", host: @host),
         headers: headers
@@ -94,7 +93,7 @@ class Base::Org::Support::SessionRevocationsTest < ActionDispatch::IntegrationTe
          params: { reason_code: "security_incident", ticket_id: "ticket-1", operation_id: SecureRandom.uuid },
          headers: headers
 
-    assert_response :service_unavailable
+    assert_response :unauthorized
     assert_equal before, @client.reload.attributes
     assert_equal before_audits, Chronicle.where(action: "support.session.revoked").count
   end

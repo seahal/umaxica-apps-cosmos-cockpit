@@ -157,6 +157,12 @@ Current identity authority decision:
   withdrawal deadlines use an immutable policy, persisted confirmation timestamps, and strict
   development/test-only overrides. Operator timing remains separate.
 
+- `adr/client-withdrawal-identity-closure-after-owned-resource-deletion.md` — **Accepted
+  (2026-11-23), not implemented.** App withdrawal logically deletes the Client (Identity) only and
+  requires zero owned Personas, Organizations and Avatars in owner-resolvable states (operator-held
+  states never block); sign-up resources become ordinary owner-renameable and owner-deletable
+  resources, and recovery restores only the Client.
+
 - `adr/email-sign-in-otp-ceremony-binding-and-risk-acceptance.md` — accepted APP/COM Email Sign-In
   ceremony/continuity binding target, one-time consumption and resend invariants, and limited
   browser-secret theft/external-mailbox risk acceptances (2026-10-11); conformity is unverified and
@@ -314,6 +320,10 @@ Superseded IdP/RP-centered ADRs:
 - `adr/oidc-claims-decision.md`
 - `adr/base-api-authority-governance-issued-token.md` — Base API calls use a short-lived
   Governance-signed token derived from the RP session, not an Access-issued Access Token.
+  Superseded for Base App and Base Org calls (not the Tech capability check) by `adr/governance-in-request-authorization.md`.
+- `adr/governance-in-request-authorization.md` — **Accepted (2026-11-20), implementation pending.**
+  Governance authorizes and performs its own work inside the browser request with the verified RP
+  session; no self HTTP calls and no Base API token for them.
 - `adr/oidc-authn-hardening-implementation-decisions.md`
 - `adr/refresh-revoke-aal-downgrade-and-replay-hardening.md`
 - `adr/logout-primitive-and-composition.md`

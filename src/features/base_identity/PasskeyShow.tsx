@@ -1,9 +1,13 @@
+import { router } from "@inertiajs/react";
+
 import Page from "@/components/ui/Page";
 
 type Props = {
   title: string;
   description: string;
   back_link: { label: string; href: string };
+  edit_link?: { label: string; href: string };
+  removal?: { action: string; label: string; confirmation: string } | { blocked_reason: string };
   passkey: {
     description: string;
     description_label: string;
@@ -12,7 +16,14 @@ type Props = {
   };
 };
 
-export default function PasskeyShow({ title, description, back_link: backLink, passkey }: Props) {
+export default function PasskeyShow({
+  title,
+  description,
+  back_link: backLink,
+  edit_link: editLink,
+  removal,
+  passkey,
+}: Props) {
   return (
     <Page
       title={title}
@@ -34,6 +45,21 @@ export default function PasskeyShow({ title, description, back_link: backLink, p
           <dd>{passkey.last_used_at ?? "-"}</dd>
         </div>
       </dl>
+      {editLink ? <a href={editLink.href}>{editLink.label}</a> : null}
+      {removal && "action" in removal ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(removal.confirmation)) {
+              router.delete(removal.action);
+            }
+          }}
+        >
+          {removal.label}
+        </button>
+      ) : removal ? (
+        <p>{removal.blocked_reason}</p>
+      ) : null}
     </Page>
   );
 }

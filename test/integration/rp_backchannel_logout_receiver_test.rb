@@ -5,6 +5,28 @@ require "test_helper"
 class RpBackchannelLogoutReceiverTest < ActionDispatch::IntegrationTest
   include OutboundHttpStub
 
+  setup do
+    hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+    @visa_discovery_issuers =
+      [hosts.visa_service.host, hosts.visa_staff.host].map do |host|
+        issuer = Oidc::AcmeServiceOrigin.from_configured_host(host, default_scheme: "https").origin
+        OidcOpDiscoveryClient::CACHE.write(
+          issuer,
+          {
+            "pushed_authorization_request_endpoint" => "#{issuer}/oauth/par",
+            "token_endpoint" => "#{issuer}/oauth/token",
+            "jwks_uri" => "#{issuer}/.well-known/jwks.json",
+            "end_session_endpoint" => "#{issuer}/oidc/logout",
+          },
+        )
+        issuer
+      end
+  end
+
+  teardown do
+    @visa_discovery_issuers.each { |issuer| OidcOpDiscoveryClient::CACHE.delete(issuer) }
+  end
+
   test "a Visa Logout Token tombstones its sid and revokes matching local sessions before 200" do
     host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
     https!

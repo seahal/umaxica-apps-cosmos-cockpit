@@ -109,6 +109,14 @@ Confirmed, unclaimed, unrevoked and undiscarded rows contribute to active capaci
 candidates do not authenticate. Account availability is a separate login condition and does not
 erase the active count.
 
+The account failure counter advances only after all available credentials for the resolved Client
+reject a submitted Secret. It does not gate a matching Secret, so another actor's wrong guesses
+cannot deny the owner a valid sign-in. After five failures in one minute, further guesses are still
+checked and invalid values receive the ordinary generic refusal; the account counter does not
+throttle comparisons. The independent identifier and IP limits remain. This tradeoff relies on the
+server-generated Secret's 32-character Base58 entropy and is recorded in the
+[credential response decision](../../adr/credential-response-nondisclosure.md#account-failure-accounting-amendment-2026-11-23).
+
 The old app Secret kind/status tables and usage counters are absent from the new disposable-DB
 schema. The migration does not convert legacy values. Current migration-based reconstruction passed
 across a new 20-owner disposable fleet, with no pending versions. A separate Source reconstruction

@@ -17,15 +17,16 @@ describe("base app groups page", () => {
     expect(html).toContain("Groups");
     expect(html).toContain("No groups");
   });
-  it("links each authorized group to its GET detail without an Inertia visit", () => {
+  it("links each authorized group to its organization-scoped detail", () => {
+    const href = "/organizations/org-1/groups/group-1?ri=jp";
     const html = renderToStaticMarkup(
       <GroupsIndex
         title="Groups"
         empty_message="No groups"
-        groups={[{ public_id: "group-1", name: "My group", href: "/groups/group-1?ri=jp" }]}
+        groups={[{ public_id: "group-1", name: "My group", href }]}
       />,
     );
-    expect(html).toContain('href="/groups/group-1?ri=jp"');
+    expect(html).toContain('href="/organizations/org-1/groups/group-1?ri=jp"');
     expect(html).toContain("My group");
     expect(html).not.toContain("No groups");
   });

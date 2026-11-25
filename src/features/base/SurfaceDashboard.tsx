@@ -1,5 +1,10 @@
 import Card from "@/components/ui/Card";
+import NavList from "@/components/ui/NavList";
 import Page, { type PageUpLink } from "@/components/ui/Page";
+import {
+  SocialIdentityProviders,
+  type SocialIdentityProvider,
+} from "@/features/identity/SocialIdentitiesIndex";
 // Base dashboard and identity hub sections are resolved by the owning controller.
 
 export type DashboardItem = {
@@ -21,6 +26,7 @@ export type DashboardSection = {
   };
   items?: DashboardItem[];
   groups?: DashboardGroup[];
+  providers?: SocialIdentityProvider[];
 };
 
 export type SurfaceDashboardProps = {
@@ -31,30 +37,8 @@ export type SurfaceDashboardProps = {
   up_link?: PageUpLink | null;
 };
 
-function linkList(items: DashboardItem[]) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {items.map((item) => (
-        <li
-          key={item.label}
-          className="text-base"
-        >
-          {item.href ? (
-            <a
-              href={item.href}
-              className="ui-text-link text-fg underline underline-offset-4 hover:underline"
-            >
-              {item.label}
-            </a>
-          ) : (
-            <span className="text-fg-muted">{item.label}</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
+// Destinations stay document visits: a hub links to screens that are not all Inertia pages
+// (standalone ceremonies, ERB documents), and an Inertia visit to one of those would fail.
 export default function SurfaceDashboard({
   title,
   description,
@@ -69,37 +53,45 @@ export default function SurfaceDashboard({
       upVisit="inertia"
     >
       {sections.map((section) => (
-        <Card
+        <section
           key={section.heading}
-          heading={section.heading}
+          className="flex flex-col gap-3"
         >
+          <h2 className="text-base font-semibold text-fg">{section.heading}</h2>
+
           {section.current_identity ? (
-            <div className="mb-2 flex items-center gap-2">
-              {section.current_identity.avatar_image ? (
-                <img
-                  src={section.current_identity.avatar_image.src}
-                  alt=""
-                  width={32}
-                  height={32}
-                  className="size-8 rounded-full object-cover"
-                />
-              ) : null}
-              <p className="text-base font-medium text-fg">
-                {section.current_identity.display_name}
-              </p>
-            </div>
+            <Card>
+              <div className="flex items-center gap-3">
+                {section.current_identity.avatar_image ? (
+                  <img
+                    src={section.current_identity.avatar_image.src}
+                    alt=""
+                    width={40}
+                    height={40}
+                    className="size-10 shrink-0 rounded-full object-cover"
+                  />
+                ) : null}
+                <p className="min-w-0 wrap-anywhere text-base font-semibold text-fg">
+                  {section.current_identity.display_name}
+                </p>
+              </div>
+            </Card>
           ) : null}
+
+          {section.providers ? <SocialIdentityProviders providers={section.providers} /> : null}
+
           {section.groups?.map((group) => (
             <div
               key={group.heading}
-              className="flex flex-col gap-1"
+              className="flex flex-col gap-2"
             >
-              <h3 className="text-base font-medium text-fg">{group.heading}</h3>
-              {linkList(group.items)}
+              <h3 className="text-sm font-medium text-fg-muted">{group.heading}</h3>
+              <NavList items={group.items} />
             </div>
           ))}
-          {section.items && section.items.length > 0 ? linkList(section.items) : null}
-        </Card>
+
+          {section.items && section.items.length > 0 ? <NavList items={section.items} /> : null}
+        </section>
       ))}
     </Page>
   );

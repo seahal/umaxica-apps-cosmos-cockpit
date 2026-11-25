@@ -29,3 +29,17 @@ reading only; nothing was run). Related earlier items:
   state lands on and how the user returns.
 - Whether early erasure is offered at all before final deletion, and the status page's entry.
 - Whether the hub should show a recovery entry for affected accounts only.
+
+## Proposed Base App withdrawal routes
+
+Move the Client withdrawal flow on `www.umaxica.app` from `/identity/withdrawal` to
+`/withdrawal`, with `GET /withdrawal/new?ri=jp` as the entry URL for the JP region.
+Client withdrawal also checks Avatar eligibility and pending transfers, so the route should
+reflect the scope of the Client-level workflow. The Identity hub can continue to link to it.
+See the [Client withdrawal and exit specification](../../specs/client-withdrawal-exit/spec.md)
+for the accepted lifecycle.
+
+If approved, move the checklist, confirmation, start, confirm, and cancel routes together.
+Update entry links, form actions, and step-up return targets, preserving the `ri` parameter
+where applicable. Preserve the existing authorization and step-up requirements and the
+separate exit surface.

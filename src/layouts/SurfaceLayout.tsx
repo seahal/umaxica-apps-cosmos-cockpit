@@ -20,12 +20,14 @@ import { useEffect, type ReactNode } from "react";
 import CookieBanner from "@/components/chrome/CookieBanner";
 import ThemeControls from "@/components/chrome/ThemeControls";
 import DocumentLocale from "@/components/ui/DocumentLocale";
+import { csrfToken } from "@/lib/csrf";
 import type { SharedProps } from "@/types/inertia";
 
 const SHELL = "mx-auto w-full max-w-4xl px-4 sm:px-6";
 
 const NAV_LINK =
-  "ui-text-link text-base text-fg-muted underline underline-offset-4 hover:text-fg hover:underline";
+  "inline-flex min-h-10 items-center rounded-full bg-[var(--ui-fill)] px-4 py-1.5 text-sm font-medium text-fg " +
+  "no-underline transition-colors hover:bg-[var(--ui-fill-hover)]";
 
 export default function SurfaceLayout({ children }: { children: ReactNode }) {
   const { chrome, clear_history: clearHistory } = usePage<SharedProps>().props;
@@ -58,7 +60,7 @@ export default function SurfaceLayout({ children }: { children: ReactNode }) {
   return (
     <DocumentLocale>
       <div className="flex min-h-screen flex-col">
-        <header className="border-b border-line bg-surface">
+        <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
           {chrome.banner ? (
             <section
               aria-label={chrome.banner.title ?? informationLabel}
@@ -74,19 +76,21 @@ export default function SurfaceLayout({ children }: { children: ReactNode }) {
           ) : null}
 
           <div
-            className={`${SHELL} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3`}
+            className={`${SHELL} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5`}
           >
-            <p className="flex flex-wrap items-baseline gap-x-2 text-base font-semibold text-fg">
+            <p className="flex flex-wrap items-center gap-x-2 text-base font-bold tracking-tight text-fg">
               <a
                 href={chrome.brand.href}
-                className="ui-text-link underline-offset-4 hover:underline"
+                className="no-underline hover:opacity-80"
               >
                 {chrome.brand.name}
               </a>
               {chrome.family_label ? (
-                <span className="font-normal text-fg-muted">{chrome.family_label}</span>
+                <span className="font-medium text-fg-muted">{chrome.family_label}</span>
               ) : null}
-              <span className="text-sm font-normal text-fg-muted">({chrome.surface})</span>
+              <span className="rounded-full bg-[var(--ui-fill)] px-2.5 py-0.5 text-sm font-medium text-fg-muted">
+                ({chrome.surface})
+              </span>
             </p>
 
             {chrome.account_navigation ? (
@@ -94,12 +98,32 @@ export default function SurfaceLayout({ children }: { children: ReactNode }) {
                 <ul className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
                   {chrome.account_navigation.links.map((link) => (
                     <li key={link.href}>
-                      <a
-                        href={link.href}
-                        className={NAV_LINK}
-                      >
-                        {link.label}
-                      </a>
+                      {chrome.account_navigation?.signed_in ? (
+                        <form
+                          action={link.href}
+                          method="post"
+                          data-turbo="false"
+                        >
+                          <input
+                            type="hidden"
+                            name="authenticity_token"
+                            value={csrfToken()}
+                          />
+                          <button
+                            type="submit"
+                            className={NAV_LINK}
+                          >
+                            {link.label}
+                          </button>
+                        </form>
+                      ) : (
+                        <a
+                          href={link.href}
+                          className={NAV_LINK}
+                        >
+                          {link.label}
+                        </a>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -111,7 +135,7 @@ export default function SurfaceLayout({ children }: { children: ReactNode }) {
         <main
           id="main"
           tabIndex={-1}
-          className="grow py-10 sm:py-14"
+          className="grow py-8 sm:py-12"
         >
           <div className={SHELL}>{children}</div>
         </main>

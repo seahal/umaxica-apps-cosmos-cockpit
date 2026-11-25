@@ -2,14 +2,13 @@
 
 require "test_helper"
 require_relative "../../support/rp_cell_session_helper"
+require_relative "../../support/outbound_http_stub"
 
-# Base ordinary step-up stays RP-local, but its retired OIDC authorization endpoint makes starts
-# unavailable until an owned provider exists. Refusal must leave no partial request or audit state.
 class BaseStepUpIntentAuthorityTest < ActionDispatch::IntegrationTest
   include RpCellSessionHelper
+  include OutboundHttpStub
 
   self.fixture_table_names = []
-
   test "APP ordinary verification fails closed when its authorization endpoint is unavailable" do
     actor = Client.create!(
       security_mode_id: SecurityModeConfigurable::NORMAL,
@@ -42,13 +41,28 @@ class BaseStepUpIntentAuthorityTest < ActionDispatch::IntegrationTest
       states_before = RpStepUpState.where(rp_session:).count
       outbox_before = RpStepUpAuditOutbox.count
 
-      post base_app_verification_path(ri: "jp"),
-           params: { return_target: "/settings/birthdate" },
-           headers: headers.merge("Origin" => "https://#{base_host}", "Sec-Fetch-Site" => "same-origin")
+      visa =
+        Faraday::Adapter::Test::Stubs.new do |stub|
+          stub.get("/.well-known/openid-configuration") { raise Faraday::ConnectionFailed, "Visa unavailable" }
+        end
+      stub_outbound_http(visa) do
+        post base_app_verification_path(ri: "jp"), params: { return_target: "/settings/birthdate" }, headers:
+      end
 
       assert_response :service_unavailable
-      assert_equal states_before, RpStepUpState.where(rp_session:).count
-      assert_equal outbox_before, RpStepUpAuditOutbox.count
+      visa.verify_stubbed_calls
+
+      assert_equal states_before + 1, RpStepUpState.where(rp_session:).count
+      assert_equal outbox_before + 2, RpStepUpAuditOutbox.count
     end
+  end
+
+  private
+
+  def seed_rp_browser_session(client:, actor:, sid:, absolute_expires_at:)
+    seed_rp_cell_session(
+      cell: RpCellBinding.for_client(client.client_id), issuer: rp_test_issuer_for(client),
+      subject: actor.public_id, sid:, absolute_expires_at:,
+    )
   end
 end

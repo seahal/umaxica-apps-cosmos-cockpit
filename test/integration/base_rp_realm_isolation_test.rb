@@ -10,63 +10,23 @@ class BaseRpRealmIsolationTest < ActionDispatch::IntegrationTest
   ORG_CLIENT_ID = RpCellBinding.fetch("rp_base_org").client_id
   APP_HOST = Rails.configuration.x.boot_config.fetch(:hosts).base_service.host
   ORG_HOST = Rails.configuration.x.boot_config.fetch(:hosts).base_staff.host
-  APP_VISA_ISSUER = "https://visa.umaxica.app"
-  ORG_VISA_ISSUER = "https://visa.umaxica.org"
-  PENDING_FLOWS_KEY = OidcSsoInitiator::OIDC_PENDING_FLOWS_SESSION_KEY
+  %i(app org).each do |realm|
+    test "#{realm} rejects the other realm's opaque state before exchanging the code" do
+      other_realm = (realm == :app) ? :org : :app
+      handle = SecureRandom.urlsafe_base64(32)
+      state, attempt = pending_attempt(other_realm, handle:)
 
-  test "each Base callback rejects state signed for the other RP client" do
-    [
-      { host: ORG_HOST, issuer: ORG_VISA_ISSUER, state_client_id: APP_CLIENT_ID },
-      { host: APP_HOST, issuer: APP_VISA_ISSUER, state_client_id: ORG_CLIENT_ID },
-    ].each do |scenario|
-      state, = OidcStateJwt.issue(client_id: scenario.fetch(:state_client_id), target_link_uri: nil)
-      host! scenario.fetch(:host)
-
-      get "/oidc/callback", params: { state:, iss: scenario.fetch(:issuer), code: "one-time-code" }
-
-      assert_response :see_other
-      assert_equal "/sign/interruption", URI.parse(response.location).request_uri
+      assert_refused_callback(realm, handle:, state:, issuer: visa_origin(realm).origin)
+      assert_equal "pending", attempt.reload.status
     end
-  end
 
-  test "each Base callback rejects the other realm's Visa issuer before reading the ID Token" do
-    [
-      {
-        host: APP_HOST,
-        client_id: APP_CLIENT_ID,
-        expected_issuer: APP_VISA_ISSUER,
-        presented_issuer: ORG_VISA_ISSUER,
-      },
-      {
-        host: ORG_HOST,
-        client_id: ORG_CLIENT_ID,
-        expected_issuer: ORG_VISA_ISSUER,
-        presented_issuer: APP_VISA_ISSUER,
-      },
-    ].each do |scenario|
-      host! scenario.fetch(:host)
-      get "/sign", params: { ri: "jp" }
+    test "#{realm} rejects the other realm's issuer before exchanging the code" do
+      other_realm = (realm == :app) ? :org : :app
+      handle = SecureRandom.urlsafe_base64(32)
+      state, attempt = pending_attempt(realm, handle:)
 
-      assert_response :success
-      state, jti = OidcStateJwt.issue(client_id: scenario.fetch(:client_id), target_link_uri: nil)
-      session[PENDING_FLOWS_KEY] = {
-        jti => {
-          "created_at" => Time.current.to_i,
-          "nonce" => "callback-realm-isolation",
-        },
-      }
-      OidcOpJwksClient.stub(
-        :for_jwks_uri, ->(_uri) { flunk("a mismatched issuer must stop before ID Token verification") },
-      ) do
-        get "/oidc/callback", params: {
-          state:, iss: scenario.fetch(:presented_issuer), id_token: "unverified-front-channel-token",
-        }
-      end
-
-      assert_response :see_other
-      assert_equal "/sign/interruption", URI.parse(response.location).request_uri
-      assert_nil session[PENDING_FLOWS_KEY]
-      assert_not_equal scenario.fetch(:expected_issuer), scenario.fetch(:presented_issuer)
+      assert_refused_callback(realm, handle:, state:, issuer: visa_origin(other_realm).origin)
+      assert_equal "pending", attempt.reload.status
     end
   end
 
@@ -98,5 +58,101 @@ class BaseRpRealmIsolationTest < ActionDispatch::IntegrationTest
     assert_equal "/dashboard", query.fetch("target_link_uri")
     assert_includes set_cookie_names, OidcRpBrowserCredentialContract::ACCESS_COOKIE
     assert_includes set_cookie_names, OidcRpBrowserCredentialContract::SESSION_COOKIE
+  end
+  test "a Base Org session reference does not authenticate a browser on Base App" do
+    cell = RpCellBinding.fetch("rp_base_org")
+    operator = Operator.create!(security_mode_id: SecurityModeConfigurable::ADVANCED, status_id: OperatorStatus::ACTIVE)
+    rp_session = seed_rp_cell_session(
+      cell:, issuer: visa_origin(:org).origin, subject: operator.public_id,
+      sid: PublicId.generate, absolute_expires_at: 1.hour.from_now,
+    )
+    rp_session.update!(visa_status_valid_until: 3.minutes.from_now)
+
+    host! ORG_HOST
+    https!
+    cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = rp_session.public_id
+    as_rp_cell(ORG_CLIENT_ID) do
+      get "/verification", params: { ri: "jp" }
+    end
+
+    assert_response :success
+
+    host! APP_HOST
+    https!
+    cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = rp_session.public_id
+    as_rp_cell(APP_CLIENT_ID) do
+      get "/dashboard", params: { ri: "jp" }
+    end
+
+    assert_response :see_other
+    assert_equal "/sign", URI.parse(response.location).path
+    assert_predicate rp_session.reload, :active?
+  end
+
+  test "Org sign entry counts only active operator passkeys" do
+    cell = RpCellBinding.fetch("rp_base_org")
+    operator = Operator.create!(security_mode_id: SecurityModeConfigurable::ADVANCED, status_id: OperatorStatus::ACTIVE)
+    rp_session = seed_rp_cell_session(
+      cell:, issuer: visa_origin(:org).origin, subject: operator.public_id,
+      sid: PublicId.generate, absolute_expires_at: 1.hour.from_now,
+    )
+    rp_session.update!(visa_status_valid_until: 3.minutes.from_now)
+
+    host! ORG_HOST
+    https!
+    cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = rp_session.public_id
+    as_rp_cell(ORG_CLIENT_ID) do
+      get "/sign", params: { ri: "jp" }
+
+      assert_response :service_unavailable
+
+      OperatorPasskeyTestSupport.give_two_active_passkeys!(operator)
+      get "/sign", params: { ri: "jp" }
+
+      assert_response :success
+
+      operator.operator_passkeys.active.first.update!(status_id: OperatorPasskeyStatus::REVOKED)
+      get "/sign", params: { ri: "jp" }
+
+      assert_response :service_unavailable
+    end
+  end
+
+  private
+
+  def pending_attempt(realm, handle:)
+    model = RpLoginAttemptPersistence.model_for(realm)
+    origin = visa_origin(realm)
+    state = SecureRandom.urlsafe_base64(32)
+    sender = BaseFapiVisaClient.new(origin:, realm:).sender
+    attempt = model.create!(
+      client_id: model::CLIENT_ID, issuer: origin.origin, state_digest: Digest::SHA256.digest(state),
+      handle_digest: model.handle_digest!(handle), nonce: "nonce", verifier: "v" * 43,
+      sender_key_version: sender.version, dpop_jkt: sender.thumbprint, return_path: "/dashboard",
+      status: "pending", expires_at: model.database_now + 30.minutes,
+    )
+    [state, attempt]
+  end
+
+  def visa_origin(realm)
+    hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+    host = (realm == :app) ? hosts.visa_service.host : hosts.visa_staff.host
+    Oidc::AcmeServiceOrigin.from_configured_host(host, default_scheme: "https")
+  end
+
+  def assert_refused_callback(realm, handle:, state:, issuer:)
+    host!((realm == :app) ? APP_HOST : ORG_HOST)
+    https!
+    cookies[BaseFapiSlotCookieValue::NAME] = handle
+    visa = BaseFapiVisaClient.new(origin: visa_origin(realm), realm:)
+    visa.stub(:redeem, ->(**) { flunk("a cross-realm callback must not exchange the code") }) do
+      BaseFapiVisaClient.stub(:new, visa) do
+        get("/oidc/callback", params: { state:, iss: issuer, code: "c" * 43, ri: "jp" })
+      end
+    end
+
+    assert_response :see_other
+    assert_equal "/sign/interruption", URI.parse(response.location).path
+    assert_nil cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE]
   end
 end

@@ -30,6 +30,10 @@ class OperatorCapabilityGrantPolicy < ApplicationPolicy
   end
 
   def revoke?
-    index? && operator_capability?(OperatorCapabilityGrant::IAM_CAPABILITY_REVOKE) && !record.revoked?
+    submit_revocation? && !record.revoked?
+  end
+
+  def submit_revocation?
+    index? && operator_capability?(OperatorCapabilityGrant::IAM_CAPABILITY_REVOKE)
   end
 end

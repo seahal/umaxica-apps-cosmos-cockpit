@@ -63,6 +63,19 @@ class StepUpScopeCatalogTest < ActiveSupport::TestCase
     assert_not StepUpScopeCatalog::ORG.key?("social_unlink")
   end
 
+  test "Base App social unlink scope only matches Google and Apple provider pages" do
+    pattern = StepUpScopeCatalog::APP.fetch("settings_social_unlink")
+
+    assert_match pattern, "/identity/social/google"
+    assert_match pattern, "/identity/social/apple?ri=jp"
+    assert_no_match pattern, "/identity/social"
+    assert_no_match pattern, "/identity/social/google/edit"
+    assert_no_match pattern, "/identity/social/google-other"
+    assert_no_match pattern, "/identity/social/entra"
+    assert_no_match pattern, "/identity/social_identities/apple"
+    assert_not StepUpScopeCatalog::ORG.key?("settings_social_unlink")
+  end
+
   test "later step up scopes remain registered" do
     assert StepUpScopeCatalog::ORG.key?("operator_lifecycle")
     assert_match StepUpScopeCatalog::ORG.fetch("operator_lifecycle"), "/identity/withdrawal?ri=jp"

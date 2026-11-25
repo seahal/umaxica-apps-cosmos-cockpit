@@ -2,11 +2,13 @@
 
 require "test_helper"
 require_relative "../support/rp_cell_session_helper"
+require_relative "../support/outbound_http_stub"
 
 class BaseStepUpStartTest < ActionDispatch::IntegrationTest
   include RpCellSessionHelper
+  include OutboundHttpStub
 
-  test "Base APP step-up and OP completion/cancellation endpoints fail closed without creating state" do
+  test "Base APP step-up records refusal on a Visa outage and rejects an unbound callback" do
     actor = Client.create!(
       security_mode_id: SecurityModeConfigurable::NORMAL,
       status_id: ClientStatus::ACTIVE,
@@ -50,51 +52,45 @@ class BaseStepUpStartTest < ActionDispatch::IntegrationTest
         assert_equal initial_outboxes, RpStepUpAuditOutbox.count
       end
 
-      post base_app_verification_path(ri: "jp"), params: { return_target: "/settings/birthdate" }, headers: headers
+      stub_visa_unavailable do
+        post base_app_verification_path(ri: "jp"), params: { return_target: "/settings/birthdate" }, headers: headers
+      end
 
       assert_response :service_unavailable
+      assert_equal "text/plain", response.media_type
+      assert_equal I18n.t("oidc_rp.retry_later", locale: :ja), response.body
       assert_includes response.headers.fetch("Cache-Control"), "private"
       assert_includes response.headers.fetch("Cache-Control"), "no-store"
-      assert_equal initial_states, RpStepUpState.where(rp_session:).count
-      assert_equal initial_outboxes, RpStepUpAuditOutbox.count
+      assert_equal [RpStepUpStateStatus::REFUSED], RpStepUpState.where(rp_session:).pluck(:state_id)
+      assert_equal initial_outboxes + 2, RpStepUpAuditOutbox.count
       assert_nil rp_session.reload.revoked_at
 
-      get base_app_verification_completion_path(ri: "jp"), headers: headers
+      get base_app_verification_oidc_callback_path(ri: "jp"), headers: headers
 
-      assert_response :service_unavailable
-
-      post base_app_verification_completion_path(ri: "jp"), headers: headers
-
-      assert_response :service_unavailable
-
-      get base_app_verification_cancellation_path(ri: "jp"), headers: headers
-
-      assert_response :service_unavailable
-
-      post base_app_verification_cancellation_path(ri: "jp"), headers: headers
-
-      assert_response :service_unavailable
-      assert_equal initial_states, RpStepUpState.where(rp_session:).count
-      assert_equal initial_outboxes, RpStepUpAuditOutbox.count
+      assert_response :conflict
+      assert_equal [RpStepUpStateStatus::REFUSED], RpStepUpState.where(rp_session:).pluck(:state_id)
+      assert_equal initial_outboxes + 2, RpStepUpAuditOutbox.count
       assert_nil rp_session.reload.revoked_at
     end
   end
 
-  test "Base ORG step-up and OP completion/cancellation endpoints fail closed without creating state" do
+  test "Base ORG step-up records refusal on a Visa outage and rejects an unbound callback" do
     actor = Operator.create!(
       security_mode_id: SecurityModeConfigurable::ADVANCED,
       status_id: OperatorStatus::ACTIVE,
       visibility_id: OperatorVisibility::STAFF,
     )
-    OperatorPasskey.create!(
-      staff: actor,
-      webauthn_id: SecureRandom.uuid,
-      external_id: SecureRandom.uuid,
-      public_key: "base-org-step-up-public-key",
-      sign_count: 0,
-      description: "Step-up test passkey",
-      status_id: OperatorPasskeyStatus::ACTIVE,
-    )
+    2.times do
+      OperatorPasskey.create!(
+        staff: actor,
+        webauthn_id: SecureRandom.uuid,
+        external_id: SecureRandom.uuid,
+        public_key: "base-org-step-up-public-key",
+        sign_count: 0,
+        description: "Step-up test passkey",
+        status_id: OperatorPasskeyStatus::ACTIVE,
+      )
+    end
     host! ENV.fetch("PUBLIC_BASE_STAFF_URL")
     https!
 
@@ -105,30 +101,22 @@ class BaseStepUpStartTest < ActionDispatch::IntegrationTest
       )
       rp_session = RpBaseOrgSession.find_by!(public_id: local_id)
 
-      post base_org_verification_path(ri: "jp"), params: { return_target: "/settings/birthdate" }, headers: headers
+      stub_visa_unavailable do
+        post base_org_verification_path(ri: "jp"), params: { return_target: "/settings/birthdate" }, headers: headers
+      end
 
       assert_response :service_unavailable
-      assert_empty RpBaseOrgStepUpState.where(rp_session:)
-      assert_empty RpBaseOrgStepUpAuditOutbox.all
+      assert_equal "text/plain", response.media_type
+      assert_equal I18n.t("oidc_rp.retry_later", locale: :ja), response.body
+      assert_equal [RpBaseOrgStepUpStateStatus::REFUSED], RpBaseOrgStepUpState.where(rp_session:).pluck(:state_id)
+      assert_equal 2, RpBaseOrgStepUpAuditOutbox.count
       assert_nil rp_session.reload.revoked_at
 
-      get base_org_verification_completion_path(ri: "jp"), headers: headers
+      get base_org_verification_oidc_callback_path(ri: "jp"), headers: headers
 
-      assert_response :service_unavailable
-
-      post base_org_verification_completion_path(ri: "jp"), headers: headers
-
-      assert_response :service_unavailable
-
-      get base_org_verification_cancellation_path(ri: "jp"), headers: headers
-
-      assert_response :service_unavailable
-
-      post base_org_verification_cancellation_path(ri: "jp"), headers: headers
-
-      assert_response :service_unavailable
-      assert_empty RpBaseOrgStepUpState.where(rp_session:)
-      assert_empty RpBaseOrgStepUpAuditOutbox.all
+      assert_response :conflict
+      assert_equal [RpBaseOrgStepUpStateStatus::REFUSED], RpBaseOrgStepUpState.where(rp_session:).pluck(:state_id)
+      assert_equal 2, RpBaseOrgStepUpAuditOutbox.count
       assert_nil rp_session.reload.revoked_at
     end
   end
@@ -154,8 +142,36 @@ class BaseStepUpStartTest < ActionDispatch::IntegrationTest
       post base_org_verification_path(ri: "jp"), params: { return_target: "/settings/birthdate" }, headers: headers
 
       assert_response :service_unavailable
+      assert_equal "text/plain", response.media_type
+      assert_equal I18n.t("oidc_rp.retry_later", locale: :ja), response.body
       assert_equal states_before, RpBaseOrgStepUpState.where(rp_session:).count
       assert_equal outboxes_before, RpBaseOrgStepUpAuditOutbox.count
     end
+  end
+
+  private
+
+  def seed_rp_browser_session(client:, actor:, sid:, absolute_expires_at:)
+    seed_rp_cell_session(
+      cell: RpCellBinding.for_client(client.client_id), issuer: rp_test_issuer_for(client),
+      subject: actor.public_id, sid:, absolute_expires_at:,
+    )
+  end
+
+  def stub_visa_unavailable(&)
+    attempts = []
+    fail_request =
+      lambda do |request|
+        attempts << request.url.path
+        raise Faraday::ConnectionFailed, "Visa unavailable"
+      end
+    stubs =
+      Faraday::Adapter::Test::Stubs.new do |stub|
+        stub.get("/.well-known/openid-configuration", &fail_request)
+        stub.post("/oauth/par", &fail_request)
+      end
+    stub_outbound_http(stubs, &)
+
+    assert_equal 1, attempts.size
   end
 end

@@ -20,9 +20,22 @@ module RpBaseSessionSignOut
         now = record_class.database_now
         next false if revoked_at.present? || binding.revoked_at.present? || absolute_expires_at <= now
 
-        update!(revoked_at: now)
+        revoke_with_refresh_credential!(now:)
         true
       end
+    end
+  end
+
+  def revoke_with_refresh_credential!(now:)
+    with_lock do
+      update!(revoked_at: now)
+      refresh_class =
+        case self
+        when RpBaseAppSession then RpBaseAppSessionRefreshToken
+        when RpBaseOrgSession then RpBaseOrgSessionRefreshToken
+        else raise ArgumentError, "refresh credential revocation requires a Base RP session"
+        end
+      refresh_class.where(rp_session_id: id).delete_all
     end
   end
 end

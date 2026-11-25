@@ -16,7 +16,7 @@ module AvatarOwnershipTransfers
 
     public
     def call
-      validate_step_up_context!(actor: actor, token: step_up_token, evidence: step_up_evidence)
+      verify_step_up!(actor:, token: step_up_token, evidence: step_up_evidence)
       reject_legacy_transfer_after_cutover!
       observed_transfer = find_transfer!(transfer_public_id)
       raise Unauthorized, "transfer source surface does not match the authenticated surface" unless

@@ -2,7 +2,7 @@
 # frozen_string_literal: true
 
 module Oidc
-  # Fixed OP origin used to build endpoints. Callback parameters never choose this host.
+  # Configured OP origin used to scope trusted endpoints. Callback parameters never choose this host.
   class AcmeServiceOrigin
     class ConfigurationUnavailable < StandardError; end
 
@@ -68,18 +68,24 @@ module Oidc
     end
 
     def authorization_endpoint(query: nil)
-      uri = build_uri("/oauth/authorize")
+      uri = URI.parse(OidcOpDiscoveryClient.endpoint(issuer: origin, name: "authorization_endpoint"))
       uri.query = query.to_query if query.present?
       uri.to_s
     end
 
-    def token_endpoint = build_uri("/oauth/token").to_s
+    def token_endpoint = OidcOpDiscoveryClient.endpoint(issuer: origin, name: "token_endpoint")
 
-    def jwks_uri = build_uri("/.well-known/jwks.json").to_s
+    def pushed_authorization_request_endpoint
+      OidcOpDiscoveryClient.endpoint(issuer: origin, name: "pushed_authorization_request_endpoint")
+    end
 
-    def revocation_endpoint = build_uri("/oauth/revoke").to_s
+    def jwks_uri = OidcOpDiscoveryClient.endpoint(issuer: origin, name: "jwks_uri")
 
-    def end_session_endpoint = build_uri("/oidc/logout").to_s
+    def revocation_endpoint = OidcOpDiscoveryClient.endpoint(issuer: origin, name: "revocation_endpoint")
+
+    def session_status_endpoint = build_uri("/oidc/session_status").to_s
+
+    def end_session_endpoint = OidcOpDiscoveryClient.endpoint(issuer: origin, name: "end_session_endpoint")
 
     private
 

@@ -14,3 +14,18 @@ end
 # DevTools records request URLs and props, redacting only a fixed key list, so it runs in
 # development alone. Pinning the value here also ignores INERTIA_DEVTOOLS_ENABLED elsewhere.
 InertiaRails::Devtools.config.enabled = Rails.env.development?
+
+# inertia_rails writes a JavaScript-readable `XSRF-TOKEN` cookie on every HTML response unless the
+# CSRF strategy is `:header_only`. The gem fixes its name, so it can never carry the `__Host-`
+# prefix. Inertia requests send `X-CSRF-Token` from the `csrf-token` meta tag instead
+# (src/inertia/surface.ts), so no controller issues that cookie. Prepended onto
+# ActionController::Base because several surface controllers do not inherit ApplicationController.
+module InertiaXsrfCookieSuppression
+  private
+
+  def forgery_protection_header_only?
+    true
+  end
+end
+
+ActiveSupport.on_load(:action_controller_base) { prepend InertiaXsrfCookieSuppression }

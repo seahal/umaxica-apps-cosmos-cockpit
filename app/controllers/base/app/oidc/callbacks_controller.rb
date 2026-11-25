@@ -5,7 +5,7 @@ module Base
   module App
     module Oidc
       class CallbacksController < Base::App::ApplicationController
-        include ::OidcCallback
+        include ::BaseFapiCallback
 
         AUTHENTICATION_MODE = :open
         declare_authentication_mode! :open

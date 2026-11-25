@@ -20,8 +20,30 @@ provider, follows that proof's own authentication contract rather than borrowing
 
 Email and telephone bindings enforce both directions of uniqueness: one effective destination has
 one Identity, and one Identity has one effective binding of that kind. Social bindings use the
-verified issuer and subject, retain release history, and enforce one active social binding per
-Client across Google and Apple. A released binding is never reattached by a stale callback or OTP.
+verified issuer and subject and retain release history. The accepted contract (ADR amendment
+2026-11-23) allows one active binding per Client per provider, so a Client may hold one Google and
+one Apple binding at the same time. The model validation and the
+`idx_client_external_identities_client_provider` partial unique index enforce one unreleased
+binding per `(client_id, provider)`. Unreleased bindings reserve the key in every state.
+A released binding is never reattached by a stale callback or OTP.
+
+The Base App identity hub links directly to `/identity/social/google` and `/identity/social/apple`.
+Each provider page displays the signed-in Client's binding status and returns to the identity hub.
+An authenticated Client can confirm unlink for an unreleased binding, including a provider-revoked
+one. The submission requires live Step-Up and writes `unlinked`, the release time and an audit
+event together. The writer preserves a confirmed alternative sign-in method when releasing an
+active binding while provider availability is unproven.
+The existing withdrawal release uses `consent_revoked`. See the
+[Client external identity transitions](../mermaid/client-external-identity-transition-inventory.md).
+
+Settings link uses a ten-minute Base App RP attempt, a browser-bound handoff to Access, and
+signed admission and candidate exchanges. The candidate remains inert until the initiating
+browser submits the Base App confirmation form. The writer rechecks the live RP session and
+records the new binding and audit receipt together. The provider pages will expose linking only
+after the browser journey and existing-account sign-in have been verified for both providers.
+See the [social link attempt transitions](../mermaid/rp-social-link-attempt-transition-inventory.md)
+and the [provider verification runbook](../runbooks/base-app-social-link.md).
+
 Passkeys retain an opaque immutable user handle and ten-Passkey-per-Identity ownership. Discoverable
 assertions compare returned `userHandle` bytes with the registered handle; actor-known assertions
 recheck credential ownership.

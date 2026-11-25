@@ -1,0 +1,7 @@
+<% content_for :ceremony_title, t("exit.recover") %>
+<h1><%= t("exit.recover") %></h1>
+<p class="ceremony-description"><%= t("exit.recovery_summary") %></p>
+<div class="ceremony-actions">
+  <%= button_to t("exit.recover"), exit_app_recovery_path, class: "ceremony-button ceremony-button--primary" %>
+  <%= link_to t("exit.back"), exit_app_withdrawal_path, class: "ceremony-button ceremony-button--secondary" %>
+</div>

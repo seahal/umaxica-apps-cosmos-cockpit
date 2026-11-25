@@ -9,25 +9,24 @@ class BaseOrgRpSignEntryTest < ActionDispatch::IntegrationTest
   HOSTS = Rails.configuration.x.boot_config.fetch(:hosts)
   BASE_ORG_HOST = HOSTS.base_staff.host
   CLIENT_ID = RpCellBinding.fetch("rp_base_org").client_id
-  PENDING_FLOWS_KEY = OidcSsoInitiator::OIDC_PENDING_FLOWS_SESSION_KEY
 
   test "GET sign renders a passive Org entry without creating a pending flow" do
     host! BASE_ORG_HOST
-    before_count = RpBaseOrgPrincipal.count
+    before_count = RpBaseOrgLoginAttempt.count
 
     get "/sign", params: { ri: "jp" }
 
     assert_response :success
     assert_equal "no-store", response.headers["Cache-Control"]
-    assert_equal before_count, RpBaseOrgPrincipal.count
+    assert_equal before_count, RpBaseOrgLoginAttempt.count
     form = css_select("form").sole
 
     assert_equal "post", form["method"]
     assert_equal "/sign", URI.parse(form["action"]).path
-    assert_nil session[PENDING_FLOWS_KEY]
+    assert_nil cookies[BaseFapiSlotCookieValue::NAME]
   end
 
-  test "POST sign creates an Org-bound PS256 front-channel ID Token flow before handing off through Jump" do
+  test "POST sign reserves an Org attempt and sends opaque state and S256 through PAR" do
     original = ActionController::Base.allow_forgery_protection
     ActionController::Base.allow_forgery_protection = true
     host!(BASE_ORG_HOST)
@@ -36,17 +35,20 @@ class BaseOrgRpSignEntryTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     csrf_token = css_select("input[name='authenticity_token']").sole["value"]
-    authorization_url = nil
-    jump_destination = "https://jump.example.test/redirect?rt=opaque-test-ticket"
-    JumpRtIssuer.stub(
-      :call, ->(namespace:, url:, dst:, preserve_query_keys:) {
-               authorization_url = url
-               "opaque-test-ticket"
-             },
-    ) do
-      RedirectsJumpGatewayUrl.stub(
-        :call, ->(_ticket) { RedirectsTargetResult.ok(kind: :external, source: :test, value: jump_destination) },
-      ) do
+    origin = Oidc::AcmeServiceOrigin.from_configured_host(HOSTS.visa_staff.host, default_scheme: "https")
+    visa = BaseFapiVisaClient.new(origin:, realm: :org)
+    location = URI("#{origin.origin}/oauth/authorize")
+    location.query = URI.encode_www_form(
+      client_id: CLIENT_ID, request_uri: "urn:ietf:params:oauth:request_uri:#{"r" * 43}",
+    )
+    pushed = []
+    push =
+      lambda do |**fields|
+        pushed << fields
+        location.to_s
+      end
+    visa.stub(:push, push) do
+      BaseFapiVisaClient.stub(:new, visa) do
         post(
           "/sign", params: { ri: "jp", authenticity_token: csrf_token }, headers: {
             "Origin" => request.base_url, "Sec-Fetch-Site" => "same-origin",
@@ -56,25 +58,23 @@ class BaseOrgRpSignEntryTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :see_other
-    assert_equal jump_destination, response.location
-    uri = URI.parse(authorization_url)
-    query = Rack::Utils.parse_nested_query(uri.query.to_s)
-    visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(HOSTS.visa_staff.host, default_scheme: "https")
+    assert_equal location.to_s, response.location
+    fields = pushed.sole
+    state = fields.fetch(:state)
+    handle = cookies[BaseFapiSlotCookieValue::NAME]
+    attempt = RpBaseOrgLoginAttempt.find_by!(state_digest: Digest::SHA256.digest(state))
 
-    assert_equal visa_origin.host, uri.host
-    assert_equal "/oauth/authorize", uri.path
-    assert_equal CLIENT_ID, query.fetch("client_id")
-    assert_equal "id_token", query.fetch("response_type")
-    assert_equal %w(client_id nonce redirect_uri response_type ri scope state), query.keys.sort
-    assert_equal "jp", query.fetch("ri")
-    assert_equal "/oidc/callback", URI.parse(query.fetch("redirect_uri")).path
-    state = OidcStateJwt.verify(client_id: CLIENT_ID, token: query.fetch("state"))
-
-    assert_predicate state, :valid?
-    pending = session.fetch(PENDING_FLOWS_KEY).fetch(state.jti)
-
-    assert_equal query.fetch("nonce"), pending.fetch("nonce")
-    assert_not pending.key?("code_verifier")
+    assert_match(/\A[A-Za-z0-9_-]{43}\z/, state)
+    assert_equal CLIENT_ID, attempt.client_id
+    assert_equal origin.origin, attempt.issuer
+    assert_equal "pending", attempt.status
+    assert_equal RpBaseOrgLoginAttempt.handle_digest!(handle), attempt.handle_digest
+    assert_equal "/oidc/callback", URI(fields.fetch(:redirect_uri)).path
+    assert_equal attempt.nonce, fields.fetch(:nonce)
+    assert_equal attempt.dpop_jkt, fields.fetch(:sender).thumbprint
+    assert_equal Base64.urlsafe_encode64(Digest::SHA256.digest(attempt.verifier), padding: false),
+                 fields.fetch(:challenge)
+    assert_not RpLoginAttempt.exists?(state_digest: attempt.state_digest)
   ensure
     ActionController::Base.allow_forgery_protection = original
   end

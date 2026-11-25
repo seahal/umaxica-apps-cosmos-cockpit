@@ -10,6 +10,8 @@ class ConfigValuesHostFamilyValuesTest < ActiveSupport::TestCase
       base_service: "https://app.example.invalid",
       base_corporate: "https://com.example.invalid",
       base_staff: "https://org.example.invalid",
+      exit_service: "https://exit-app.example.invalid",
+      exit_staff: "https://exit-org.example.invalid",
       visa_service: "https://visa.example.invalid",
       visa_staff: "https://visa-org.example.invalid",
       tech_staff: "https://tech.example.invalid",

@@ -7,11 +7,6 @@
 > redirect to a local credential-enrollment flow. The historical enrollment and bootstrap behavior
 > described below is not a current route contract.
 
-> **Current route status (2026-11-14):** Base App's RP entry and callback are restored, but no
-> credential ceremony or OIDC-driven step-up callback is served by Governance. Access owns those
-> ceremonies. Credential-availability state and operation-level step-up checks remain local Base
-> behavior; this document does not describe a currently routed step-up flow.
-
 This document describes the credential-availability state used by the Base app and Base org
 surfaces. Base com is anonymous-only; Tech does not expose passkey inventory.
 
@@ -48,11 +43,10 @@ The status is recalculated from surface-specific step-up methods:
 
 When multiple app step-up methods are available, prefer passkey, then TOTP, then email OTP.
 
-### Historical local TOTP verification behavior
+### TOTP verification
 
-Governance retains app TOTP credential records. The attempt selection, verification and counter
-handling described below belonged to the former local verifier; Access owns current TOTP ceremony
-execution. This historical detail is not a current Governance verification contract.
+Access owns the App TOTP ceremony and invokes the signed Governance proof API. Governance
+holds the credential secret and performs the one-time code and counter checks.
 
 TOTP is supported only on the `app` surface. `com` and `org` do not gain TOTP enrollment, sign-in,
 Step-Up, or settings routes through this status policy. The credential lifecycle and attempt-binding
@@ -61,8 +55,11 @@ rules are recorded in `adr/app-totp-credential-lifecycle.md`.
 An app TOTP failure belongs to one actor-owned credential. With one active credential the server
 selects it; with two active credentials the actor selects by `public_id`. The browser never sends a
 database-local credential ID, and a failed guess is never applied to every active credential. The
-PostgreSQL counter is consecutive and bounded from 0 through 100. The 100th failure changes that
-credential to terminal `REVOKED`; a later correct code cannot reactivate it. Only `ACTIVE` and
+runtime counter is consecutive and bounded from 0 through 5. The fifth failure changes that
+credential to terminal `REVOKED`; a later correct code cannot reactivate it. An active row already
+at five or more failures is revoked before a new code is checked, preserving the threshold across
+deployment. The database retains its 0..100 storage check for existing rows; application lifecycle
+writes do not record counts above five. Only `ACTIVE` and
 `INACTIVE` credentials consume one of the two enrollment slots. Revoked rows remain visible in app
 settings so the actor can distinguish `REVOKED` from `ACTIVE`, but no reactivation action is
 provided.
@@ -78,15 +75,32 @@ is not a step-up method.
 
 ## Current route behavior
 
-Governance has no local bootstrap, credential-registration, or credential-verification route. `GET`
-and `POST /verification` are the RP handoff boundary; credential verification belongs to Access. The
-completion and cancellation endpoints return an explicit unavailable response while Access's query
-and revocation API is absent. Base APP and ORG Passkey routes and Base APP TOTP routes are read-only
-inventory/detail pages; no registration or verification action is routed. A protected action that
-requires unavailable Access evidence fails closed and does not redirect to a local enrollment page.
+An authorized Base App or Base Org document navigation that needs step-up receives a same-host
+303 redirect to `GET /verification` with the original path as its return target. The GET displays
+the start form and performs no writes. Scripted requests and service worker re-fetches receive a
+plain-text 401 with the RFC 9470 challenge. Both responses use `Cache-Control: private, no-store`.
 
-The pre-split page classes, bootstrap exemptions, and registration behavior described by earlier
-revisions of this document are retired. They are not the current route contract.
+Base App and Base Org use `POST /verification` to initiate a Visa pushed authorization
+request and `GET /verification/oidc/callback` to consume the result. The authenticated
+step-up PAR client assertion includes the expected subject and grant identifier, which Visa checks against the live OP grant
+before admitting the ceremony. Access owns the
+credential ceremony. Governance checks the signed FAPI ID Token and the current RP session,
+then stores the reauthentication event in that cell's `rp_session_step_up_evidences` table.
+The event is usable in that session for 300 seconds from `auth_time`. A correlated
+`access_denied` response closes the pending state and returns the browser to the original
+page. The protected operation still requires its own submission.
+
+A browser-binding mismatch or malformed response on a correlated pending
+request returns 409 and records a deduplicated rejection audit fact.
+An explicit Visa code redemption refusal closes the request as refused.
+A Visa transport timeout records an indeterminate outcome.
+
+Credential enrollment remains outside this flow. Base App and Base Org Passkey routes and
+Base App TOTP routes expose credential inventory. Protected operations behind a self-call
+must first move in-request before they can consume RP-local step-up evidence.
+
+The [RP step-up transition inventory](../mermaid/rp-base-step-up-transition-inventory.md)
+identifies the writer and the checks at each transition.
 
 ## MFA Reset Recovery
 
@@ -107,3 +121,7 @@ context decision rather than a freshness one: the ceremony entry is refused, `St
 reports satisfaction, and the freshness committer refuses to write. There is no separate Emergency
 step-up mechanism, and normal step-up behaviour is unchanged. See
 `docs/security/org-emergency-access.md`.
+
+The [TOTP credential failure lifecycle](../mermaid/client-totp-credential-lifecycle.mmd) and
+[transition inventory](../mermaid/client-totp-credential-transition-inventory.md) identify the
+row-locked counter and revocation writer.

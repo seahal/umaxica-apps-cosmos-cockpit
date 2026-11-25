@@ -28,6 +28,73 @@ class PreferenceBrowserApiContractTest < ActionDispatch::IntegrationTest
   JSON_HEADERS = { "Accept" => "application/json", "Content-Type" => "application/json" }.freeze
   PROBLEM_TYPE = "application/problem+json"
 
+  %w(app org).each do |realm|
+    test "signed-in Base #{realm} can read its preference APIs in the shared process" do
+      endpoint = ENDPOINTS.find { |entry| entry.fetch(:surface) == realm }
+      host! endpoint.fetch(:host)
+      https!
+      app = realm == "app"
+      cell = RpCellBinding.fetch("rp_base_#{realm}")
+      hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+      visa_host = app ? hosts.visa_service.host : hosts.visa_staff.host
+      origin = Oidc::AcmeServiceOrigin.from_configured_host(visa_host, default_scheme: "https")
+      now = (app ? RpBaseAppSession : RpBaseOrgSession).database_now
+      digest = Digest::SHA256.hexdigest("preference-api-#{realm}")
+      callback = RpCallbackCommitter.call(
+        cell:, issuer: origin.origin, subject: (app ? Client.first! : Operator.first!).public_id,
+        sid: "preference-api-#{realm}", absolute_expires_at: now + 1.hour,
+        id_token_jti_digest: digest, id_token_expires_at: now + 2.minutes,
+        authentication_evidence: {
+          "acr" => "urn:umaxica:base:normal",
+          "amr" => ["webauthn"],
+          "auth_time" => now.to_i,
+          "id_token_jti_digest" => digest,
+        },
+      )
+
+      assert_predicate callback, :success?
+      callback.session.update!(visa_status_valid_until: now + 5.minutes)
+      cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = callback.session.public_id
+
+      results = []
+      authenticate = BaseRpSessionAuthenticator.method(:call)
+      observe_authentication =
+        lambda do |**fields|
+          result = authenticate.call(**fields)
+          results << [fields.fetch(:cell).realm.to_s, result.authenticated?]
+          result
+        end
+      RuntimeRole.stub(:current, "shared") do
+        BaseRpSessionAuthenticator.stub(:call, observe_authentication) do
+          %i(theme cookie).each do |preference|
+            get endpoint.fetch(preference), headers: { "Accept" => "application/json" }
+
+            assert_response :ok
+            assert_equal "application/json", response.media_type
+            assert_equal [realm, true], results.last
+          end
+
+          other = ENDPOINTS.find { |entry| entry.fetch(:surface) == (app ? "org" : "app") }
+          other_browser = open_session
+          other_browser.host!(other.fetch(:host))
+          other_browser.https!
+          other_browser.cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = callback.session.public_id
+          other_browser.get(other.fetch(:theme), headers: { "Accept" => "application/json" })
+
+          assert_equal 401, other_browser.response.status
+          assert_equal [other.fetch(:surface), false], results.last
+
+          assert callback.session.revoke_for_sign_out!
+          cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = callback.session.public_id
+          get endpoint.fetch(:theme), headers: { "Accept" => "application/json" }
+
+          assert_response :unauthorized
+          assert_equal [realm, false], results.last
+        end
+      end
+    end
+  end
+
   # Equivalence partitions of the `theme` member. Accepted: the three names (case-insensitive) and the
   # wire codes. Refused: everything else, including the sentinels of a JSON body.
   ACCEPTED_THEMES = { "dark" => "dr", "light" => "li", "system" => "sy", "DARK" => "dr", "dr" => "dr" }.freeze

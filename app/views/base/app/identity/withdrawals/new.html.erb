@@ -1,0 +1,6 @@
+<% content_for :ceremony_title, t("withdrawal_preparation.start_title") %>
+<h1 class="ceremony-title"><%= t("withdrawal_preparation.start_title") %></h1>
+<p><%= t("withdrawal_preparation.start_description") %></p>
+<%= button_to t("withdrawal_preparation.start"), start_base_app_identity_withdrawal_path(ri: params[:ri]),
+              class: "ceremony-button ceremony-button--primary" %>
+<%= link_to t("withdrawal_preparation.back"), base_app_identity_path(ri: params[:ri]) %>

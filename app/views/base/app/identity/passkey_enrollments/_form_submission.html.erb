@@ -1,0 +1,27 @@
+<p id="enrollment-submit-status" role="alert" data-error-message="<%= t("errors.messages.invalid_request") %>"></p>
+<script nonce="<%= content_security_policy_nonce %>">
+  document.querySelector(".ceremony-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = event.submitter;
+    const status = document.getElementById("enrollment-submit-status");
+    if (button) button.disabled = true;
+    status.textContent = "";
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        mode: "cors",
+        credentials: "same-origin",
+        redirect: "error",
+        headers: { "Accept": "application/json" },
+        body: new URLSearchParams(new FormData(form)),
+      });
+      if (!response.ok) throw new Error("enrollment unavailable");
+      const { location } = await response.json();
+      window.location.assign(location);
+    } catch (_error) {
+      status.textContent = status.dataset.errorMessage;
+      if (button) button.disabled = false;
+    }
+  });
+</script>

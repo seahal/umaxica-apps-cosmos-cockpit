@@ -21,7 +21,6 @@ class OpAuthorityStopSingleWriterInvariantTest < ActiveSupport::TestCase
     %r{\Aapp/services/credential_security_transition\.rb:\s*ceremony\.revoke!\s+unless\s+ceremony\.terminal\?\z},
     %r{\Aapp/operations/org_iam_owner_mutation_operation\.rb:\s*current\.revoke!\(by: locked_actor, reason_code:\)\z},
     %r{\Aapp/controllers/concerns/auth_ceremony_context\.rb:\s*current_auth_ceremony_session&\.revoke!\z},
-    %r{\Aapp/controllers/concerns/withdrawal_ceremony_authentication\.rb:\s*ceremony\.revoke!\z},
     %r{\Aapp/operations/op_identity_event_invalidator\.rb:.*device_session_record&\.revoke!\(reason:},
     %r{\Aapp/controllers/concerns/authentication_logout_current_session\.rb:\s*device_session&\.revoke!\(reason:},
     %r{\Aapp/controllers/concerns/authentication_logout_current_session\.rb:\s*SignRiskEnforcer\.revoke!\(actor\)},

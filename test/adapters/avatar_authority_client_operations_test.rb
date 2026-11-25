@@ -5,6 +5,47 @@ require "test_helper"
 class AvatarAuthorityClientOperationsTest < ActiveSupport::TestCase
   self.fixture_table_names = []
 
+  test "development Avatar calls use the local listener with the canonical host and log only failure metadata" do
+    hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+    host = URI.parse(hosts.base_for_resource_type("client").to_s).host
+    url = "http://#{host}:3020/api/v0/avatar/app"
+    connection = Faraday.new
+    events = []
+    get =
+      lambda do |uri, _params, headers|
+        assert_equal "localhost", uri.host
+        assert_equal 3020, uri.port
+        assert_equal "/api/v0/avatar/app/groups", uri.path
+        assert_equal host, headers.fetch("Host")
+        raise Faraday::TimeoutError, "sensitive transport detail"
+      end
+    client = AvatarAuthorityClient.new(surface: "app", rp_session: RpBaseAppSession.new, persona: "test-persona")
+
+    Rails.env.stub(:development?, true) do
+      OutboundHttp::LocalBackChannel.stub(:url, url) do
+        OutboundHttp::LocalBackChannel.stub(:require_https?, false) do
+          BaseApiAuthorityTokenIssuer.stub(:issue, "test-governance-token") do
+            OutboundHttp::Connection.stub(:build, connection) do
+              connection.stub(:get, get) do
+                Rails.logger.stub(:warn, ->(event) { events << event }) do
+                  assert_equal :dependency, client.groups.status
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+    event = JSON.parse(events.sole).fetch("data")
+
+    assert_equal "domain-avatar", event.fetch("dependency")
+    assert_equal "timeout", event.fetch("outcome")
+    assert_operator event.fetch("duration_ms"), :>=, 0
+    assert_not_includes events.sole, "test-governance-token"
+    assert_not_includes events.sole, "sensitive transport detail"
+  end
+
   test "avatar index and member reads preserve selected owner context" do
     selection = Actor::SelectedContext.new(
       account_public_id: "persona-public-id",

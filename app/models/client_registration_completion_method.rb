@@ -3,6 +3,8 @@
 class ClientRegistrationCompletionMethod < AppZenithRecord
   IDS = { "email" => 1, "telephone" => 2, "google" => 3, "apple" => 4 }.freeze
 
+  has_many :registrations, class_name: "ClientRegistration", foreign_key: :method_id,
+                           inverse_of: :completion_method, dependent: :restrict_with_exception
   has_many :completions, class_name: "ClientRegistrationCompletion", foreign_key: :method_id,
                          inverse_of: :completion_method, dependent: :restrict_with_exception
   validates :key, uniqueness: true, on: :create

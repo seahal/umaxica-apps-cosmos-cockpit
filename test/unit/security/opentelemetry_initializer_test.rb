@@ -4,6 +4,8 @@ require "test_helper"
 # require "helpers/global_test_support"
 
 class OpenTelemetryInitializerTest < ActiveSupport::TestCase
+  self.fixture_table_names = []
+
   test "uses explicit instrumentation list instead of use_all and scrubs spans" do
     source = Rails.root.join("config/initializers/opentelemetry.rb").read
 
@@ -32,13 +34,14 @@ class OpenTelemetryInitializerTest < ActiveSupport::TestCase
   end
 
   test "scrubs sensitive span attributes" do
-    span = Struct.new(:attributes).new(
+    span = Struct.new(:attributes, :events).new(
       {
-        "http.url" => "https://example.com/path?token=secret",
-        "http.request.header.authorization" => "Bearer secret",
-        "http.response.header.set-cookie" => "session=secret",
-        "custom" => { cookie: "secret" },
+        "http.url" => "https://example.com/path?token=secret".dup,
+        "http.request.header.authorization" => "Bearer secret".dup,
+        "http.response.header.set-cookie" => "session=secret".dup,
+        "custom" => { cookie: "secret".dup },
       },
+      [],
     )
 
     span = ObservabilitySpanScrubber.scrub(span)

@@ -174,8 +174,10 @@ module VerificationBase
   private
 
   def base_rp_actor_unavailable?
-    browser_rp_controller? && %w(base-app-ww base-org-ww).include?(browser_rp_client_id) &&
-      current_resource && !current_resource.login_allowed?
+    return false unless browser_rp_controller? && %w(base-app-ww base-org-ww).include?(browser_rp_client_id)
+
+    resource = current_resource
+    resource && !resource.login_allowed?
   end
 
   def base_rp_local_session?
@@ -202,26 +204,23 @@ module VerificationBase
   end
 
   def render_step_up_challenge!
+    response.set_header("Cache-Control", "private, no-store")
+
+    if document_navigation_request?
+      return redirect_to(
+        actor_verification_path(return_target: request.path, ri: params[:ri]),
+        status: :see_other, allow_other_host: false,
+      )
+    end
+
     response.set_header(
       "WWW-Authenticate",
       'Bearer error="insufficient_user_authentication", ' \
       'error_description="step-up authentication is required", ' \
-      'acr_values="urn:umaxica:base:step-up", max_age="300"',
+      "acr_values=\"#{StepUpEvidenceResolver::STEP_UP_ACR}\", max_age=\"300\"",
     )
-    response.set_header("Cache-Control", "private, no-store")
-
-    if document_navigation_request?
-      render "base/shared/step_up_challenge", layout: step_up_challenge_layout, status: :unauthorized,
-                                              locals: {
-                                                entry_path: actor_verification_path(
-                                                  return_target: request.path,
-                                                  ri: params[:ri],
-                                                ),
-                                              }
-    else
-      render plain: I18n.t("auth.step_up.challenge.description"), status: :unauthorized,
-             content_type: "text/plain"
-    end
+    render plain: I18n.t("auth.step_up.challenge.description"), status: :unauthorized,
+           content_type: "text/plain"
   end
 
   def current_step_up_evidence

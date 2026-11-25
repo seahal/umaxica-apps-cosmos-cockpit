@@ -10,7 +10,7 @@ module Base
         AUTHENTICATION_MODE = :open
         declare_authentication_mode! :open
         skip_before_action :set_region, raise: false
-        helper_method :interruption_sign_path
+        helper_method :interruption_sign_path, :interruption_top_path, :interruption_target_link_uri
       end
     end
   end

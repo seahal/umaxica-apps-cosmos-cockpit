@@ -52,7 +52,7 @@ module AvatarOwnershipTransfers
     public
 
     def call
-      validate_step_up_context!(actor: actor, token: step_up_token, evidence: step_up_evidence)
+      verify_step_up!(actor:, token: step_up_token, evidence: step_up_evidence)
       observed = find_reservation!
       definition = detail_definition(observed)
       detail = definition.fetch(:detail_class).find_by!(transfer_reservation_id: observed.id)

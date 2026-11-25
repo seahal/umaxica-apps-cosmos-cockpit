@@ -1,0 +1,991 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require_relative "../support/outbound_http_stub"
+
+class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
+  include OutboundHttpStub
+  include RpCellSessionHelper
+
+  { "app" => RpBaseAppSessionStepUpEvidence, "org" => RpBaseOrgSessionStepUpEvidence }.each do |realm, evidence_model|
+    test "#{realm} callback verifies and installs Visa step-up evidence once" do
+      result = exchange_step_up(realm:)
+      rp_session, claims = result.values_at(:session, :claims)
+      evidence = evidence_model.find_by!(rp_session:)
+
+      assert_equal "/identity", result.fetch(:target)
+      assert_equal claims.fetch(:acr), evidence.acr
+      assert_equal claims.fetch(:auth_time), evidence.auth_time
+      assert_equal Digest::SHA256.hexdigest(claims.fetch(:jti)), evidence.id_token_jti_digest
+      assert_equal result.fetch(:session_attributes), rp_session.reload.attributes
+    end
+
+    test "#{realm} installed evidence is usable only within the five-minute window" do
+      result = exchange_step_up(realm:)
+      entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+      auth_time = result.fetch(:claims).fetch(:auth_time)
+      actor, access_state, session = result.values_at(:actor, :access_state, :session)
+
+      { -1 => false, 0 => true, 299 => true, 300 => false, 301 => false }.each do |age, accepted|
+        entry.record_class.stub(:database_now, Time.zone.at(auth_time + age)) do
+          evidence = StepUpEvidenceResolver.call(access_state:, actor:, cell: entry.cell)
+
+          assert_equal accepted, evidence.present?, "resolver at age #{age}"
+          verified = StepUpEvidenceVerifier.call(evidence:, actor:, token: session)
+
+          assert_equal accepted, verified, "verifier at age #{age}"
+        end
+      end
+    end
+
+    test "#{realm} installed step-up evidence cannot authorize an actor in the other realm" do
+      cell = RpCellBinding.fetch("rp_base_#{realm}")
+      other_realm = (realm == "app") ? "org" : "app"
+      other_cell = RpCellBinding.fetch("rp_base_#{other_realm}")
+      original = exchange_step_up(realm:)
+      other = exchange_step_up(realm: other_realm)
+      evidence = StepUpEvidenceResolver.call(access_state: original[:access_state], actor: original[:actor], cell:)
+
+      assert_predicate evidence, :present?
+      assert_nil StepUpEvidenceResolver.call(
+        access_state: original[:access_state], actor: other[:actor], cell: other_cell,
+      )
+      assert_not StepUpEvidenceVerifier.call(evidence:, actor: other[:actor], token: other[:session])
+    end
+
+    %i(sign_out backchannel_logout session_revocation).each do |revocation|
+      test "#{realm} installed step-up evidence is refused after #{revocation}" do
+        cell = RpCellBinding.fetch("rp_base_#{realm}")
+        result = exchange_step_up(realm:)
+        actor, access_state, session = result.values_at(:actor, :access_state, :session)
+        evidence = StepUpEvidenceResolver.call(access_state:, actor:, cell:)
+
+        assert StepUpEvidenceVerifier.call(evidence:, actor:, token: session)
+        revoke_step_up_session(revocation, cell, session, result.fetch(:claims))
+
+        assert_nil StepUpEvidenceResolver.call(access_state:, actor:, cell:)
+        assert_not StepUpEvidenceVerifier.call(evidence:, actor:, token: session)
+      end
+    end
+
+    test "#{realm} birthdate and passkey detail reuse the same step-up evidence" do
+      entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+      issuer = rp_test_issuer_for(OidcClientRegistry.find!(entry.cell.client_id))
+      result = exchange_step_up(realm:, issuer:)
+      actor, rp_session = result.values_at(:actor, :session)
+      paths = protected_identity_paths(actor, realm)
+      auth_time = result.fetch(:claims).fetch(:auth_time)
+      rp_session.update!(visa_status_valid_until: Time.zone.at(auth_time + 600))
+      configure_browser_session(realm, rp_session)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(Faraday::Adapter::Test::Stubs.new) do
+          assert_protected_identity_window(entry, paths, auth_time)
+        end
+      end
+
+      assert_equal 1, evidence_model.where(rp_session:).count
+    end
+
+    test "#{realm} avatar transfer request checks installed step-up evidence before input validation" do
+      cell = RpCellBinding.fetch("rp_base_#{realm}")
+      issuer = rp_test_issuer_for(OidcClientRegistry.find!(cell.client_id))
+      result = exchange_step_up(realm:, issuer:)
+      actor, access_state, session = result.values_at(:actor, :access_state, :session)
+      evidence = StepUpEvidenceResolver.call(access_state:, actor:, cell:)
+      arguments = {
+        actor:,
+        surface: realm,
+        subject_public_id: actor.public_id,
+        avatar_public_id: PublicId.generate,
+        target_surface: (realm == "app") ? "org" : "app",
+        target_collective_public_id: PublicId.generate,
+        idempotency_key: "invalid",
+        request_fingerprint: "invalid",
+        step_up_token: session,
+      }
+      old = evidence.with(auth_time: evidence.auth_time - 301)
+      foreign = evidence.with(sid: PublicId.generate)
+
+      [nil, old, foreign].each do |invalid|
+        error =
+          assert_raises(AvatarOwnershipTransfers::InvalidTransfer) do
+            AvatarOwnershipTransfers::RegistryRequestOperation.call(**arguments, step_up_evidence: invalid)
+          end
+
+        assert_equal "Avatar transfer Step-Up evidence is unavailable", error.message
+      end
+
+      error =
+        assert_raises(AvatarOwnershipTransfers::InvalidTransfer) do
+          AvatarOwnershipTransfers::RegistryRequestOperation.call(**arguments, step_up_evidence: evidence)
+        end
+
+      assert_equal "idempotency key must be canonical UUID v4 or v7", error.message
+    end
+
+    test "#{realm} avatar transfer reserves only if the installed proof survives the transactional recheck" do
+      cell = RpCellBinding.fetch("rp_base_#{realm}")
+      result = exchange_step_up(realm:)
+      actor, access_state, session = result.values_at(:actor, :access_state, :session)
+      evidence = StepUpEvidenceResolver.call(access_state:, actor:, cell:)
+      arguments = avatar_transfer_arguments(realm, actor, session, evidence)
+      record = RpStepUpCellRegistry.fetch(cell).record_class
+      live_time = Time.zone.at(evidence.auth_time + 299)
+      clock_reads = [live_time, live_time + 1.second]
+
+      record.stub(:database_now, -> { clock_reads.shift || (live_time + 1.second) }) do
+        assert_no_difference "AvatarTransferReservation.count" do
+          error =
+            assert_raises(AvatarOwnershipTransfers::InvalidTransfer) do
+              AvatarOwnershipTransfers::RegistryRequestOperation.call(**arguments)
+            end
+
+          assert_equal "Avatar transfer Step-Up evidence is unavailable", error.message
+        end
+      end
+
+      assert_empty clock_reads
+      assert_difference "AvatarTransferReservation.count", 1 do
+        reservation = AvatarOwnershipTransfers::RegistryRequestOperation.call(**arguments)
+
+        assert_equal "pending", reservation.reload.state
+      end
+    end
+
+    test "#{realm} callback refuses a signed token with an unrelated authentication class" do
+      result = exchange_step_up(realm:, claim_overrides: { acr: "urn:example:other" })
+
+      assert_nil result.fetch(:target)
+      assert_not evidence_model.exists?(rp_session: result.fetch(:session))
+      assert_signed_token_refusal_audit(realm, result.fetch(:session))
+    end
+
+    test "#{realm} callback refuses a signed token for a different OP session" do
+      result = exchange_step_up(realm:, claim_overrides: { sid: PublicId.generate })
+
+      assert_nil result.fetch(:target)
+      assert_not evidence_model.exists?(rp_session: result.fetch(:session))
+      assert_signed_token_refusal_audit(realm, result.fetch(:session))
+    end
+
+    test "#{realm} callback refuses a signed token for a different subject" do
+      other_subject = (realm == "app") ? PublicId.generate : SecureRandom.hex(8).upcase
+      result = exchange_step_up(realm:, claim_overrides: { sub: other_subject })
+
+      assert_nil result.fetch(:target)
+      assert_not evidence_model.exists?(rp_session: result.fetch(:session))
+      assert_signed_token_refusal_audit(realm, result.fetch(:session))
+    end
+
+    {
+      "a future authentication time" => -> { { auth_time: 60.seconds.from_now.to_i } },
+      "a stale authentication time" => -> { { auth_time: 301.seconds.ago.to_i } },
+      "an unrelated nonce" => -> { { nonce: SecureRandom.urlsafe_base64(32) } },
+    }.each do |description, claim_overrides|
+      test "#{realm} callback refuses a signed token with #{description}" do
+        result = exchange_step_up(realm:, claim_overrides: claim_overrides.call)
+        entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+        session = result.fetch(:session)
+        state = entry.state_class.find_by!(rp_session: session)
+        outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+
+        assert_nil result.fetch(:target)
+        assert_not evidence_model.exists?(rp_session: session)
+        assert_equal entry.status_class::REFUSED, state.state_id
+        refusal = outbox.where(context_ref: state.public_id, event_type: "step_up.refused").sole
+
+        assert_equal "op_error", refusal.reason_code
+      end
+    end
+
+    required_claims = %i(iss sub aud exp iat auth_time nonce jti sid acr amr nbf typ act)
+    required_claims << :authentication_epoch if realm == "app"
+    required_claims.each do |claim|
+      test "#{realm} callback refuses a signed token without #{claim}" do
+        result = exchange_step_up(realm:, omit_claim: claim)
+
+        assert_nil result.fetch(:target)
+        assert_not evidence_model.exists?(rp_session: result.fetch(:session))
+        assert_signed_token_refusal_audit(realm, result.fetch(:session))
+      end
+    end
+
+    test "#{realm} callback refuses TOTP in Advanced Security Mode" do
+      result = exchange_step_up(realm:, advanced: true, claim_overrides: { amr: ["totp"] })
+      rp_session = result.fetch(:session)
+      entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+
+      assert_nil result.fetch(:target)
+      assert_not evidence_model.exists?(rp_session:)
+      assert_equal entry.status_class::REFUSED, entry.state_class.find_by!(rp_session:).state_id
+    end
+
+    test "#{realm} callback returns to the initiating page after Visa cancellation" do
+      result = exchange_step_up(realm:, cancel: true)
+      rp_session = result.fetch(:session)
+      entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+
+      assert_equal "/identity", result.fetch(:target)
+      assert_not evidence_model.exists?(rp_session:)
+      assert_equal result.fetch(:session_attributes), rp_session.reload.attributes
+      assert_equal entry.status_class::CANCELLED, entry.state_class.find_by!(rp_session:).state_id
+    end
+
+    test "#{realm} HTTP callback installs evidence and redirects only once" do
+      entry, issuer, rp_session, claims, return_target = prepare_http_flow(realm)
+      refresh_model = (realm == "app") ? RpBaseAppSessionRefreshToken : RpBaseOrgSessionRefreshToken
+      refresh = refresh_model.create!(
+        rp_session:, refresh_token: "existing-rp-refresh-fixture", refresh_expires_at: 1.hour.from_now,
+      )
+      refresh_attributes = refresh.attributes
+      session_attributes = rp_session.attributes
+      sign_in_attributes = session_sign_in_attributes(rp_session)
+      fields = {}
+      stubs = visa_http_stubs(issuer, claims, fields, cancel: false, timeout: false)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(stubs) do
+          assert_http_start(fields, return_target)
+          params = { ri: "jp", code: "c" * 43, iss: issuer, state: fields.fetch("state") }
+
+          other_session = assert_foreign_session_callback_refused(entry, issuer, claims, params)
+          configure_browser_session(realm, rp_session)
+          get("/verification/oidc/callback", params:)
+
+          assert_response :see_other
+          assert_equal return_target, URI(response.location).path
+          get("/verification/oidc/callback", params:)
+
+          assert_response :conflict
+          assert_nil response.location
+
+          configure_browser_session(realm, other_session)
+          get(return_target, params: { ri: "jp" })
+
+          assert_response :unauthorized
+          assert_not evidence_model.exists?(rp_session: other_session)
+        end
+      end
+      stubs.verify_stubbed_calls
+
+      state = entry.state_class.find_by!(rp_session:)
+      outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+      replay = outbox.where(context_ref: state.public_id, event_type: "step_up.attempt_rejected").sole
+
+      assert_equal "duplicate_callback", replay.reason_code
+      assert_equal claims.fetch(:auth_time), evidence_model.where(rp_session:).sole.auth_time
+      assert_equal session_attributes, rp_session.reload.attributes
+      assert_equal sign_in_attributes, session_sign_in_attributes(rp_session)
+      assert_equal refresh_attributes, refresh.reload.attributes
+      assert_equal 1, refresh_model.where(rp_session:).count
+      assert_refresh_after_step_up(entry, rp_session, issuer, refresh)
+    end
+
+    test "#{realm} HTTP cancellation redirects to the stored page once without authorizing it" do
+      entry, issuer, rp_session, claims, return_target = prepare_http_flow(realm)
+      fields = {}
+      stubs = visa_http_stubs(issuer, claims, fields, cancel: true, timeout: false)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(stubs) do
+          assert_cancellation_callback(issuer, fields, return_target)
+        end
+      end
+      stubs.verify_stubbed_calls
+
+      assert_not evidence_model.exists?(rp_session:)
+      assert_equal entry.status_class::CANCELLED, entry.state_class.find_by!(rp_session:).state_id
+      outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+      rejection = outbox.where(subject_ref: claims.fetch(:sub), event_type: "step_up.attempt_rejected")
+        .find_by!(reason_code: "state_mismatch")
+
+      assert_not_equal rp_session.public_id, rejection.context_ref
+      assert_equal rejection.context_ref, rejection.payload.fetch("context_ref")
+    end
+
+    test "#{realm} HTTP login_required explains how to retry after recording one refusal" do
+      entry, issuer, rp_session, claims, return_target = prepare_http_flow(realm)
+      fields = {}
+      stubs = visa_http_stubs(issuer, claims, fields, cancel: true, timeout: false)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(stubs) do
+          assert_http_start(fields, return_target)
+          callback = "/verification/oidc/callback"
+          params = { ri: "jp", error: "login_required", iss: issuer, state: fields.fetch("state") }
+
+          get callback, params: params.merge(state: SecureRandom.urlsafe_base64(32))
+
+          assert_response :conflict
+
+          get(callback, params:)
+
+          assert_response :unauthorized
+          assert_includes response.headers.fetch("Cache-Control"), "no-store"
+          assert_select "h1", text: I18n.t("auth.step_up.login_required.title")
+          assert_select "a[href=?]", "/identity?ri=jp"
+
+          get(callback, params:)
+
+          assert_response :conflict
+        end
+      end
+      stubs.verify_stubbed_calls
+
+      assert_not evidence_model.exists?(rp_session:)
+      pending = entry.state_class.find_by!(rp_session:)
+
+      assert_equal entry.status_class::REFUSED, pending.state_id
+
+      outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+      refusals = outbox.where(context_ref: pending.public_id, event_type: "step_up.refused", reason_code: "op_error")
+
+      assert_equal 1, refusals.count
+    end
+
+    test "#{realm} HTTP callback refuses the initiating session in a different browser" do
+      entry, issuer, rp_session, claims, return_target = prepare_http_flow(realm)
+      fields = {}
+      stubs = visa_http_stubs(issuer, claims, fields, cancel: true, timeout: false)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(stubs) do
+          assert_http_start(fields, return_target)
+          pending = entry.state_class.find_by!(rp_session:)
+          params = { ri: "jp", iss: issuer, state: fields.fetch("state"), code: "c" * 43 }
+          other_browser = open_session
+          other_browser.host!(request.host)
+          other_browser.https!
+          other_browser.cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = rp_session.public_id
+
+          other_browser.post("/verification", params: { ri: "jp", return_target: })
+
+          assert_equal 303, other_browser.response.status
+          other_pending = entry.state_class.find_by!(state_digest: Digest::SHA256.hexdigest(fields.fetch("state")))
+
+          assert_not_equal pending.browser_binding_digest, other_pending.browser_binding_digest
+          other_browser.get("/verification/oidc/callback", params:)
+
+          assert_equal 409, other_browser.response.status
+          assert_nil other_browser.response.location
+          assert_equal entry.status_class::PENDING, pending.reload.state_id
+          assert_not evidence_model.exists?(rp_session:)
+          other_browser.get("/verification/oidc/callback", params:)
+
+          assert_equal 409, other_browser.response.status
+          outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+          rejection = outbox.where(context_ref: pending.public_id, event_type: "step_up.attempt_rejected").sole
+
+          assert_equal "foreign_browser", rejection.reason_code
+
+          get("/verification/oidc/callback", params: params.except(:code).merge(error: "access_denied"))
+
+          assert_response :see_other
+          assert_equal entry.status_class::CANCELLED, pending.reload.state_id
+        end
+      end
+      stubs.verify_stubbed_calls
+    end
+
+    test "#{realm} HTTP callback rejects malformed results before token exchange" do
+      entry, issuer, rp_session, claims, return_target = prepare_http_flow(realm)
+      fields = {}
+      stubs = visa_http_stubs(issuer, claims, fields, cancel: true, timeout: false)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(stubs) do
+          assert_http_start(fields, return_target)
+          params = { ri: "jp", iss: issuer, state: fields.fetch("state") }
+          state = entry.state_class.find_by!(rp_session:)
+
+          [
+            params.merge(iss: "https://unexpected-issuer.example.test", code: "c" * 43),
+            params,
+            params.merge(code: "c" * 43, error: "server_error"),
+          ].each do |invalid|
+            get("/verification/oidc/callback", params: invalid)
+
+            assert_response :conflict
+            assert_equal entry.status_class::PENDING, state.reload.state_id
+            assert_nil response.location
+          end
+
+          get("/verification/oidc/callback", params: params.merge(error: "server_error"))
+
+          assert_response :conflict
+          assert_equal entry.status_class::REFUSED, state.reload.state_id
+          outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+          refusal = outbox.where(context_ref: state.public_id, event_type: "step_up.refused").sole
+          rejection = outbox.where(context_ref: state.public_id, event_type: "step_up.attempt_rejected").sole
+
+          assert_equal "state_mismatch", rejection.reason_code
+          assert_equal "op_error", refusal.reason_code
+          assert_not evidence_model.exists?(rp_session:)
+        end
+      end
+      stubs.verify_stubbed_calls
+    end
+
+    %w(invalid_grant invalid_request).each do |op_error|
+      test "#{realm} HTTP callback records Visa redemption rejection #{op_error} as a refusal" do
+        entry, issuer, rp_session, claims, return_target = prepare_http_flow(realm)
+        fields = {}
+        stubs = visa_http_stubs(issuer, claims, fields, cancel: true, timeout: false)
+        stubs.post("#{issuer}/oauth/token") { [400, {}, JSON.generate(error: op_error)] }
+
+        as_rp_cell(entry.cell.client_id) do
+          stub_outbound_http(stubs) do
+            assert_http_start(fields, return_target)
+            params = { ri: "jp", iss: issuer, state: fields.fetch("state"), code: "c" * 43 }
+            get("/verification/oidc/callback", params:)
+
+            assert_response :conflict
+          end
+        end
+        stubs.verify_stubbed_calls
+        state = entry.state_class.find_by!(rp_session:)
+        outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+        result = outbox.where(context_ref: state.public_id, event_type: %w(step_up.refused step_up.indeterminate)).sole
+
+        assert_equal entry.status_class::REFUSED, state.state_id
+        assert_equal "op_error", result.reason_code
+        assert_not evidence_model.exists?(rp_session:)
+      end
+    end
+
+    test "#{realm} callback expires pending state at fifteen minutes" do
+      result = exchange_step_up(realm:, cancel: true, expire_pending: true)
+      rp_session = result.fetch(:session)
+      entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+
+      assert_nil result.fetch(:target)
+      assert_not evidence_model.exists?(rp_session:)
+      state = entry.state_class.find_by!(rp_session:)
+      outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+      expired = outbox.where(context_ref: state.public_id, event_type: "step_up.expired").sole
+
+      assert_equal entry.status_class::EXPIRED, state.state_id
+      assert_equal "expired", expired.reason_code
+    end
+
+    test "#{realm} callback records an indeterminate code exchange on Visa timeout" do
+      result = exchange_step_up(realm:, timeout: true)
+      rp_session = result.fetch(:session)
+      entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+
+      assert_not evidence_model.exists?(rp_session:)
+      assert_equal result.fetch(:session_attributes), rp_session.reload.attributes
+      assert_equal entry.status_class::INDETERMINATE, entry.state_class.find_by!(rp_session:).state_id
+    end
+
+    %i(sign_out backchannel_logout).each do |logout|
+      test "#{realm} callback cannot install evidence after #{logout} during token exchange" do
+        result = exchange_step_up(realm:, logout:)
+        rp_session = result.fetch(:session)
+        entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+
+        assert_nil result.fetch(:target)
+        assert_predicate rp_session.reload.revoked_at, :present?
+        assert_not evidence_model.exists?(rp_session:)
+        assert_equal entry.status_class::REFUSED, entry.state_class.find_by!(rp_session:).state_id
+      end
+    end
+  end
+
+  test "Org IAM grants and revokes a capability from the browser after step-up" do
+    cell = RpCellBinding.fetch("rp_base_org")
+    issuer = rp_test_issuer_for(OidcClientRegistry.find!(cell.client_id))
+    actor, session = exchange_step_up(realm: "org", issuer:).values_at(:actor, :session)
+    OperatorPasskeyTestSupport.give_two_active_passkeys!(actor)
+    session.update!(visa_status_valid_until: 5.minutes.from_now)
+    capabilities = [
+      OperatorCapabilityGrant::IAM_CAPABILITY_READ, OperatorCapabilityGrant::IAM_CAPABILITY_GRANT,
+      OperatorCapabilityGrant::IAM_CAPABILITY_REVOKE, OperatorCapabilityGrant::TECH_ACCESS,
+    ]
+    capabilities.each do |capability|
+      OperatorCapabilityGrant.create!(
+        operator: actor, origin: "bootstrap", capability:, reason_code: "bootstrap",
+        starts_at: 1.minute.ago, expires_at: 1.day.from_now,
+      )
+    end
+    target = create_actor("org", advanced: true)
+    configure_browser_session("org", session)
+    as_rp_cell(cell.client_id) do
+      stub_outbound_http(Faraday::Adapter::Test::Stubs.new) do
+        get new_base_org_iam_grant_path(ri: "jp")
+
+        assert_response :ok
+        post base_org_iam_grants_path(ri: "jp"), params: {
+          operator_public_id: target.public_id,
+          capability: OperatorCapabilityGrant::TECH_ACCESS,
+          reason_code: "duty_assignment",
+          duration_days: "30",
+          operation_id: SecureRandom.uuid,
+        }
+
+        assert_response :see_other
+        grant = OperatorCapabilityGrant.find_by!(operator: target, capability: OperatorCapabilityGrant::TECH_ACCESS)
+        follow_redirect!
+
+        assert_response :ok
+        get new_base_org_iam_grant_revocation_path(grant.public_id, ri: "jp")
+
+        assert_response :ok
+        post base_org_iam_grant_revocation_path(grant.public_id, ri: "jp"),
+             params: { reason_code: "duty_ended", operation_id: SecureRandom.uuid }
+
+        assert_response :see_other
+        assert_predicate grant.reload, :revoked?
+      end
+    end
+  end
+
+  test "Org support revokes a client's local sessions from the browser after step-up" do
+    cell = RpCellBinding.fetch("rp_base_org")
+    issuer = rp_test_issuer_for(OidcClientRegistry.find!(cell.client_id))
+    actor, session = exchange_step_up(realm: "org", issuer:).values_at(:actor, :session)
+    OperatorPasskeyTestSupport.give_two_active_passkeys!(actor)
+    session.update!(visa_status_valid_until: 5.minutes.from_now)
+    [OperatorCapabilityGrant::SUPPORT_ACCOUNT_READ_APP,
+     OperatorCapabilityGrant::SUPPORT_SESSION_REVOKE_APP,].each do |capability|
+      OperatorCapabilityGrant.create!(
+        operator: actor, origin: "bootstrap", capability:, reason_code: "bootstrap",
+        starts_at: 1.minute.ago, expires_at: 1.day.from_now,
+      )
+    end
+    target = create_actor("app", advanced: false)
+    app_cell = RpCellBinding.fetch("rp_base_app")
+    app_issuer = rp_test_issuer_for(OidcClientRegistry.find!(app_cell.client_id))
+    target_session = seed_rp_cell_session(
+      cell: app_cell, issuer: app_issuer, subject: target.public_id,
+      sid: PublicId.generate, absolute_expires_at: 1.hour.from_now,
+    )
+    configure_browser_session("org", session)
+    operation_id = SecureRandom.uuid
+    as_rp_cell(cell.client_id) do
+      stub_outbound_http(Faraday::Adapter::Test::Stubs.new) do
+        get new_base_org_support_client_revocation_path(target.public_id, ri: "jp")
+
+        assert_response :ok
+        post base_org_support_client_revocations_path(target.public_id, ri: "jp"),
+             params: { reason_code: "security_incident", operation_id: }
+
+        assert_response :see_other
+        follow_redirect!
+
+        assert_response :ok
+      end
+    end
+
+    assert_predicate target_session.reload.revoked_at, :present?
+    assert_nil target_session.op_session_binding.reload.revoked_at
+    assert_equal 1, Chronicle.find_by!(event_uuid: operation_id).changeset.fetch("revoked_count")
+  end
+
+  test "app callback refuses a signed token for a different authentication epoch" do
+    result = exchange_step_up(realm: "app", claim_overrides: { authentication_epoch: 42 })
+
+    assert_nil result.fetch(:target)
+    assert_not RpBaseAppSessionStepUpEvidence.exists?(rp_session: result.fetch(:session))
+  end
+
+  %w(passkey totp).each do |method|
+    test "app Secret sign-in can step up with #{method}" do
+      entry, issuer, session, claims, return_target = prepare_http_flow("app")
+      sign_in = RpBaseAppSessionAuthenticationEvidence.find_by!(rp_session: session)
+      sign_in.update!(acr: "aal1", amr: ["secret"])
+      fields = {}
+      stubs = visa_http_stubs(issuer, claims.merge(amr: [method]), fields, cancel: false, timeout: false)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(stubs) do
+          get(return_target, params: { ri: "jp" })
+
+          assert_response :unauthorized
+
+          assert_http_start(fields, return_target)
+          get(
+            "/verification/oidc/callback",
+            params: { ri: "jp", code: "c" * 43, iss: issuer, state: fields.fetch("state") },
+          )
+
+          assert_response :see_other
+          assert_equal [method], RpBaseAppSessionStepUpEvidence.find_by!(rp_session: session).amr
+        end
+      end
+      stubs.verify_stubbed_calls
+    end
+  end
+
+  test "org Standby authentication cannot start Base FAPI step-up" do
+    entry, issuer, session, claims, return_target = prepare_http_flow("org")
+    actor = Operator.find_by!(public_id: claims.fetch(:sub))
+    sign_in = RpBaseOrgSessionAuthenticationEvidence.find_by!(rp_session: session)
+    context = AuthenticationContextValue::STANDBY_KEY
+    sign_in.authentication_context = context
+
+    assert_not sign_in.valid?
+    assert_includes sign_in.errors.attribute_names, :authentication_context
+
+    access = build_access_state(entry, session, issuer:, subject: claims.fetch(:sub), sid: claims.fetch(:sid))
+    standby = access.with(payload: access.payload.merge(AuthenticationContextValue::CLAIM => context))
+
+    stub_outbound_http(Faraday::Adapter::Test::Stubs.new) do
+      assert_no_difference(
+        [-> { entry.state_class.where(rp_session: session).count },
+         -> { RpBaseOrgSessionStepUpEvidence.where(rp_session: session).count },],
+      ) do
+        refusal =
+          assert_raises(RpStepUpStartIssuer::Refused) do
+            RpStepUpStartIssuer.call(
+              cell: entry.cell, access_state: standby, actor:, browser_binding: SecureRandom.urlsafe_base64(32),
+              return_target:,
+            )
+          end
+
+        assert_equal "authentication_context_invalid", refusal.reason_code
+      end
+    end
+  end
+
+  private
+
+  def assert_foreign_session_callback_refused(entry, issuer, claims, params)
+    other_session = seed_rp_cell_session(
+      cell: entry.cell, issuer:, subject: claims.fetch(:sub), sid: PublicId.generate,
+      absolute_expires_at: 1.hour.from_now,
+    )
+    other_session.update!(visa_status_valid_until: 5.minutes.from_now)
+    cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = other_session.public_id
+    get("/verification/oidc/callback", params:)
+
+    assert_response :conflict
+    assert_nil response.location
+    other_session
+  end
+
+  def session_sign_in_attributes(session)
+    loaded = session.class.includes(:authentication_evidence).find(session.id)
+    loaded.authentication_evidence.attributes
+  end
+
+  def assert_refresh_after_step_up(entry, session, issuer, refresh)
+    origin = Oidc::AcmeServiceOrigin.from(issuer, default_scheme: "https")
+    visa = BaseFapiVisaClient.new(origin:, realm: entry.cell.realm.to_sym)
+    binding = entry.binding_class.find(session.op_session_binding_id)
+    deadline = session.visa_status_valid_until
+    token = refresh.refresh_token
+    stubs =
+      Faraday::Adapter::Test::Stubs.new do |stub|
+        stub.post("/oauth/token") do |request|
+          form = URI.decode_www_form(request.body).to_h
+
+          assert_equal "refresh_token", form.fetch("grant_type")
+          assert_equal token, form.fetch("refresh_token")
+          json_response(token_type: "DPoP", access_token: "renewed-fixture-access", expires_in: 45)
+        end
+      end
+    stub_outbound_http(stubs) do
+      entry.record_class.stub(:database_now, deadline) do
+        assert BaseRpSessionRefreshOperation.call(session:, binding:, visa:)
+      end
+    end
+    stubs.verify_stubbed_calls
+
+    assert_operator session.reload.visa_status_valid_until, :>, deadline
+  end
+
+  def assert_signed_token_refusal_audit(realm, session)
+    entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+    state = entry.state_class.find_by!(rp_session: session)
+    outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
+    rejection = outbox.where(context_ref: state.public_id, event_type: "step_up.refused").sole
+
+    assert_equal entry.status_class::REFUSED, state.state_id
+    assert_equal "op_error", rejection.reason_code
+  end
+
+  def prepare_http_flow(realm)
+    entry = RpStepUpCellRegistry.fetch(RpCellBinding.fetch("rp_base_#{realm}"))
+    issuer = rp_test_issuer_for(OidcClientRegistry.find!(entry.cell.client_id))
+    clear_visa_discovery_and_keys(issuer)
+    actor = create_actor(realm, advanced: false)
+    return_target = protected_identity_paths(actor, realm).first
+    subject = actor.public_id
+    sid = PublicId.generate
+    rp_session = seed_rp_cell_session(
+      cell: entry.cell, issuer:, subject:, sid:, absolute_expires_at: 1.hour.from_now,
+    )
+    rp_session.update!(visa_status_valid_until: 5.minutes.from_now)
+    configure_browser_session(realm, rp_session)
+    [entry, issuer, rp_session, visa_claims(entry, actor, issuer:, subject:, sid:), return_target]
+  end
+
+  def configure_browser_session(realm, rp_session)
+    host!(ENV.fetch((realm == "app") ? "PUBLIC_BASE_SERVICE_URL" : "PUBLIC_BASE_STAFF_URL"))
+    https!
+    cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = rp_session.public_id
+  end
+
+  def assert_http_start(fields, return_target)
+    post("/verification", params: { ri: "jp", return_target: })
+
+    assert_response :see_other
+    assert_predicate URI.decode_www_form(URI(response.location).query).to_h.fetch("rt"), :present?
+    assert_equal "login", fields.fetch("prompt")
+    assert_equal StepUpEvidenceResolver::STEP_UP_ACR, JSON.parse(fields.fetch("claims")).dig("id_token", "acr", "value")
+  end
+
+  def assert_cancellation_callback(issuer, fields, return_target)
+    assert_http_start(fields, return_target)
+    callback = "/verification/oidc/callback"
+    params = { ri: "jp", error: "access_denied", iss: issuer, state: fields.fetch("state") }
+    get(callback, params: params.merge(state: SecureRandom.urlsafe_base64(32)))
+
+    assert_response :conflict
+    assert_nil response.location
+
+    get(callback, params:)
+
+    assert_response :see_other
+    assert_equal return_target, URI(response.location).path
+
+    get(callback, params:)
+
+    assert_response :conflict
+    assert_nil response.location
+
+    navigation = { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+    get(return_target, params: { ri: "jp" }, headers: navigation)
+
+    assert_response :see_other
+    assert_redirected_to "/verification?#{URI.encode_www_form(return_target:, ri: "jp")}"
+    assert_nil response.headers["WWW-Authenticate"]
+  end
+
+  def protected_identity_paths(actor, realm)
+    reference =
+      if realm == "app"
+        ClientPasskey.create!(
+          user: actor, webauthn_id: SecureRandom.uuid, external_id: SecureRandom.uuid,
+          public_key: "step-up-passkey-detail-test", sign_count: 0, status_id: ClientPasskeyStatus::ACTIVE,
+        ).public_id
+      else
+        OperatorPasskeyTestSupport.give_two_active_passkeys!(actor)
+        actor.staff_passkeys.active.first!.external_id
+      end
+    ["/identity/birthdate", "/identity/passkeys/#{reference}"]
+  end
+
+  def assert_protected_identity_window(entry, paths, auth_time)
+    { -1 => :see_other, 0 => :ok, 299 => :ok, 300 => :see_other, 301 => :see_other }.each do |age, status|
+      entry.record_class.stub(:database_now, Time.zone.at(auth_time + age)) do
+        paths.each do |path|
+          get(path, params: { ri: "jp" }, headers: { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" })
+
+          assert_response status, "#{entry.cell.realm} #{path} at age #{age}"
+          assert_nil response.headers["WWW-Authenticate"]
+        end
+      end
+    end
+  end
+
+  def exchange_step_up(realm:, logout: nil, advanced: false, cancel: false, timeout: false, expire_pending: false,
+                       claim_overrides: {}, issuer: nil, omit_claim: nil)
+    cell = RpCellBinding.fetch("rp_base_#{realm}")
+    entry = RpStepUpCellRegistry.fetch(cell)
+    actor = create_actor(realm, advanced:)
+    issuer ||= "https://visa-step-up-#{realm}-#{SecureRandom.hex(6)}.example.test"
+    clear_visa_discovery_and_keys(issuer)
+    subject = actor.public_id
+    sid = PublicId.generate
+    rp_session = seed_rp_cell_session(cell:, issuer:, subject:, sid:, absolute_expires_at: 1.hour.from_now)
+    snapshot = rp_session.attributes
+    access_state = build_access_state(entry, rp_session, issuer:, subject:, sid:)
+    browser_nonce = SecureRandom.urlsafe_base64(32)
+    claims = visa_claims(entry, actor, issuer:, subject:, sid:).merge(claim_overrides)
+    fields = {}
+    stubs =
+      visa_http_stubs(issuer, claims, fields, cancel:, timeout:, omit_claim:) do
+        case logout
+        when :sign_out
+
+          assert rp_session.revoke_for_sign_out!
+        when :backchannel_logout
+          apply_backchannel_logout(entry.cell, issuer, sid)
+        end
+      end
+
+    target =
+      stub_outbound_http(stubs) do
+        RpStepUpStartIssuer.call(
+          cell:, access_state:, actor:, browser_binding: browser_nonce, return_target: "/identity",
+        )
+        callback = { cell:, rp_session:, state: fields.fetch("state"), issuer:, browser_nonce:, actor: }
+        callback.merge!(cancel ? { code: nil, error: "access_denied" } : { code: "c" * 43, error: nil })
+        return_target =
+          if timeout
+            assert_raises(AccessOpDataUnavailableError) { RpStepUpCallback.call(**callback) }
+            nil
+          elsif expire_pending
+            pending = entry.state_class.find_by!(rp_session:)
+
+            assert_in_delta 15.minutes, pending.expires_at - pending.created_at, 1
+            entry.record_class.stub(:database_now, pending.expires_at) { RpStepUpCallback.call(**callback) }
+          else
+            RpStepUpCallback.call(**callback)
+          end
+
+        assert_nil RpStepUpCallback.call(**callback)
+        return_target
+      end
+    stubs.verify_stubbed_calls
+    { session: rp_session, session_attributes: snapshot, claims:, target:, actor:, access_state: }
+  end
+
+  def clear_visa_discovery_and_keys(issuer)
+    OidcOpDiscoveryClient::CACHE.delete(issuer)
+    OidcOpJwksClient::CLIENTS.delete("#{issuer}/.well-known/jwks.json")
+  end
+
+  def revoke_step_up_session(revocation, cell, session, claims)
+    case revocation
+    when :sign_out
+
+      assert session.revoke_for_sign_out!
+    when :backchannel_logout
+      apply_backchannel_logout(cell, claims.fetch(:iss), claims.fetch(:sid))
+    when :session_revocation
+      session.update!(revoked_at: Time.current)
+    end
+  end
+
+  def apply_backchannel_logout(cell, issuer, sid)
+    now = Time.current.to_i
+    payload = {
+      "iss" => issuer,
+      "aud" => [cell.client_id],
+      "sid" => sid,
+      "iat" => now,
+      "exp" => now + 120,
+      "jti" => SecureRandom.uuid,
+      "events" => { OidcOpLogoutTokenVerifier::EVENT => {} },
+    }
+
+    assert_equal :revoked, RpCellSessionRevoker.call(cell:, payload:)
+  end
+
+  def avatar_transfer_arguments(realm, actor, session, evidence)
+    source = BaseSelectorBootstrapAuthority.call(surface: realm.to_sym, principal: actor)
+    target_realm = (realm == "app") ? "org" : "app"
+    target_actor = create_actor(target_realm, advanced: false)
+    target = BaseSelectorBootstrapAuthority.call(surface: target_realm.to_sym, principal: target_actor)
+    avatar = source.avatar || AvatarProvisioning::Create.call(
+      actor:, subject_type: :agent, subject: source.account,
+      avatar_params: { moniker: "Transfer Avatar" }, handle_params: { handle: "transfer-#{actor.public_id.downcase}" },
+      owner_surface: realm, owner_collective_public_id: source.collective.public_id,
+    ).avatar
+    inputs = [
+      realm, actor.public_id, source.account.public_id, avatar.public_id, target_realm, target.collective.public_id,
+    ]
+    {
+      actor:,
+      surface: realm,
+      subject_public_id: source.account.public_id,
+      avatar_public_id: avatar.public_id,
+      target_surface: target_realm,
+      target_collective_public_id: target.collective.public_id,
+      idempotency_key: SecureRandom.uuid,
+      request_fingerprint: Digest::SHA256.hexdigest(["avatar_transfer", *inputs].join("\0")),
+      step_up_token: session,
+      step_up_evidence: evidence,
+    }
+  end
+
+  def create_actor(realm, advanced:)
+    if realm == "app"
+      mode = advanced ? SecurityModeConfigurable::ADVANCED : SecurityModeConfigurable::NORMAL
+      Client.create!(
+        security_mode_id: mode, status_id: ClientStatus::ACTIVE,
+        visibility_id: ClientVisibility::USER,
+      )
+    else
+      Operator.create!(
+        security_mode_id: SecurityModeConfigurable::ADVANCED, status_id: OperatorStatus::ACTIVE,
+        visibility_id: OperatorVisibility::STAFF,
+      )
+    end
+  end
+
+  def build_access_state(entry, rp_session, issuer:, subject:, sid:)
+    binding = entry.binding_class.includes(identity_binding: :principal).find(rp_session.op_session_binding_id)
+    BrowserRpAuthentication::AccessState.new(
+      status: :valid, resource: binding.identity_binding.principal, rp_session:, security_context: nil,
+      payload: {
+        "iss" => issuer,
+        "sub" => subject,
+        "sid" => sid,
+        "client_id" => entry.cell.client_id,
+        "aud" => [OidcClientRegistry.find!(entry.cell.client_id).aud],
+        AuthenticationContextValue::CLAIM => AuthenticationContextValue::NORMAL_KEY,
+      },
+    )
+  end
+
+  def visa_claims(entry, actor, issuer:, subject:, sid:)
+    now = Time.current.to_i
+    claims = {
+      iss: issuer,
+      sub: subject,
+      sid:,
+      aud: [entry.cell.client_id],
+      jti: SecureRandom.uuid,
+      exp: now + 240,
+      iat: now,
+      nbf: now,
+      auth_time: now,
+      acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["passkey"],
+      typ: "id-token+jwt",
+      act: entry.resource_type,
+    }
+    claims[:authentication_epoch] = actor.authentication_epoch if actor.is_a?(Client)
+    claims
+  end
+
+  def visa_http_stubs(issuer, claims, fields, cancel:, timeout:, omit_claim: nil, &during_exchange)
+    key = OpenSSL::PKey::RSA.generate(3072)
+    jwk = JitSecurityJwtJwk.export_public(key, kid: "step-up-test")
+    Faraday::Adapter::Test::Stubs.new do |stub|
+      stub.get("#{issuer}/.well-known/openid-configuration") do
+        json_response(
+          issuer:, authorization_endpoint: "#{issuer}/oauth/authorize",
+          pushed_authorization_request_endpoint: "#{issuer}/oauth/par",
+          token_endpoint: "#{issuer}/oauth/token", jwks_uri: "#{issuer}/.well-known/jwks.json",
+          end_session_endpoint: "#{issuer}/oidc/logout",
+        )
+      end
+      stub.post("#{issuer}/oauth/par") do |request|
+        fields.replace(URI.decode_www_form(request.body).to_h)
+        [201, {}, JSON.generate(request_uri: "urn:ietf:params:oauth:request_uri:#{"a" * 43}", expires_in: 59)]
+      end
+      next if cancel
+
+      stub.post("#{issuer}/oauth/token") do
+        raise Faraday::TimeoutError if timeout
+
+        during_exchange&.call
+        payload = { nonce: fields.fetch("nonce"), **claims }
+        payload.delete(omit_claim)
+        token = JWT.encode(payload, key, "PS256", { typ: "id-token+jwt", kid: "step-up-test" })
+        json_response(id_token: token, token_type: "DPoP", access_token: "unused")
+      end
+      stub.get("#{issuer}/.well-known/jwks.json") { json_response(keys: [jwk]) } unless timeout || omit_claim == :iss
+    end
+  end
+
+  def json_response(**body)
+    [200, {}, JSON.generate(body)]
+  end
+end

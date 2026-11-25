@@ -7,6 +7,7 @@ class RpBaseAppSession < RpBaseAppRecord
   CELL = RpCellBinding.fetch("rp_base_app")
   REALM = CELL.realm
   CLIENT_ID = CELL.client_id
+  SIGN_OUT_REFERENCE_PURPOSE = :base_app_session_sign_out
 
   include PublicId
   include RpBaseSessionSignOut
@@ -17,6 +18,8 @@ class RpBaseAppSession < RpBaseAppRecord
   around_create :retry_public_id_collision
   validate :public_id_immutable_after_create, on: :update
   validates :public_id, presence: true, length: { is: PublicId::GENERATION_SIZE }, uniqueness: true
+  encrypts :logout_id_token_hint
+
   belongs_to :op_session_binding, class_name: "RpBaseAppOpSessionBinding", inverse_of: :sessions
   has_one :authentication_evidence,
           class_name: "RpBaseAppSessionAuthenticationEvidence",
@@ -33,6 +36,11 @@ class RpBaseAppSession < RpBaseAppRecord
           foreign_key: :rp_session_id,
           inverse_of: :rp_session,
           dependent: :destroy
+  has_one :rp_login_attempt_session,
+          class_name: "RpLoginAttemptSession",
+          foreign_key: :rp_session_id,
+          inverse_of: :rp_session,
+          dependent: :restrict_with_error
 
   # The partial index counts every unrevoked row, including an expired one.
   validates :op_session_binding_id,
@@ -43,6 +51,12 @@ class RpBaseAppSession < RpBaseAppRecord
   validates :installed_generation, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validate :identity_binding_must_be_resolved
   validates :current_access_jti_digest, length: { maximum: 64 }
+
+  scope :active_for_identity, ->(identity_id, now:) {
+    joins(:op_session_binding)
+      .where(revoked_at: nil, rp_op_session_bindings: { revoked_at: nil, identity_binding_id: identity_id })
+      .where("rp_sessions.absolute_expires_at > ?", now)
+  }
 
   public
 

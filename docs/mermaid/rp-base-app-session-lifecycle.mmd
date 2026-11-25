@@ -3,6 +3,7 @@ stateDiagram-v2
     Active --> Expired: absolute_expires_at passes (derived)
     Expired --> Active: prompt=none callback renews the same sid-bound session
     Active --> Revoked: Base App POST sign-out commits local revocation
+    Active --> Revoked: Other-session sign-out after step-up
     Active --> Revoked: verified Visa Back-Channel Logout commits
     Expired --> Revoked: verified Visa Back-Channel Logout commits
     [*] --> Revoked: Back-Channel Logout commits unknown-sid tombstone

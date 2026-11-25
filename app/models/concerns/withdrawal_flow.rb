@@ -22,7 +22,7 @@ module WithdrawalFlow
     end
 
     def terminal_status_ids
-      status_ids_for("RECOVERED", "TERMINATED")
+      status_ids_for("RECOVERED", "CANCELLED", "TERMINATED")
     end
   end
 

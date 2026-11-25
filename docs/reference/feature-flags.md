@@ -40,12 +40,14 @@ list and the hostnames that reach each slot are in `app/values/fqdn_availability
 mirrors the `constraints(host:)` declarations in `config/routes/*.rb`;
 `Security::Invariants::FqdnAvailabilityRegistryInvariantTest` fails when the two drift.
 
-`FqdnAvailabilityGate` (`app/controllers/concerns/fqdn_availability_gate.rb`) consults the flag as
-the first `before_action` on every surface base controller, so a switched-off FQDN never reaches the
-rate limiter, the session, authentication, or a controller action:
+`FqdnAvailabilityGate` (`app/controllers/concerns/fqdn_availability_gate.rb`) consults the flag on
+every Base surface controller and owner API controller before rate limiting, session access,
+authentication, or a controller action. Controllers with the default no-store policy set that
+response header first; the availability gate still precedes stateful request work:
 
 ```text
-request -> FQDN availability gate -> rate limit -> context/preference -> authentication -> action
+request -> default no-store (where declared) -> FQDN availability gate -> rate limit
+        -> context/preference (browser controllers) -> authentication -> action
 ```
 
 The feature name is selected from the registry slot, never from the `Host` header. A hostname with

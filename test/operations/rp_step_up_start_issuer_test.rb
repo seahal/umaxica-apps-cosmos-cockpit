@@ -11,7 +11,7 @@ class RpStepUpStartIssuerTest < ActiveSupport::TestCase
     cell = RpCellBinding.for_client("base-org-ww")
     client = OidcClientRegistry.find!(cell.client_id)
     issuer = rp_test_issuer_for(client)
-    subject = OidcSubject.for(operator, resource_type: "operator")
+    subject = operator.public_id
     sid = SecureRandom.uuid
     local_principal = RpBaseOrgPrincipal.create!
     identity_binding = RpBaseOrgIdentityBinding.create!(

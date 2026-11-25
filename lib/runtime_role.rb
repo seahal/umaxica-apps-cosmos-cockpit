@@ -117,6 +117,9 @@ module RuntimeRole
 
   def base_route_owner(realm, rest)
     return ANY_ROLE if realm == "com" && rest == "roots"
+    if realm == "app" && (rest.start_with?("registration/") || rest == "api/v0/client_authentication_proofs")
+      return "rp-base-app-ww"
+    end
 
     matches = ->(prefix) { rest == prefix || rest.start_with?("#{prefix}/") }
     BASE_DOMAIN_PREFIXES.each { |prefix, role| return role if matches.call(prefix) }

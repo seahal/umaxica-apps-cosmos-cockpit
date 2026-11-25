@@ -50,4 +50,18 @@ class Base::Org::OrganizationsControllerTest < ActionDispatch::IntegrationTest
     assert OrganizationPolicy.new(@bootstrap.collective, user: @staff).apply(:show?)
     assert_not OrganizationPolicy.new(other.collective, user: @staff).apply(:show?)
   end
+
+  test "organizations index and detail render in-request with no outbound HTTP connection" do
+    refuse_connection = ->(**) { raise "Governance must not call itself over HTTP" }
+
+    OutboundHttp::Connection.stub(:build, refuse_connection) do
+      get "/organizations?ri=jp", headers: @headers
+
+      assert_response :success
+
+      get "/organizations/#{@bootstrap.collective.public_id}?ri=jp", headers: @headers
+
+      assert_response :success
+    end
+  end
 end

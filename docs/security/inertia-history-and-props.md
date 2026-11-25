@@ -7,11 +7,12 @@ state transition or displays a one-time secret must therefore clear history.
 
 ## Current local events
 
-| Event                                          | Mechanism                                                              | Owner                                           |
-| ---------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------- |
-| Base withdrawal or credential removal          | Clear history before the terminal redirect/render                      | Base identity controllers and concerns          |
-| One-time secret display and step-up completion | Clear history on the one-time result page                              | Base identity and verification flows            |
-| Base App RP callback and sign-out completion   | Clear history after RP session establishment or one-time logout return | Base App OIDC callback and sign-out controllers |
+| Event                                          | Mechanism                                                                       | Owner                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Base withdrawal or credential removal         | Clear history before the terminal redirect/render                               | Base identity controllers and concerns         |
+| One-time secret display and step-up completion | Clear history on the one-time result page                                        | Base identity and verification flows           |
+| Base App RP callback                          | Clear history after RP session establishment                                    | Base App OIDC callback                          |
+| Base App and Org RP sign-out completion       | Send `Clear-Site-Data` with `"cache", "storage"` after confirmed Visa stop and no newer RP session | Base App and Org OIDC sign-out controllers |
 
 Ordinary navigation must not clear history; doing so would break Back for every page.
 

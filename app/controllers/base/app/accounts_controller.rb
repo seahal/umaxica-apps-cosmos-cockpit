@@ -9,12 +9,8 @@ module Base
     class AccountsController < Base::App::FullAccessController
       include ::SurfaceInertiaPage
 
-      include ::BaseMembershipRelay
-
       AUTHENTICATION_MODE = :private
       declare_authentication_mode! :private
-
-      MEMBERSHIP_SURFACE = "app"
 
       layout "base/app/inertia"
       inertia_share chrome: -> { surface_chrome }
@@ -22,23 +18,23 @@ module Base
 
       public
 
-      # R5-WU15: listed and authorized by the owner over HTTPS.
+      # Listed in-request from the verified RP session (adr/governance-in-request-authorization.md).
       def index
-        result = membership_result!(membership_authority.accounts)
-        return unless result
+        authorize!(current_client, to: :show?)
 
         render inertia: true, props: {
           title: "Accounts",
           body: "account",
           empty: "None available",
-          entries: result.data.fetch("accounts").map { |account| serialize_account(account.fetch("public_id")) },
+          entries: switcher_authority.available_accounts.map { |account| serialize_account(account.public_id) },
           create_action: { label: "Create Account" },
           up_link: dashboard_up_link,
         }
       end
 
       def show
-        return unless membership_result!(membership_authority.account(params.expect(:id)))
+        account = switcher_authority.find_account(params.expect(:id)) || raise(ActiveRecord::RecordNotFound)
+        authorize!(account, to: :show?, with: AccountPolicy)
 
         render inertia: true, props: {
           title: "Account",
@@ -48,6 +44,12 @@ module Base
       end
 
       private
+
+      def switcher_authority
+        @switcher_authority ||= BaseSwitcherAuthority.new(
+          surface: :app, principal: current_client, session: browser_rp_access_state.rp_session,
+        )
+      end
 
       def serialize_account(public_id)
         { public_id:, label: public_id, href: base_app_account_path(public_id, ri: params[:ri]) }

@@ -3,6 +3,32 @@
 require "test_helper"
 
 class PasskeyRegistrationOperationTest < ActiveSupport::TestCase
+  test "App registration commits the signed credential record with the passkey and audit" do
+    actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL)
+    audit = { event_type: "passkey.registered.settings", surface: "app" }
+
+    counts = ["ClientPasskey.count", "ClientPasskeyCredentialRecord.count", "ClientPasskeyAuditOutbox.count"]
+    assert_difference counts, 1 do
+      passkey = PasskeyRegistrationOperation.call!(
+        actor:, passkey_class: ClientPasskey, signed_record: "signed fixture",
+        attributes: { webauthn_id: SecureRandom.uuid, public_key: "public key" }, audit:,
+      )
+
+      signed = ClientPasskeyCredentialRecord.find_by!(client_passkey: passkey)
+
+      assert_equal "signed fixture", signed.credential_record_jwt
+    end
+
+    assert_no_difference counts do
+      assert_raises(ArgumentError) do
+        PasskeyRegistrationOperation.call!(
+          actor:, passkey_class: ClientPasskey, signed_record: "x" * 16_385,
+          attributes: { webauthn_id: SecureRandom.uuid, public_key: "public key" }, audit:,
+        )
+      end
+    end
+  end
+
   test "registration refuses unavailable owners without creating a credential or audit" do
     [
       [Client, ClientPasskey, ClientPasskeyAuditOutbox, ClientStatus::RESERVED, "app", SecurityModeConfigurable::NORMAL],
@@ -61,7 +87,7 @@ class PasskeyRegistrationOperationTest < ActiveSupport::TestCase
     actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL)
     registered = 10.times.map { |index| register(actor, ClientPasskey, index) }
 
-    registered.first.destroy!
+    ClientPasskey.includes(:credential_record).find(registered.first.id).destroy!
     replacement = register(actor, ClientPasskey, 11)
 
     assert_predicate replacement, :persisted?

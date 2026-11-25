@@ -1,0 +1,9 @@
+<% content_for :ceremony_title, t("base.shared.identity.social_identities.link_complete_title", provider:) %>
+
+<h1><%= t("base.shared.identity.social_identities.link_complete_title", provider:) %></h1>
+<%= form_with url: base_app_identity_social_completion_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+  <%= hidden_field_tag :flow_id, handle.fetch(:flow_id) %>
+  <%= hidden_field_tag :flow_version, handle.fetch(:flow_version) %>
+  <%= hidden_field_tag :result_ref, reference %>
+  <%= submit_tag t("base.shared.identity.social_identities.link_submit") %>
+<% end %>

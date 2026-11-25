@@ -13,6 +13,7 @@ type Props = {
   title: string;
   description: string;
   back_link: { label: string; href: string };
+  add_link?: { label: string; href: string };
   empty_message: string;
   passkeys: Row[];
 };
@@ -21,6 +22,7 @@ export default function PasskeysIndex({
   title,
   description,
   back_link: backLink,
+  add_link: addLink,
   empty_message: emptyMessage,
   passkeys,
 }: Props) {
@@ -31,6 +33,7 @@ export default function PasskeysIndex({
       up={backLink}
       width="wide"
     >
+      {addLink ? <TextLink href={addLink.href}>{addLink.label}</TextLink> : null}
       <ul className="flex flex-col gap-4">
         {passkeys.map((passkey) => (
           <li

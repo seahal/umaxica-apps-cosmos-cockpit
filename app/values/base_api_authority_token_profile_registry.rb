@@ -13,7 +13,6 @@ class BaseApiAuthorityTokenProfileRegistry
   CLAIMS = %w(iss aud sub act rp_session_id client_id realm jti iat exp).freeze
   HEADER_KEYS = %w(alg kid typ).freeze
   JTI_FORMAT = /\A[A-Za-z0-9_-]{16,128}\z/
-  SESSION_ID_FORMAT = /\A[A-Za-z0-9_-]{#{PublicId::GENERATION_SIZE}}\z/
 
   APP = Profile.new(
     cell: RpCellBinding.fetch("rp_base_app"), namespace: "BASE_APP", resource_type: "client",

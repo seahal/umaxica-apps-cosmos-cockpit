@@ -50,4 +50,19 @@ class Base::App::AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_response :not_found
     end
   end
+
+  test "account list and detail render in-request with no outbound HTTP connection" do
+    refuse_connection = ->(**) { raise "Governance must not call itself over HTTP" }
+
+    OutboundHttp::Connection.stub(:build, refuse_connection) do
+      get base_app_accounts_url(ri: "jp", host: @host), headers: @headers
+
+      assert_response :success
+      assert_equal [@bootstrap.account.public_id], inertia_props.fetch("entries").map { |entry| entry.fetch("public_id") }
+
+      get base_app_account_url(@bootstrap.account.public_id, ri: "jp", host: @host), headers: @headers
+
+      assert_response :success
+    end
+  end
 end

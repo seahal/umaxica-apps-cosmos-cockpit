@@ -38,11 +38,86 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "no-store", response.headers["Cache-Control"]
     assert_includes inertia_props.fetch("groups").map { |item| item.fetch("public_id") }, group.public_id
-    get base_app_group_url(group.public_id, ri: "jp", host: @host), headers: headers
+    get base_app_organization_group_url(@bootstrap.collective.public_id, group.public_id, ri: "jp", host: @host),
+        headers: headers
 
     assert_response :success
-    assert_equal "no-store", response.headers["Cache-Control"]
+    assert_equal "text/html", response.media_type
+    assert_equal "base/app/organizations/groups/show", inertia_component
+    assert_empty inertia_props.fetch("avatars")
+
+    get base_app_organization_group_url(
+      @bootstrap.collective.public_id, group.public_id, ri: "jp", format: :json, host: @host,
+    ), headers: headers
+
+    assert_response :not_acceptable
     assert_equal original, group.reload.attributes
+  end
+
+  test "organization detail links to groups owned by that organization and current account" do
+    organization = @bootstrap.collective
+    group = GroupManagement::Create.call(
+      account_surface: "app", account_public_id: @bootstrap.account.public_id,
+      owner_surface: "app", owner_collective_public_id: organization.public_id,
+      actor: @user, subject_public_id: @bootstrap.account.public_id, name: "Included",
+    )
+    membership = GroupAvatarMembership.create!(
+      avatar_group: group, avatar: @bootstrap.avatar, role: "member", position: 0, state: "active",
+    )
+    other_organization = Enterprise.create!(name: "Unrelated organization")
+    other_group =
+      AvatarGroup.transaction do
+        group_from_other_owner = AvatarGroup.create!(
+          account_surface: "app", account_public_id: @bootstrap.account.public_id,
+          name: "Different owner", state: "active",
+        )
+        AvatarGroupOwnershipPeriodSource.create!(
+          avatar_group: group_from_other_owner, owner_surface: "app",
+          owner_collective_public_id: other_organization.public_id, valid_from: group_from_other_owner.created_at,
+        )
+        group_from_other_owner
+      end
+    headers = selected_user_headers
+    groups_path = base_app_organization_groups_path(organization.public_id, ri: "jp")
+
+    get base_app_organization_url(organization.public_id, ri: "jp", host: @host), headers: headers
+
+    assert_response :success
+    assert_includes inertia_props.fetch("links").pluck("href"), groups_path
+
+    get groups_path, headers: headers
+
+    assert_response :success
+    assert_equal [group.public_id], inertia_props.fetch("groups").pluck("public_id")
+    assert_equal base_app_organization_path(organization.public_id, ri: "jp"), inertia_props.dig("up_link", "href")
+
+    detail_path = base_app_organization_group_path(organization.public_id, group.public_id, ri: "jp")
+
+    assert_equal detail_path, inertia_props.fetch("groups").sole.fetch("href")
+    get detail_path, headers: headers
+
+    assert_response :success
+    assert_equal "text/html", response.media_type
+    assert_equal "Included", inertia_props.fetch("title")
+    assert_equal groups_path, inertia_props.dig("up_link", "href")
+    assert_equal(
+      [{ "public_id" => @bootstrap.avatar.public_id, "name" => "Default Avatar" }],
+      inertia_props.fetch("avatars"),
+    )
+
+    membership.update!(state: "removed", removed_at: Time.current)
+    get detail_path, headers: headers
+
+    assert_response :success
+    assert_empty inertia_props.fetch("avatars")
+
+    get base_app_organization_group_path(organization.public_id, other_group.public_id, ri: "jp"), headers: headers
+
+    assert_response :not_found
+
+    get base_app_organization_groups_path(other_organization.public_id, ri: "jp"), headers: headers
+
+    assert_response :not_found
   end
 
   test "group creation without CSRF proof is refused before changing Avatar records" do

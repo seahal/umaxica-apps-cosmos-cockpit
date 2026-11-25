@@ -46,7 +46,10 @@ class WithdrawalOuterTransactionTest < ActiveSupport::TestCase
   ensure
     worker&.join(10)
     occurrences&.delete_all
-    ClientWithdrawalFlow.where(client_id: actor.id).destroy_all if actor
+    if actor
+      ClientWithdrawalFlow.where(client_id: actor.id)
+        .preload(:client_withdrawal_confirmation, :client_withdrawal_flow_events).find_each(&:destroy!)
+    end
     actor&.delete
   end
 
@@ -86,7 +89,10 @@ class WithdrawalOuterTransactionTest < ActiveSupport::TestCase
     ensure
       occurrences&.delete_all
       ClientPrivacyRequest.where(id: privacy_request.id).delete_all if privacy_request
-      flow&.destroy!
+      if flow
+        ClientWithdrawalFlow.preload(:client_withdrawal_confirmation, :client_withdrawal_flow_events)
+          .find(flow.id).destroy!
+      end
       actor&.delete
     end
   end
@@ -113,7 +119,10 @@ class WithdrawalOuterTransactionTest < ActiveSupport::TestCase
       assert_equal (outcome == :commit) ? 1 : 0, occurrences.count
     ensure
       occurrences&.delete_all
-      ClientWithdrawalFlow.where(client_id: actor.id).destroy_all if actor
+      if actor
+        ClientWithdrawalFlow.where(client_id: actor.id)
+          .preload(:client_withdrawal_confirmation, :client_withdrawal_flow_events).find_each(&:destroy!)
+      end
       actor&.delete
     end
   end
@@ -193,7 +202,16 @@ class WithdrawalOuterTransactionTest < ActiveSupport::TestCase
     ensure
       AppIdentityAuthenticationEvent.where(actor_ref: actor.id.to_s).delete_all if actor
       occurrences&.delete_all
-      flow&.destroy!
+      if flow
+        confirmations = ClientWithdrawalConfirmation.where(client_withdrawal_flow_id: flow.id)
+        exports = ClientWithdrawalExport.where(client_withdrawal_confirmation_id: confirmations.select(:id))
+        ClientWithdrawalExportFile.where(client_withdrawal_export_id: exports.select(:id)).delete_all
+        ClientExitSession.where(client_withdrawal_confirmation_id: confirmations.select(:id)).delete_all
+        exports.delete_all
+        confirmations.delete_all
+        ClientWithdrawalFlow.preload(:client_withdrawal_confirmation, :client_withdrawal_flow_events)
+          .find(flow.id).destroy!
+      end
       actor&.delete
     end
   end

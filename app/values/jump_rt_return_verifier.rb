@@ -40,12 +40,14 @@ class JumpRtReturnVerifier
   end
   public_class_method :call
 
-  def initialize(token:, request_url:, request_base_url:, fetcher: nil, now: Time.current)
+  def initialize(token:, request_url:, request_base_url:, fetcher: nil, now: Time.current,
+                 limiter: OidcJwksRefetchLimiter.shared)
     @token = token.to_s
     @request_url = request_url.to_s
     @request_base_url = request_base_url.to_s
     @fetcher = fetcher || method(:fetch_jwks)
     @now = now
+    @limiter = limiter
   end
 
   public
@@ -54,16 +56,17 @@ class JumpRtReturnVerifier
     return failure("malformed") if token.bytesize > MAX_TOKEN_LENGTH
     return failure("malformed") unless compact_jwt?(token)
 
-    header = parse_header
+    unverified_payload, header = parse_unverified_token
     return failure("invalid_header") unless valid_header?(header)
     return failure("revoked_kid") if revoked_kid?(header.fetch("kid"))
+    return failure("issuer_mismatch") unless unverified_issuer_matches?(unverified_payload)
 
     payload = decode_with_jwks(header.fetch("kid"))
     return failure("invalid_claim") unless valid_payload?(payload)
     return failure("invalid_url") unless same_request_without_rt?(payload["url"])
     return failure("invalid_claim") unless JumpRtReturnPolicy.allowed_source?(
       destination_origin: request_base_url,
-      source: payload["src"],
+      source: payload["src"], request_path: URI.parse(request_url).path,
     )
 
     Result.new(success: true, payload: payload, error: nil)
@@ -83,16 +86,19 @@ class JumpRtReturnVerifier
 
   private
 
-  attr_reader :token, :request_url, :request_base_url, :fetcher, :now
+  attr_reader :token, :request_url, :request_base_url, :fetcher, :now, :limiter
 
   def compact_jwt?(value)
     parts = value.split(".")
     parts.size == 3 && parts.all? { |part| part.match?(/\A[A-Za-z0-9_-]+\z/) }
   end
 
-  def parse_header
-    _payload, header = JWT.decode(token, nil, false)
-    header
+  def parse_unverified_token
+    JWT.decode(token, nil, false)
+  end
+
+  def unverified_issuer_matches?(payload)
+    payload.is_a?(Hash) && payload["iss"] == jump_origin
   end
 
   def valid_header?(header)
@@ -114,8 +120,8 @@ class JumpRtReturnVerifier
   def public_key_for(kid)
     raise UnknownKid, "kid negative cached" if negative_kid_cached?(kid)
 
-    jwk = jwks_keys(force: false).find { |entry| entry["kid"] == kid && entry["alg"] == ALGORITHM }
-    jwk ||= jwks_keys(force: true).find { |entry| entry["kid"] == kid && entry["alg"] == ALGORITHM }
+    jwk = find_jwk(cached_jwks(force: false), kid)
+    jwk ||= find_jwk(refetch_jwks_for(kid), kid)
     unless jwk
       Rails.cache.write(negative_cache_key(kid), true, expires_in: NEGATIVE_CACHE_TTL)
       raise UnknownKid, "unknown kid"
@@ -124,12 +130,45 @@ class JumpRtReturnVerifier
     JWT::JWK.import(jwk).public_key
   end
 
-  def jwks_keys(force:)
-    cached_jwks(force: force).fetch("keys")
+  def find_jwk(document, kid)
+    return unless document
+
+    document.fetch("keys").find { |entry| entry["kid"] == kid && entry["alg"] == ALGORITHM }
+  end
+
+  def refetch_jwks_for(kid)
+    issuer_key = OidcJwksRefetchLimiter.issuer_key(jwks_url)
+    decision = limiter.acquire(issuer_key)
+
+    case decision.kind
+    when :lease
+      begin
+        fresh = cached_jwks(force: true)
+        limiter.record(issuer_key, outcome: "ok", kids: fresh.fetch("keys").map { |entry| entry.fetch("kid") })
+        fresh
+      rescue JwksUnavailable
+        limiter.record(issuer_key, outcome: "failed", kids: [])
+        raise
+      end
+    when :window
+      raise JwksUnavailable, "recent Jump JWKS refresh failed" unless decision.ok?
+
+      cached = Rails.cache.read(cache_key)
+      return cached if find_jwk(cached, kid)
+      return unless decision.kids.include?(kid)
+
+      raise JwksUnavailable, "recently published Jump JWKS key is missing from the cache"
+    when :busy
+      cached = Rails.cache.read(cache_key)
+      return cached if find_jwk(cached, kid)
+
+      raise JwksUnavailable, "Jump JWKS refresh is already in progress"
+    else
+      raise RuntimeError, "unsupported JWKS refetch decision: #{decision.kind.inspect}"
+    end
   end
 
   def cached_jwks(force:)
-    Rails.cache.delete(cache_key) if force
     cached = Rails.cache.read(cache_key)
     return cached if cached && !force
 

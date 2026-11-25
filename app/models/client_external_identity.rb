@@ -3,7 +3,7 @@
 
 class ClientExternalIdentity < AppPrincipalRecord
   PROVIDERS = %w(apple google).freeze
-  STATES = %w(active consent_revoked account_deleted).freeze
+  STATES = %w(active consent_revoked account_deleted unlinked).freeze
 
   encrypts :subject, deterministic: true
 
@@ -19,8 +19,11 @@ class ClientExternalIdentity < AppPrincipalRecord
            inverse_of: :client_external_identity
 
   validates :client_id,
-            uniqueness: { conditions: -> { where(released_at: nil) } },
-            if: -> { released_at.nil? && (will_save_change_to_client_id? || will_save_change_to_released_at?) }
+            uniqueness: { scope: :provider, conditions: -> { where(released_at: nil) } },
+            if: -> {
+              released_at.nil? &&
+                (will_save_change_to_client_id? || will_save_change_to_provider? || will_save_change_to_released_at?)
+            }
   validates :subject,
             uniqueness: { scope: :issuer, conditions: -> { where(released_at: nil) } },
             if: -> {
@@ -36,6 +39,7 @@ class ClientExternalIdentity < AppPrincipalRecord
   validates :state, length: { maximum: 32 }
 
   scope :effective_binding, -> { where(released_at: nil) }
+  scope :linked, -> { effective_binding.where(state: "active") }
 
   def self.with_subject_lock(provider:, issuer:, subject:)
     raise ArgumentError, "social subject lock requires a Source transaction" unless lease_connection.transaction_open?
@@ -67,5 +71,14 @@ class ClientExternalIdentity < AppPrincipalRecord
     return self if released_at.present?
 
     update!(state: "consent_revoked", released_at: at)
+  end
+
+  def unlink_for_settings!
+    unless self.class.lease_connection.transaction_open? && persisted? && released_at.nil? &&
+        %w(active consent_revoked account_deleted).include?(state)
+      raise ArgumentError, "Settings unlink requires an unreleased binding in the principal transaction"
+    end
+
+    update!(state: "unlinked", released_at: self.class.database_now)
   end
 end

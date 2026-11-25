@@ -6,7 +6,7 @@ module OidcClientAssertionJwt
 
   ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
   TOKEN_TYPE = "oidc-client-assertion+jwt"
-  TTL = 5.minutes
+  TTL = 60.seconds
   VerificationResult =
     Data.define(:authenticated, :step_up_claims_state, :step_up_expectation) do
       def authenticated? = authenticated
@@ -14,11 +14,12 @@ module OidcClientAssertionJwt
       def step_up_claims_present? = step_up_claims_state != :none
     end
 
-  def issue(client_id:, token_url:, now: Time.current, jti: SecureRandom.uuid, step_up_expectation: nil)
+  def issue(client_id:, issuer_origin:, now: Time.current, jti: SecureRandom.uuid, step_up_expectation: nil)
+    validate_issuer_origin!(issuer_origin)
     validate_step_up_expectation!(step_up_expectation)
     issue_with_configured_key(
       client_id: client_id,
-      token_url: token_url,
+      issuer_origin: issuer_origin,
       now: now,
       jti: jti,
       step_up_expectation: step_up_expectation,
@@ -29,7 +30,7 @@ module OidcClientAssertionJwt
     begin
       issue_with_configured_key(
         client_id: client_id,
-        token_url: token_url,
+        issuer_origin: issuer_origin,
         now: now,
         jti: jti,
         step_up_expectation: step_up_expectation,
@@ -39,7 +40,7 @@ module OidcClientAssertionJwt
     end
   end
 
-  def issue_with_configured_key(client_id:, token_url:, now:, jti:, step_up_expectation:)
+  def issue_with_configured_key(client_id:, issuer_origin:, now:, jti:, step_up_expectation:)
     namespace = OidcClientRegistry.jwt_namespace_for(client_id)
     return nil if namespace.blank?
 
@@ -47,18 +48,27 @@ module OidcClientAssertionJwt
     payload = {
       "iss" => client_id.to_s,
       "sub" => client_id.to_s,
-      "aud" => token_url.to_s,
+      "aud" => issuer_origin.origin,
       "jti" => jti,
       "iat" => now.to_i,
       "exp" => (now + TTL).to_i,
-      "typ" => TOKEN_TYPE,
     }
     if step_up_expectation
       payload["step_up_grant"] = step_up_expectation.grant
       payload["step_up_sub"] = step_up_expectation.subject
     end
 
+    return issue_base_org_assertion(payload, issuer_id:) if namespace == "BASE_RP_ORG_WW"
+
     JitSecurityJwtKeyring.encode(payload, typ: TOKEN_TYPE, issuer_id: issuer_id)
+  end
+
+  def issue_base_org_assertion(payload, issuer_id:)
+    version = JitSecurityJwtKeyring.active_kid(issuer_id)
+    key = JitSecurityJwtKeyring.private_key_for(version, issuer_id:)
+    raise JitSecurityJwtRegistry::ConfigurationError, "Base Org assertion signing key is unavailable" unless key
+
+    JWT.encode(payload, key, "PS256", { kid: "#{version}-base-org-ww", typ: TOKEN_TYPE })
   end
 
   def verify(client_id:, assertion:, token_url:, now: Time.current)
@@ -81,6 +91,12 @@ module OidcClientAssertionJwt
     return if expectation.nil? || expectation.is_a?(OidcClientAssertionStepUpExpectationValue)
 
     raise ArgumentError, "step_up_expectation must be an OIDC client assertion value"
+  end
+
+  def validate_issuer_origin!(issuer_origin)
+    return if issuer_origin.is_a?(Oidc::AcmeServiceOrigin)
+
+    raise ArgumentError, "issuer_origin must be a configured OIDC service origin"
   end
 
   def rejected_verification
@@ -108,6 +124,7 @@ module OidcClientAssertionJwt
     }
   end
 
-  private_class_method :issue_with_configured_key, :refresh_local_key_material!,
-                       :validate_step_up_expectation!, :rejected_verification, :step_up_expectation_for
+  private_class_method :issue_with_configured_key, :issue_base_org_assertion, :refresh_local_key_material!,
+                       :validate_issuer_origin!, :validate_step_up_expectation!, :rejected_verification,
+                       :step_up_expectation_for
 end

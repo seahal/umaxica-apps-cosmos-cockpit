@@ -3,6 +3,8 @@
 require "test_helper"
 
 class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationTest
+  self.fixture_table_names = []
+
   setup do
     @host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
     host! @host
@@ -20,6 +22,18 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
     @headers = as_user_headers(@client, host: @host)
   end
 
+  test "passkey inventory links to App enrollment with the current region" do
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        get base_app_identity_passkeys_path(ri: "jp"), headers: @headers
+      end
+    end
+
+    assert_response :success
+    assert_equal new_base_app_identity_passkey_enrollment_path(ri: "jp"), inertia_props.dig("add_link", "href")
+    assert_equal [@passkey.public_id], inertia_props.fetch("passkeys").pluck("public_id")
+  end
+
   test "passkey details refuse without locally supported step-up evidence" do
     RuntimeRole.stub(:current, "rp-base-app-ww") do
       RuntimeRole.stub(:rp_browser_admission_open?, true) do
@@ -30,5 +44,195 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
     assert_response :unauthorized
     assert_includes response.headers.fetch("WWW-Authenticate"), "insufficient_user_authentication"
     assert_not_includes response.body, @passkey.description
+  end
+
+  test "rename trims input, enforces the 32 character boundary, and audits only saved changes" do
+    cookie_name = OidcRpBrowserCredentialContract::SESSION_COOKIE
+    cookie = @headers.fetch("Cookie").split("; ").find { |pair| pair.start_with?("#{cookie_name}=") }
+    session_ref = Rack::Utils.unescape(cookie.split("=", 2).last)
+    RpBaseAppRecord.connected_to(role: :writing) do
+      rp_session = RpBaseAppSession.find_by!(public_id: session_ref)
+      anchor = RpBaseAppOpSessionBinding.find(rp_session.op_session_binding_id)
+      now = RpBaseAppRecord.database_now
+      state = RpStepUpState.create!(
+        public_id: PublicId.generate, rp_session:,
+        state_digest: SecureRandom.hex(32), browser_binding_digest: SecureRandom.hex(32),
+        nonce_digest: SecureRandom.hex(32), pkce_challenge: SecureRandom.urlsafe_base64(32),
+        pkce_verifier_ciphertext: "ciphertext:v1:passkey-rename", issuer: anchor.issuer, realm: "APP",
+        client_id: anchor.client_id, return_target: "/identity/passkeys", initiating_generation: 0,
+        state_id: RpStepUpStateStatus::PENDING, expires_at: now + 10.minutes,
+      )
+      RpBaseAppSessionStepUpEvidence.create!(
+        rp_session:, rp_step_up_state: state, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+        amr: ["passkey"], auth_time: now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+      )
+    end
+    path = base_app_identity_passkey_path(@passkey.public_id, ri: "jp")
+    audits = ClientPasskeyAuditOutbox.where(
+      external_id: @passkey.external_id, event_type: "passkey.description_changed",
+    )
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        [31, 32, 32, 33, 0].each_with_index do |length, index|
+          name = "鍵" * length
+          patch path, params: { credential: { name: " #{name} " } }, headers: @headers
+
+          if length.between?(1, 32)
+            assert_redirected_to path, status: :see_other
+          else
+            assert_response :unprocessable_content
+          end
+
+          assert_equal "鍵" * [31 + index, 32].min, @passkey.reload.description
+          assert_equal [index + 1, 2].min, AppZenithRecord.connected_to(role: :writing) { audits.count }
+        end
+      end
+    end
+  end
+
+  test "enrollment explains when the account has no verification method" do
+    without_credentials = Client.create!(
+      security_mode_id: SecurityModeConfigurable::NORMAL,
+      status_id: ClientStatus::ACTIVE,
+      visibility_id: ClientVisibility::USER,
+    )
+    path = new_base_app_identity_passkey_enrollment_path(ri: "jp")
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        get path, headers: as_user_headers(without_credentials, host: @host)
+      end
+    end
+
+    notice = I18n.t("base.shared.identity.passkeys.enrollment_step_up_unavailable", locale: :ja)
+
+    assert_response :unprocessable_content
+    assert_select "[role=alert]", text: notice
+    assert_select "form", count: 0
+  end
+
+  test "browser enrollment starts step-up with enrollment as the return target" do
+    ClientTotpCredential.create_for_user!(
+      user: @client,
+      user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
+      title: "Authenticator",
+      private_key: ROTP::Base32.random_base32,
+    )
+    path = new_base_app_identity_passkey_enrollment_path(ri: "jp")
+    navigation = @headers.merge("Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document")
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        get path, headers: navigation
+      end
+    end
+
+    verification_path = base_app_verification_path(return_target: URI.parse(path).path, ri: "jp")
+
+    assert_redirected_to verification_path, status: :see_other
+  end
+
+  test "passkey deletion without step-up returns to the protected detail without deleting" do
+    path = base_app_identity_passkey_path(@passkey.public_id, ri: "jp")
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        assert_no_difference ["ClientPasskey.count", "ClientPasskeyAuditOutbox.count"] do
+          delete path, headers: @headers
+        end
+      end
+    end
+
+    assert_redirected_to path, status: :see_other
+  end
+
+  test "another App client's passkey is not found on detail or mutation routes" do
+    other = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    passkey = other.client_passkeys.create!(webauthn_id: SecureRandom.uuid, public_key: "other-client-key")
+    path = base_app_identity_passkey_path(passkey.public_id, ri: "jp")
+    edit_path = edit_base_app_identity_passkey_path(passkey.public_id, ri: "jp")
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        get path, headers: @headers
+
+        assert_response :not_found
+
+        get edit_path, headers: @headers
+
+        assert_response :not_found
+
+        patch path, params: { credential: { name: "Foreign edit" } }, headers: @headers
+
+        assert_response :not_found
+
+        delete path, headers: @headers
+
+        assert_response :not_found
+      end
+    end
+
+    assert_not_equal "Foreign edit", passkey.reload.description
+    assert_not ClientPasskeyAuditOutbox.exists?(external_id: passkey.external_id)
+  end
+
+  test "enrollment form POST without step-up returns a JSON navigation destination" do
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        assert_no_difference "RpPasskeyEnrollment.count" do
+          post base_app_identity_passkey_enrollment_path(ri: "jp"),
+               headers: @headers.merge("Accept" => "application/json")
+        end
+      end
+    end
+
+    assert_response :ok
+    assert_equal new_base_app_identity_passkey_enrollment_url(ri: "jp", host: @host),
+                 response.parsed_body.fetch("location")
+    assert_equal "no-referrer", response.headers["Referrer-Policy"]
+  end
+
+  test "enrollment completion GET renders a POST form without registering a passkey" do
+    reference = SecureRandom.hex(32)
+    path = completion_base_app_identity_passkey_enrollment_path(ri: "jp")
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        assert_no_difference ["ClientPasskey.count", "ClientPasskeyAuditOutbox.count"] do
+          get path, params: { result_ref: reference }, headers: @headers
+        end
+      end
+    end
+
+    assert_response :success
+    assert_equal "private, no-store", response.headers["Cache-Control"]
+    assert_equal "no-referrer", response.headers["Referrer-Policy"]
+    assert_select "form[action=?][method=post]", path do
+      assert_select "input[name=result_ref][value=?]", reference
+    end
+  end
+
+  test "an authenticated App session cannot complete an enrollment without the initiating browser binding" do
+    cookie_name = OidcRpBrowserCredentialContract::SESSION_COOKIE
+    cookie = @headers.fetch("Cookie").split("; ").find { |pair| pair.start_with?("#{cookie_name}=") }
+    session_ref = Rack::Utils.unescape(cookie.split("=", 2).last)
+    rp_session = RpBaseAppRecord.connected_to(role: :writing) { RpBaseAppSession.find_by!(public_id: session_ref) }
+    reference = SecureRandom.hex(32)
+    enrollment = RpPasskeyEnrollment.create!(
+      rp_session:, public_id: PublicId.generate, client_ref: @client.public_id,
+      attempt_digest: SecureRandom.hex(32), browser_digest: SecureRandom.hex(32),
+      status: "candidate_received", expires_at: RpBaseAppRecord.database_now + 5.minutes,
+    )
+    RpPasskeyEnrollmentCandidate.create!(
+      enrollment:, candidate_digest: SecureRandom.hex(32), result_digest: Digest::SHA256.hexdigest(reference),
+      credential: { "cid" => SecureRandom.urlsafe_base64(32) },
+    )
+
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        assert_no_difference ["ClientPasskey.count", "ClientPasskeyAuditOutbox.count"] do
+          post completion_base_app_identity_passkey_enrollment_path(ri: "jp"),
+               params: { result_ref: reference }, headers: @headers
+        end
+      end
+    end
+
+    assert_response :forbidden
+    assert_equal "candidate_received", enrollment.reload.status
   end
 end

@@ -111,7 +111,18 @@ module RpCellSessionHelper
       [RpCellBinding.fetch("rp_base_app").client_id,
        RpCellBinding.fetch("rp_base_org").client_id,].include?(client.client_id)
 
-    Oidc::AcmeServiceOrigin.from(rp_test_issuer_for(client), default_scheme: "https").jwks_uri
+    issuer = rp_test_issuer_for(client)
+    jwks_uri = "#{issuer}/.well-known/jwks.json"
+    OidcOpDiscoveryClient::CACHE.write(
+      issuer,
+      {
+        "pushed_authorization_request_endpoint" => "#{issuer}/oauth/par",
+        "token_endpoint" => "#{issuer}/oauth/token",
+        "jwks_uri" => jwks_uri,
+        "end_session_endpoint" => "#{issuer}/oidc/logout",
+      },
+    )
+    jwks_uri
   end
 
   # The process role and its deployed contract epoch are process configuration.

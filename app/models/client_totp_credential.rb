@@ -42,7 +42,10 @@ class ClientTotpCredential < AppPrincipalRecord
   include MfaStatusCredential
 
   MAX_TOTP_SLOTS = 2
-  MAX_CONSECUTIVE_FAILURES = 100
+  MAX_CONSECUTIVE_FAILURES = 5
+  # Keep the persisted storage envelope for pre-existing rows; verification revokes any active
+  # credential whose consecutive failure count already meets the new runtime cutoff.
+  MAX_PERSISTED_FAILURE_COUNT = 100
   SLOT_CONSUMING_STATUS_IDS = [
     ClientTotpCredentialStatus::ACTIVE,
     ClientTotpCredentialStatus::INACTIVE,
@@ -69,7 +72,7 @@ class ClientTotpCredential < AppPrincipalRecord
   validates :otp_attempts_count, numericality: {
     only_integer: true,
     greater_than_or_equal_to: 0,
-    less_than_or_equal_to: MAX_CONSECUTIVE_FAILURES,
+    less_than_or_equal_to: MAX_PERSISTED_FAILURE_COUNT,
   }
   validates :title, length: { maximum: 32 }, allow_blank: true
   validate :revoked_status_is_terminal, on: :update

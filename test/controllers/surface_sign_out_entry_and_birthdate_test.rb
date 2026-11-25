@@ -20,8 +20,9 @@ class SurfaceSignOutEntryAndBirthdateTest < ActionDispatch::IntegrationTest
 
     get base_org_identity_birthdate_url(ri: "jp", host: host), headers: headers
 
-    assert_response :unauthorized
-    assert_includes response.headers.fetch("WWW-Authenticate"), "insufficient_user_authentication"
+    assert_response :see_other
+    assert_redirected_to base_org_verification_path(return_target: base_org_identity_birthdate_path, ri: "jp")
+    assert_nil response.headers["WWW-Authenticate"]
     assert_not_includes response.body, "1985-03-04"
     assert_equal "1985-03-04", operator.reload.birthdate
   end

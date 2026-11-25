@@ -27,14 +27,12 @@ module Base
           empty_message: t("base.app.navigation.groups_empty"),
           up_link: dashboard_up_link,
           groups: result.data.fetch("groups").map { |group|
-            group.merge("href" => base_app_group_path(group.fetch("public_id"), ri: params[:ri]))
+            href = base_app_organization_group_path(
+              Actor.selection.collective_public_id, group.fetch("public_id"), ri: params[:ri],
+            )
+            group.merge("href" => href)
           },
         }
-      end
-
-      def show
-        result = relay!(avatar_authority.fetch_group(params.expect(:id)))
-        render(json: result.data) if result
       end
 
       def create

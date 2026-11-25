@@ -11,10 +11,10 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
     host! @host
     https!
     @cell = RpCellBinding.for_client("base-app-ww")
-    @visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(
+    visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(
       Rails.configuration.x.boot_config.fetch(:hosts).visa_service.host, default_scheme: "https",
     )
-    @issuer = @visa_origin.origin
+    @issuer = visa_origin.origin
     @subject = OidcSubject.for(@actor, resource_type: "client")
     @sid = SecureRandom.uuid
     enrollment = seed_rp_cell_session(
@@ -26,8 +26,7 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
     )
 
     @rp_session = enrollment
-    @access_token, @jwks = issue_access_token
-    cookies[OidcRpBrowserCredentialContract::ACCESS_COOKIE] = @access_token
+    @rp_session.update!(visa_status_valid_until: 3.minutes.from_now)
     cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = @rp_session.public_id
   end
 
@@ -59,6 +58,56 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
       assert_includes response.headers["Cache-Control"], "no-store"
       assert_equal candidate.fetch(:account_public_id), selection.reload.account_public_id
       assert_equal 1, RpBaseAppSession.where(op_session_binding_id: @rp_session.op_session_binding_id).count
+    end
+  end
+
+  test "dashboard links to the Avatar directory and groups development links separately" do
+    with_rp_app_request do
+      get "/avatars?ri=jp"
+
+      assert_redirected_to "/selector?ri=jp"
+      get "/selector?ri=jp"
+
+      assert_redirected_to "/dashboard?ri=jp"
+      identity = AvatarAuthorityClient::Result.new(
+        status: :ok, data: { "display_name" => "Example", "image_version" => "1" }, errors: {},
+      )
+      AvatarAuthorityClient.stub(:new, Struct.new(:dashboard_identity).new(identity)) do
+        get "/dashboard?ri=jp"
+      end
+
+      assert_response :success
+      sections = inertia_props.fetch("sections")
+      primary_heading = I18n.t("base.shared.dashboard.sections.primary_links")
+      development_heading = I18n.t("base.shared.dashboard.sections.development_links")
+      primary = sections.find { |section| section.fetch("heading") == primary_heading }
+      development = sections.find { |section| section.fetch("heading") == development_heading }
+
+      assert_includes primary.fetch("items").pluck("href"), base_app_avatars_path(ri: "jp")
+      assert_equal(
+        [base_app_dashboard_path(ri: "jp"), base_app_pwa_offline_path(ri: "jp")],
+        development.fetch("items").pluck("href"),
+      )
+      assert_empty primary.fetch("items").pluck("href") & development.fetch("items").pluck("href")
+
+      get base_app_avatars_path(ri: "jp")
+
+      assert_response :success
+      assert_equal "base/app/avatars/index", inertia_component
+      avatar = inertia_props.fetch("entries").sole
+
+      assert_equal "Default Avatar", avatar.fetch("label")
+      assert_equal base_app_avatar_path(avatar.fetch("public_id"), ri: "jp"), avatar.fetch("href")
+
+      get avatar.fetch("href")
+
+      assert_response :success
+      assert_equal "base/app/avatars/show", inertia_component
+      assert_equal "Default Avatar", inertia_props.fetch("title")
+
+      get base_app_avatar_path("unknown", ri: "jp")
+
+      assert_response :not_found
     end
   end
 
@@ -123,41 +172,11 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
     )
   end
 
-  def issue_access_token
-    key = OpenSSL::PKey::RSA.generate(3072)
-    now = Time.current.to_i
-    token = JWT.encode(
-      {
-        "iss" => @issuer,
-        "aud" => [@cell.client_id],
-        "sub" => @subject,
-        "sid" => @sid,
-        "iat" => now,
-        "nbf" => now - 1,
-        "exp" => now + 300,
-        "jti" => SecureRandom.uuid,
-        "scope" => "openid",
-        "client_id" => @cell.client_id,
-        "authn_ctx" => "normal",
-      },
-      key,
-      "PS256",
-      { "kid" => "rp-selector-test", "typ" => "at+jwt" },
-    )
-    jwks = OidcOpJwksClient.new(
-      jwks_uri: @visa_origin.jwks_uri,
-      fetcher: -> { { "keys" => [JitSecurityJwtJwk.export_public(key, kid: "rp-selector-test")] } },
-    )
-    [token, jwks]
-  end
-
   def with_rp_app_request
     RuntimeRole.stub(:current, "rp-base-app-ww") do
       RuntimeRole.stub(:rp_browser_admission_open?, true) do
-        OidcOpJwksClient.stub(:for_jwks_uri, @jwks) do
-          OrgAdminAuthorityClient.stub(:new, ->(**) { flunk("APP selector must not consult the OP root") }) do
-            yield
-          end
+        OrgAdminAuthorityClient.stub(:new, ->(**) { flunk("APP selector must not consult the OP root") }) do
+          yield
         end
       end
     end

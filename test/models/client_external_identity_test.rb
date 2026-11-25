@@ -57,7 +57,7 @@ class ClientExternalIdentityTest < ActiveSupport::TestCase
     assert_predicate identity, :active?
   end
 
-  test "allows one effective external identity binding per client" do
+  test "allows one effective external identity binding per client and provider" do
     client = Client.create!(
       security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE,
       public_id: PublicId.generate,
@@ -74,11 +74,11 @@ class ClientExternalIdentityTest < ActiveSupport::TestCase
 
     duplicate = ClientExternalIdentity.new(
       client: client,
-      provider: "apple",
-      issuer: "https://appleid.apple.com",
-      subject: "apple-subject-2",
-      audience: "apple-client-id",
-      verification_authority: "omniauth-apple/1.4.0",
+      provider: "google",
+      issuer: "https://accounts.google.com",
+      subject: "google-subject-2",
+      audience: "google-client-id",
+      verification_authority: "omniauth-google-oauth2/1.2.1",
       verified_at: Time.current,
     )
 
@@ -87,6 +87,22 @@ class ClientExternalIdentityTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordNotUnique) do
       ClientExternalIdentity.transaction(requires_new: true) { duplicate.save!(validate: false) }
     end
+  end
+
+  test "settings unlink releases a provider-revoked binding with a distinct terminal state" do
+    client = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    identity = ClientExternalIdentity.create!(
+      client:, provider: "apple", issuer: "https://appleid.apple.com", subject: "settings-unlink-specimen",
+      audience: "apple-client-id", verification_authority: "verified-ceremony",
+      verified_at: Client.database_now, state: "account_deleted",
+    )
+
+    identity.with_lock { identity.unlink_for_settings! }
+
+    assert_equal "unlinked", identity.reload.state
+    assert_predicate identity.released_at, :present?
+    assert_not ClientExternalIdentity.effective_binding.exists?(id: identity.id)
+    assert_raises(ArgumentError) { identity.with_lock { identity.unlink_for_settings! } }
   end
 
   test "touch_authenticated! records the latest sign-in without touching the binding" do

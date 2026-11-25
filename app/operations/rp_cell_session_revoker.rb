@@ -24,10 +24,37 @@ class RpCellSessionRevoker
 
   public
 
+  def self.record_inactive!(binding)
+    case binding
+    when RpBaseAppOpSessionBinding
+      record_class = RpBaseAppRecord
+      tombstone_class = RpBaseAppOpSessionTombstone
+    when RpBaseOrgOpSessionBinding
+      record_class = RpBaseOrgRecord
+      tombstone_class = RpBaseOrgOpSessionTombstone
+    else
+      raise ArgumentError, "inactive Visa status requires a Base session binding"
+    end
+
+    record_class.connected_to(role: :writing) do
+      record_class.transaction do
+        binding.class.lock_sid!(issuer: binding.issuer, sid: binding.sid)
+        binding.lock!
+        now = binding.revoked_at || record_class.database_now
+        keys = binding.attributes.slice("issuer", "realm", "client_id", "sid")
+        tombstone_class.find_or_create_by!(keys) { |tombstone| tombstone.revoked_at = now }
+        binding.update!(revoked_at: now)
+        binding.sessions.where(revoked_at: nil).lock.each { |session| session.revoke_with_refresh_credential!(now:) }
+      end
+    end
+  end
+  public_class_method :record_inactive!
+
   def call
     record_class.connected_to(role: :writing) do
       begin
         record_class.transaction do
+          model(:OpSessionBinding).lock_sid!(issuer: payload.fetch("iss"), sid: payload.fetch("sid"))
           keys = receipt_keys
           existing = model(:EventReceipt).includes(:op_session_binding).find_by(keys)
           next duplicate_or_conflict!(existing) if existing
@@ -37,9 +64,10 @@ class RpCellSessionRevoker
           next duplicate_or_conflict!(existing) if existing
 
           now = record_class.database_now
+          record_tombstone!(anchor, now)
           anchor.update!(revoked_at: anchor.revoked_at || now)
           model(:Session).where(op_session_binding_id: anchor.id, revoked_at: nil).lock.each do |session|
-            session.update!(revoked_at: now)
+            session.revoke_with_refresh_credential!(now:)
           end
           model(:EventReceipt).create!(
             keys.merge(
@@ -136,6 +164,13 @@ class RpCellSessionRevoker
       end
     end
     binding.lock!
+  end
+
+  def record_tombstone!(anchor, now)
+    keys = anchor.attributes.slice("issuer", "realm", "client_id", "sid")
+    model(:OpSessionTombstone).find_or_create_by!(keys) do |tombstone|
+      tombstone.revoked_at = anchor.revoked_at || now
+    end
   end
 
   def receipt_keys

@@ -4,6 +4,7 @@
 Rails.application.routes.draw do
   # Governance owns the Base browser-RP and Tech operator surfaces.
   draw :base
+  draw :exit
 
   # Tech owns the global operator tools Browser RP.
   draw :tech

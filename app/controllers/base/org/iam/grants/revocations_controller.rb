@@ -10,7 +10,6 @@ module Base
         class RevocationsController < Base::Org::ApplicationController
           include ::SurfaceInertiaPage
           include ::OrgAdministrationPage
-          include ::OrgAdminRelay
 
           AUTHENTICATION_MODE = :private
           AUDIT_ACTION = "iam.capability.revoked"
@@ -27,39 +26,67 @@ module Base
           public
 
           def new
-            result = org_admin_result!(org_admin_authority.get(grant_path))
-            return unless result
+            grant = find_grant!
+            authorize!(grant, to: :revoke?, with: OperatorCapabilityGrantPolicy)
 
-            # The owner's own decision; a refusal goes through the same authorization handler.
-            unless result.data.fetch("can_revoke")
-              refused = AvatarAuthorityClient::Result.new(status: :forbidden, data: {}, errors: {})
-              authorize!(refused, to: :show?, with: AvatarRemoteResultPolicy)
-            end
-
-            render inertia: "base/org/iam/grants/revocations/new", props: confirmation_props(result.data.fetch("grant"))
+            render_confirmation(grant)
           end
 
           def create
-            keys = %i(reason_code operation_id)
-            result = org_admin_result!(
-              org_admin_authority.post(
-                "#{grant_path}/revocation",
-                params.slice(*keys).permit(*keys).to_h,
-              ),
-            )
-            return unless result
-            return redirect_to(base_org_iam_grant_path(grant_ref), status: :see_other) if result.ok?
+            grant = find_grant!
+            authorize!(grant, to: :submit_revocation?, with: OperatorCapabilityGrantPolicy)
+            return if require_step_up!(scope: STEP_UP_SCOPE) == false
 
-            grant = org_admin_authority.get(grant_path).data.to_h.fetch("grant", { "public_id" => grant_ref })
-            render inertia: "base/org/iam/grants/revocations/new",
-                   props: confirmation_props(grant, errors: result.errors), status: org_admin_status(result)
+            reason_code = params[:reason_code]
+            operation_id = params[:operation_id]
+            errors = revoke_errors(reason_code, operation_id)
+            return render_confirmation(grant, errors:, status: :unprocessable_content) if errors.any?
+
+            result = OrgIamOwnerMutationOperation.revoke(
+              actor: current_operator, token: browser_rp_access_state.rp_session, evidence: current_step_up_evidence,
+              operation_id:, grant:, reason_code:, request:,
+            )
+            return head :forbidden if result.status == :denied
+            return head :service_unavailable unless result.status == :confirmed
+
+            redirect_to(base_org_iam_grant_path(grant.public_id), status: :see_other)
+          rescue OrgIamAuditedCommitter::LastHolderRejected
+            render_confirmation(
+              grant, errors: { base: t("base.org.admin.errors.last_holder") },
+                     status: :unprocessable_content,
+            )
+          rescue OrgIamAuditedCommitter::OperationConflict
+            render_confirmation(grant, errors: { base: t("base.org.admin.errors.conflict") }, status: :conflict)
+          rescue OrgAdministrativeAudit::IntentUnavailableError
+            head :service_unavailable
           end
 
           private
 
-          def grant_ref = params.expect(:grant_id)
+          def find_grant!
+            OperatorCapabilityGrant.includes(:operator).find_by!(public_id: params.expect(:grant_id))
+          end
 
-          def grant_path = "/iam/grants/#{ERB::Util.url_encode(grant_ref)}"
+          def revoke_errors(reason_code, operation_id)
+            errors = {}
+            unless reason_code.is_a?(String) && OperatorCapabilityGrant::REVOKE_REASON_CODES.include?(reason_code)
+              errors[:reason_code] = t("base.org.admin.errors.reason_code")
+            end
+            unless operation_id.is_a?(String) && OrgAdministrativeAudit::OPERATION_ID_FORMAT.match?(operation_id)
+              errors[:operation_id] = t("base.org.admin.errors.operation_id")
+            end
+            errors
+          end
+
+          def render_confirmation(grant, errors: {}, status: :ok)
+            data = {
+              "public_id" => grant.public_id,
+              "operator_public_id" => grant.operator.public_id,
+              "capability" => grant.capability,
+              "expires_at" => grant.expires_at&.iso8601,
+            }
+            render inertia: "base/org/iam/grants/revocations/new", props: confirmation_props(data, errors:), status:
+          end
 
           def no_store
             response.headers["Cache-Control"] = "private, no-store"

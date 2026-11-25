@@ -7,7 +7,7 @@ require "json"
 class SignOutNoticeStoreAdapter
   TTL = 5.minutes
   VERSION = 1
-  FIELDS = %w(version actor_ref face sid expires_at access_expires_at state).freeze
+  FIELDS = %w(version actor_ref face sid expires_at access_expires_at state return_path).freeze
 
   GETDEL_SCRIPT = <<~LUA.freeze
     local value = redis.call("GET", KEYS[1])
@@ -82,6 +82,7 @@ class SignOutNoticeStoreAdapter
       "expires_at" => value["expires_at"].presence || (now + ttl).iso8601,
       "access_expires_at" => value["access_expires_at"].presence,
       "state" => value["state"].to_s.presence,
+      "return_path" => RpTargetLinkUri.normalize(value["return_path"]),
     }.compact
     unknown = normalized.keys - FIELDS
     raise Umaxica::Valkey::SerializationError, "sign-out notice payload has unknown fields" if unknown.any?

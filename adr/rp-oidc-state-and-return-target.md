@@ -9,6 +9,13 @@ path-only target, one-pending entry rule, callback interruption, and related Rai
 key rotation, external Jump/Edge behavior, and deployment evidence remain separate operational work.
 Amended 2026-11-13: state uses Governance's repository-wide PS256 key set.
 
+The owner-approved 2026-11-18 Base FAPI amendment supersedes the Base front-channel amendment below.
+Base uses opaque random state and a separate host-only slot cookie. Governance stores digests of
+both, the encrypted PKCE verifier, nonce and path-only return target in its RP database. The first
+admitted attempt wins per handle and client. An explicit CSRF-protected restart may replace the
+named live attempt. Callback and logout use the attempt and OP session fences before any local
+session commit. Rollout starts with Base App.
+
 ## Decision
 
 1. **`state` is a PS256 JWS** signed with Governance's shared repository key set; it has no

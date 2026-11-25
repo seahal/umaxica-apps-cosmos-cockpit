@@ -11,9 +11,10 @@ owner-approved instruction file. No unit authorizes an external or production ac
 ## Design in one view
 
 1. A protected action's controller declares step-up. A shared RP verifier checks the exact class,
-   the event time against the fixed deadline, and the live session, Identity and audience. Failure
-   answers 401 with an RFC 9470 challenge.
-2. The front end recognizes the challenge and offers an explicit entry. A CSRF-protected RP action
+   the event time against the fixed deadline, and the live session, Identity and audience. An unmet
+   requirement produces the RFC 9470 challenge or document redirect defined in the contract.
+2. The front end recognizes the challenge and offers an explicit entry; a full-page document
+   navigation is redirected to that entry instead (spec owner amendment 2026-11-23). A CSRF-protected RP action
    starts the ceremony: it records a server-selected initiating context (the exact current RP
    session, Identity and the intended existing grant), validates a same-RP return target, and sends
    an OIDC authorization request to Visa with PKCE (S256), `state`, `nonce`, `prompt=login` and one

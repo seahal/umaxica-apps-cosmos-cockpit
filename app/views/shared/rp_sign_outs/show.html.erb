@@ -1,0 +1,11 @@
+<% content_for :ceremony_title, title %>
+<h1><%= title %></h1>
+<p class="ceremony-description"><%= description %></p>
+<div class="ceremony-actions">
+  <% if form %>
+    <%= form_with url: form.fetch(:action), method: :post, local: true do |f| %>
+      <%= f.submit form.fetch(:submit), class: "ceremony-button ceremony-button--danger" %>
+    <% end %>
+  <% end %>
+  <a class="ceremony-button ceremony-button--secondary" href="<%= home_link.fetch(:href) %>"><%= home_link.fetch(:label) %></a>
+</div>

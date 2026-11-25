@@ -8,10 +8,10 @@ session payload change, Org discoverable registration and host-local DBSC advert
 Secret attempt limits use a realm-separated normalized identifier digest for known and unknown
 identifiers alike. IP limits remain independent. Database identity lookup does not choose the
 observable rate-limit partition. Distinct contacts for one principal have distinct identifier
-partitions. The existing account budget remains as defense across those contacts, but exhausting
-it returns the ordinary generic credential refusal under the same response floor. Its callback
-explicitly enforces the floor because rendering in a before-action halts after-action callbacks.
-Failed CAPTCHA checks never spend either a chosen identifier's budget or its account budget.
+partitions. The account failure counter spans those contacts. Rejected credentials return the
+ordinary generic refusal under the same response floor. Its callback explicitly enforces the floor
+because rendering in a before-action halts after-action callbacks. Failed CAPTCHA checks never
+spend either a chosen identifier's budget or the account failure counter.
 
 Org Emergency options return an empty `allowCredentials` array. Selected-Operator binding remains
 mandatory: the server stores the fixed-length Operator public reference in the challenge, and
@@ -43,6 +43,20 @@ Passkey credential refusal uses one public message for missing, disabled, wrong-
 assertions, including sign-count failures. Internal risk reasons remain distinct. Admission and
 challenge-protocol failures keep their explicit responses and never grant authority. The response
 budget covers both options and verification actions.
+
+## Account failure accounting (amendment 2026-11-23)
+
+The account counter advances only after all available Secret credentials for the resolved Client
+reject a submitted value. It does not gate credential comparison or a matching Secret, so an
+attacker's failures cannot lock the owner out. The counter still spans the Client's verified
+contacts, while the existing identifier-partition and IP limits remain independent.
+
+After five failures in the one-minute counter window, subsequent guesses are still compared and
+invalid values receive the ordinary generic refusal; the account counter no longer caps guesses per
+minute. This accepted tradeoff relies on Secret values retaining their server-generated 32-character
+Base58 entropy and on the independent identifier and IP limits. It removes the targeted denial of
+service where another actor's wrong guesses blocked a valid Secret. The same refusal response and
+response floor remain in force for invalid guesses.
 
 Preference DBSC registration is an explicit host-local capability. Core surface bases advertise
 their canonical Preference DBSC route. Families without that endpoint return no registration

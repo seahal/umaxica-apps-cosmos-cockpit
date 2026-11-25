@@ -16,7 +16,25 @@ module JumpRtReturnPolicy
     [edge.fetch(:issuer_namespace), edge.fetch(:destination_namespace)].freeze
   end.freeze
 
-  def allowed_source?(destination_origin:, source:)
+  APP_REGISTRATION_PATH = %r{\A/ceremony_bindings/[A-Za-z0-9_-]{22}/confirmation\z}
+
+  def allowed_source?(destination_origin:, source:, request_path: nil)
+    if APP_REGISTRATION_PATH.match?(request_path.to_s)
+      return normalize_origin(destination_origin) == ClientRegistrationPeerValue.base_origin &&
+          normalize_origin(source) == ClientRegistrationPeerValue.auth_origin
+    end
+
+    if request_path == "/sign/out/completion"
+      destination = normalize_origin(destination_origin)
+      hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+      expected_source =
+        case destination
+        when JumpRtSurface.issuer_origin("BASE_APP") then hosts.visa_service.to_s
+        when JumpRtSurface.issuer_origin("BASE_ORG") then hosts.visa_staff.to_s
+        end
+      return expected_source.present? && normalize_origin(source) == expected_source
+    end
+
     destination = namespace_for_origin(normalize_origin(destination_origin))
     source_namespace = namespace_for_origin(normalize_origin(source))
     return false if destination.nil? || source_namespace.nil?

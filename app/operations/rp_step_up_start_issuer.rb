@@ -4,7 +4,6 @@
 class RpStepUpStartIssuer
   Result = Data.define(:authorization_url, :state_ref, :return_target)
 
-  STEP_UP_ACR = StepUpEvidenceResolver::STEP_UP_ACR
   PENDING_TTL = 15.minutes
 
   class Refused < StandardError
@@ -41,28 +40,45 @@ class RpStepUpStartIssuer
 
   def call
     validate_request!
-    result = nil
-    record_class.connected_to(role: :writing) do
-      record_class.transaction do
-        session, binding, identity, principal, now = lock_current_binding!
-        validate_current_binding!(session, binding, identity, principal, now)
-        state, raw_state, raw_nonce = create_pending_state!(session, identity, now)
-        write_requested_audit!(state, identity.subject, now)
-        result = Result.new(
-          authorization_url: authorization_url(
-            raw_state:, raw_nonce:, pkce_challenge: state.pkce_challenge,
-          ),
-          state_ref: state.public_id,
-          return_target:,
-        )
-      end
-    end
-    result
+    state, raw_state, raw_nonce, sender, expectation = persist_request!
+    Result.new(
+      authorization_url: authorization_url(state:, raw_state:, raw_nonce:, sender:, expectation:),
+      state_ref: state.public_id,
+      return_target:,
+    )
+  rescue BaseFapiVisaClient::ExchangeFailed, Oidc::AcmeServiceOrigin::ConfigurationUnavailable
+    refuse_pending_request!(state) if state
+    raise
   end
 
   private
 
   attr_reader :entry, :access_state, :actor, :browser_binding, :return_target
+
+  def persist_request!
+    record_class.connected_to(role: :writing) do
+      record_class.transaction do
+        session, binding, identity, principal, now = lock_current_binding!
+        validate_current_binding!(session, binding, identity, principal, now)
+        sender = visa_client(identity.issuer).sender
+        state, raw_state, raw_nonce = create_pending_state!(session, identity, now, sender:)
+        write_requested_audit!(state, identity.subject, now)
+        expectation = OidcClientAssertionStepUpExpectationValue.new(grant: binding.sid, subject: identity.subject)
+        [state, raw_state, raw_nonce, sender, expectation]
+      end
+    end
+  end
+
+  def refuse_pending_request!(state)
+    RpStepUpStateTransitionWriter.call(cell: entry.cell, state_ref: state.public_id) do |pending|
+      next unless pending.state_id == status_class::PENDING
+
+      RpStepUpStateTransitionWriter::Decision.new(
+        to_status_id: status_class::REFUSED, reason_code: "op_error", event_type: "step_up.refused",
+        payload: nil, outcome: :refused,
+      )
+    end
+  end
 
   def record_class = entry.record_class
 
@@ -130,7 +146,7 @@ class RpStepUpStartIssuer
       identity.principal_id == access_state.resource.id && identity.realm == entry.cell.realm &&
       identity.client_id == entry.cell.client_id &&
       identity.issuer == access_state.payload["iss"] &&
-      identity.subject == OidcSubject.for(actor, resource_type: entry.resource_type) && !principal.deactivated?
+      identity.subject == actor.public_id && !principal.deactivated?
   end
 
   def current_actor_claims?(binding, identity)
@@ -139,7 +155,7 @@ class RpStepUpStartIssuer
       payload["client_id"] == entry.cell.client_id && payload["aud"] == [entry.cell.client_id]
   end
 
-  def create_pending_state!(session, identity, now)
+  def create_pending_state!(session, identity, now, sender:)
     raw_state = SecureRandom.urlsafe_base64(32)
     raw_nonce = SecureRandom.urlsafe_base64(32)
     verifier = SecureRandom.urlsafe_base64(32)
@@ -150,7 +166,7 @@ class RpStepUpStartIssuer
       browser_binding_digest: digest_browser_binding,
       nonce_digest: Digest::SHA256.hexdigest(raw_nonce),
       pkce_challenge: OidcPkce.challenge_for(verifier),
-      pkce_verifier_ciphertext: StepUpPkceVerifierCipherAdapter.encrypt(verifier:),
+      pkce_verifier_ciphertext: StepUpPkceVerifierCipherAdapter.encrypt(verifier:, sender:),
       issuer: identity.issuer,
       realm: entry.cell.realm.upcase,
       client_id: entry.cell.client_id,
@@ -176,33 +192,17 @@ class RpStepUpStartIssuer
     )
   end
 
-  def authorization_url(raw_state:, raw_nonce:, pkce_challenge:)
-    client = OidcClientRegistry.find!(entry.cell.client_id)
-    redirect_uri =
-      client.redirect_uris_by_realm.fetch(entry.resource_type).find do |candidate|
-        URI.parse(candidate).path == entry.callback_path
-      end
-    raise KeyError, "Base step-up callback URI is not registered" unless redirect_uri
+  def authorization_url(state:, raw_state:, raw_nonce:, sender:, expectation:)
+    visa_client(state.issuer).push(
+      redirect_uri: entry.callback_uri, state: raw_state, nonce: raw_nonce, challenge: state.pkce_challenge,
+      sender:, prompt: "login", step_up_expectation: expectation,
+    )
+  end
 
-    claims = {
-      id_token: {
-        acr: { essential: true, value: STEP_UP_ACR },
-        auth_time: { essential: true },
-      },
-    }
-    query = {
-      response_type: "code",
-      client_id: entry.cell.client_id,
-      redirect_uri: redirect_uri,
-      scope: "openid",
-      state: raw_state,
-      nonce: raw_nonce,
-      code_challenge: pkce_challenge,
-      code_challenge_method: "S256",
-      prompt: "login",
-      claims: JSON.generate(claims),
-    }
-    "#{OidcIssuer.authorization_endpoint(entry.resource_type)}?#{query.to_query}"
+  def visa_client(issuer)
+    origin = Oidc::AcmeServiceOrigin.from(issuer, default_scheme: "https")
+    realm = (entry.resource_type == "client") ? :app : :org
+    BaseFapiVisaClient.new(origin:, realm:)
   end
 
   def digest_browser_binding

@@ -51,7 +51,7 @@ module Base
         return_target = requested_rp_step_up_return_target
         return redirect_to(return_target, status: :see_other, allow_other_host: false) if current_step_up_evidence
 
-        raise AccessOpDataUnavailableError if available_step_up_methods(current_client).blank?
+        raise AccessOpDataUnavailableError unless step_up_method_available?
 
         started = RpStepUpStartIssuer.call(
           cell: RpCellBinding.for_client(oidc_client_id), access_state: browser_rp_access_state,
@@ -80,8 +80,9 @@ module Base
           stage: "rp_start",
         )
         render plain: t("sign.app.verification.step_up_refused"), status: :conflict
-      rescue OidcIssuer::UnavailableError
-        render plain: t("sign.app.verification.step_up_unavailable"), status: :service_unavailable
+      rescue AccessOpDataUnavailableError, BaseFapiVisaClient::ExchangeFailed,
+             ::Oidc::AcmeServiceOrigin::ConfigurationUnavailable
+        render plain: t("oidc_rp.retry_later"), status: :service_unavailable
       rescue ActiveRecord::ActiveRecordError => e
         log_step_up_ceremony(
           "refused",
@@ -90,10 +91,15 @@ module Base
           error_class: e.class.name,
           stage: "rp_start",
         )
-        render plain: t("sign.app.verification.step_up_unavailable"), status: :service_unavailable
+        render plain: t("oidc_rp.retry_later"), status: :service_unavailable
       end
 
       private
+
+      def step_up_method_available?
+        policy = BaseStepUpMethodPolicy.for(realm: "app", security_mode_id: current_client.security_mode_id)
+        available_step_up_methods(current_client).map(&:to_sym).intersect?(policy.keys)
+      end
 
       def current_step_up_evidence
         StepUpEvidenceResolver.call(

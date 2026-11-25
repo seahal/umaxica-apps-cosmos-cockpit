@@ -19,7 +19,6 @@ ENV["RAILS_ENV"] ||= "test"
 # host and making results depend on how the suite was invoked. Host configuration belongs
 # to the process environment (compose.yaml, the CI job env), which is set before boot.
 # test/config/host_configuration_consistency_test.rb fails loudly if the two ever diverge.
-ENV["SMTP_FROM_ADDRESS_APP"] = "from@umaxica.app"
 RubyVM::YJIT.enable if defined?(RubyVM::YJIT)
 
 require_relative "../config/environment"
@@ -231,9 +230,14 @@ module AuthenticationHarness
 
     @authentication_harness_rp_sessions ||= {}
     cache_key = [client_id, resource.public_id, session_public_id]
-    session = @authentication_harness_rp_sessions[cache_key] ||= seed_rp_browser_session(
-      client:, actor: resource, sid: session_public_id || SecureRandom.uuid, absolute_expires_at: 1.hour.from_now,
-    )
+    session =
+      @authentication_harness_rp_sessions[cache_key] ||=
+        seed_rp_browser_session(
+          client:, actor: resource, sid: session_public_id || SecureRandom.uuid, absolute_expires_at: 1.hour.from_now,
+        ).tap do |issued_session|
+          # Model the positive Visa check recorded by the production login finalizer.
+          issued_session.update!(visa_status_valid_until: issued_session.class.database_now + 300.seconds)
+        end
     @base_browser_rp_session_public_ids ||= {}
     @base_browser_rp_session_public_ids[cache_key] = session.public_id
     session
@@ -328,6 +332,18 @@ module ActiveSupport
     ParallelTestDatabaseCloner.install!(workers: parallel_workers)
     parallelize(workers: parallel_workers, parallelize_databases: false)
 
+    CLIENT_CLEANUP_FIXTURES = %w(
+      client_emails
+      client_exit_sessions
+      client_passkey_credential_records
+      client_passkeys
+      client_withdrawal_confirmations
+      client_withdrawal_export_files
+      client_withdrawal_exports
+      client_withdrawal_flow_events
+      client_withdrawal_flows
+    ).freeze
+
     # Rate-limit uses KVS Valkey namespaced by run and worker. Reset any
     # with_rate_limit_counters swap, then delete this worker's keys so counters
     # do not leak into the next case. Application cache is MemoryStore.
@@ -391,6 +407,17 @@ module ActiveSupport
       yield store
     ensure
       Rails.cache = previous
+    end
+
+    private
+
+    def load_fixtures(config)
+      return super unless fixture_table_names.include?("clients")
+
+      # Rails revalidates the foreign keys after each fixture batch. Include the
+      # cleanup tables even when a test selects only a subset of fixtures.
+      names = fixture_table_names | CLIENT_CLEANUP_FIXTURES
+      ActiveRecord::FixtureSet.create_fixtures(fixture_paths, names, fixture_class_names, config).index_by(&:name)
     end
   end
 end

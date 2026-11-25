@@ -38,5 +38,6 @@
 #  fk_rails_...  (user_id => clients.id)
 #
 
-# Empty fixture — ensures the table is truncated during fixture loading
-# so that leftover seed data does not cause foreign key violations.
+# Clear persisted rows when client fixtures are reloaded.
+_fixture:
+  model_class: ClientEmail

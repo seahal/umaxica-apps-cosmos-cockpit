@@ -1,9 +1,10 @@
-// A vertical list of destinations, each one a full-width row.
+// A vertical list of destinations, each one a full-width row inside one grouped panel.
 //
 // This is the shape most screens in the application actually are: pick a sign-in method, pick a
 // verification factor, pick a settings screen, pick a preference. It was written out separately
-// every time and had already drifted — `rounded-md` here, `rounded-lg` there, `py-2` against
-// `py-3` — so the same list of choices looked subtly different on each surface.
+// every time and had already drifted, so the same list of choices looked subtly different on each
+// surface. `groupedListClass` is exported so read-only lists (such as linked providers) can share
+// the exact same panel without re-stating it.
 //
 // A row whose `href` is null renders as text rather than a link. The dashboards use that for a
 // ceremony the visitor cannot start from here, and the alternative — omitting it — would hide from
@@ -20,9 +21,28 @@ export type NavListItem = {
   description?: string;
 };
 
-const ROW =
-  "flex items-center justify-between gap-3 rounded-md border border-line bg-surface " +
-  "min-h-12 px-4 py-3 text-base text-fg";
+export const groupedListClass =
+  "divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card";
+
+export const groupedRowClass =
+  "flex min-h-13 items-center justify-between gap-4 px-4 py-3 text-base text-fg sm:px-5";
+
+function Chevron() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4 shrink-0 text-fg-muted"
+    >
+      <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
+    </svg>
+  );
+}
 
 export default function NavList({
   items,
@@ -34,49 +54,46 @@ export default function NavList({
   /** Names the list for assistive technology when no heading above it does. */
   label?: string;
 }) {
+  const linkClass = `${groupedRowClass} no-underline transition-colors hover:bg-press`;
+
   return (
     <ul
       {...(label === undefined ? {} : { "aria-label": label })}
-      className="flex flex-col gap-2"
+      className={groupedListClass}
     >
       {items.map((item) => {
         const body = (
           <>
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="ui-link-label font-medium">{item.label}</span>
+              <span className="font-medium">{item.label}</span>
               {item.description ? (
-                <span className="shrink-0 text-fg-muted">{item.description}</span>
+                <span className="text-sm text-fg-muted">{item.description}</span>
               ) : null}
             </span>
-            <span
-              aria-hidden="true"
-              className="shrink-0 text-fg-muted"
-            >
-              &rarr;
-            </span>
+            <Chevron />
           </>
         );
 
         return (
           <li key={item.label}>
             {item.href === null ? (
-              <span className={`${ROW} text-fg-muted`}>
+              <span className={`${groupedRowClass} text-fg-muted`}>
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-medium">{item.label}</span>
-                  {item.description ? <span>{item.description}</span> : null}
+                  {item.description ? <span className="text-sm">{item.description}</span> : null}
                 </span>
               </span>
             ) : visit === "inertia" ? (
               <Link
                 href={item.href}
-                className={`ui-text-link ${ROW} hover:bg-surface-muted`}
+                className={linkClass}
               >
                 {body}
               </Link>
             ) : (
               <a
                 href={item.href}
-                className={`ui-text-link ${ROW} hover:bg-surface-muted`}
+                className={linkClass}
               >
                 {body}
               </a>

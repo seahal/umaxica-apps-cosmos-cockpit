@@ -133,12 +133,6 @@ class AccessOwnedFeatureUnavailabilityTest < ActiveSupport::TestCase
     end
   end
 
-  test "OrgIamAuditedCommitter.call refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { OrgIamAuditedCommitter.call(record: nil) }
-    end
-  end
-
   test "secret lifecycle refuses missing remote retention authority" do
     assert_raises(AccessOpDataUnavailableError) { ClientSecretLifecycleJob.perform_now }
   end

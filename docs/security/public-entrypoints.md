@@ -35,7 +35,7 @@ fail-closed authentication middleware; their engine routes are outside this inve
 | `PUBLIC_PREFERENCE`      | Base `/preference*` and `/api/v0/preferences/*`                                                                                | Login-independent preference endpoints remain host-local to their Base surface.                                   |
 | `PUBLIC_WITHDRAWAL`      | Base app `/identity/withdrawal*` and `/identity/privacy/erasure*`                                                              | Authentication, step-up, CSRF and lifecycle guards remain in the Base controllers.                                |
 | `PUBLIC_RP_PROTOCOL`     | Base app and org `/sign*`, `/oidc/callback`, `/oidc/closures`                                                                  | Browser routes enforce CSRF; each realm uses its fixed Visa issuer, FQDN and rate limits for Back-Channel Logout. |
-| `PUBLIC_BASE_OWNER_API`  | Base `/api/v0/{avatar,membership,iam,support}/*`, `/api/v0/identity/{standing,selection}` and `/api/v0/tech-capability-checks` | Server-to-server owner APIs reapply Base policy and require the established URL-bound caller and actor proofs.    |
+| `PUBLIC_BASE_OWNER_API`  | Base `/api/v0/{avatar,membership,iam,support}/*`, `/api/v0/identity/{standing,selection}` and `/api/v0/tech-capability-checks` | Server-to-server owner APIs reapply Base policy, require the established URL-bound caller and actor proofs, honor the FQDN switch, and limit each endpoint to 120 requests/minute per remote IP. |
 
 ## Default Rule
 

@@ -137,7 +137,7 @@ Rails.application.configure do
   ## Email Settings
   config.action_mailer.delivery_method = :smtp
   config.action_mailer.smtp_settings = {
-    address: "email-smtp.#{ENV.fetch("AWS_SES_REGION", "ap-northeast-1")}.amazonaws.com",
+    address: "email-smtp.#{ENV.fetch("AWS_SES_REGION")}.amazonaws.com",
     user_name: Rails.app.creds.option(:AWS_SES_SMTP_USERNAME),
     password: Rails.app.creds.option(:AWS_SES_SMTP_PASSWORD),
     port: 465,
@@ -163,6 +163,8 @@ Rails.application.configure do
     boot_hosts.base_service.host,
     boot_hosts.base_corporate.host,
     boot_hosts.base_staff.host,
+    boot_hosts.exit_service.host,
+    boot_hosts.exit_staff.host,
     boot_hosts.tech_staff.host,
     "www.umaxica.app",
     "www.umaxica.com",

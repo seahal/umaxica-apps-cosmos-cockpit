@@ -68,6 +68,17 @@ end
 
 return if Rails.env.production?
 
+# A structure.sql load records the registration seed migrations as applied without
+# inserting their lookup rows. Restore the fixed catalogs before seeding sample data.
+AppZenithRecord.connected_to(role: :writing) do
+  AppZenithRecord.transaction do
+    ClientRegistrationStatus::IDS.each { |id| ClientRegistrationStatus.find_or_create_by!(id:) }
+    ClientRegistrationCompletionMethod::IDS.each do |key, id|
+      ClientRegistrationCompletionMethod.find_or_create_by!(id:, key:)
+    end
+  end
+end
+
 # Occurrence reference rows are owned by the occurrence database, not primary.
 # A structure.sql load marks data migrations as applied without replaying their
 # INSERTs, so reproduce the current JWT anomaly catalog through the same

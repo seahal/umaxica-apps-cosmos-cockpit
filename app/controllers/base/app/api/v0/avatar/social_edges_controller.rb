@@ -16,6 +16,16 @@ module Base
             include ::ActorSupport
             include ::AvatarAuthorityApiEndpoint
 
+            ensure_fqdn_gate_first!
+            prepend_before_action :apply_default_no_store
+            rate_limit(
+              to: 120,
+              within: 1.minute,
+              by: -> { request.remote_ip },
+              name: "owner_api_ip",
+              store: rate_limit_store,
+              with: -> { render_rate_limited(retry_after: 60) },
+            )
             AUTHENTICATION_MODE = :open
             AVATAR_SURFACE = "app"
             KINDS = {

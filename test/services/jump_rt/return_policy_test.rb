@@ -38,6 +38,27 @@ class JumpRtReturnPolicyTest < ActiveSupport::TestCase
     end
   end
 
+  test "only the matching Visa realm may return to Base sign-out completion" do
+    hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+    cases = {
+      "BASE_APP" => [hosts.visa_service.to_s, hosts.visa_staff.to_s],
+      "BASE_ORG" => [hosts.visa_staff.to_s, hosts.visa_service.to_s],
+    }
+    cases.each do |base, (matching, other)|
+      destination = JumpRtSurface.issuer_origin(base)
+
+      assert JumpRtReturnPolicy.allowed_source?(
+        destination_origin: destination, source: matching, request_path: "/sign/out/completion",
+      )
+      assert_not JumpRtReturnPolicy.allowed_source?(
+        destination_origin: destination, source: other, request_path: "/sign/out/completion",
+      )
+      assert_not JumpRtReturnPolicy.allowed_source?(
+        destination_origin: destination, source: matching, request_path: "/dashboard",
+      )
+    end
+  end
+
   test "private and retired origins are denied in either direction" do
     [nil, "", "https://unregistered.example.test", "http://base.app.localhost", "https://127.0.0.1"].each do |origin|
       assert_not JumpRtReturnPolicy.allowed_source?(destination_origin: "https://www.umaxica.app", source: origin)

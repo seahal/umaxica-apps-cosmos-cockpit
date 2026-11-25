@@ -54,6 +54,15 @@ class SignOutNoticeStoreAdapterTest < ActiveSupport::TestCase
     assert_equal "client:2", @store.read(raw_id: raw_id, delete: false).fetch("actor_ref")
   end
 
+  test "stores a safe cancellation destination in the one-time notice" do
+    valid = @store.issue!(payload: { state: "ready", return_path: "/dashboard" })
+    invalid = @store.issue!(payload: { state: "ready", return_path: "//elsewhere.example" })
+
+    assert_equal "/dashboard", @store.consume(raw_id: valid).fetch("return_path")
+    assert_not @store.consume(raw_id: invalid).key?("return_path")
+    assert_nil @store.consume(raw_id: valid)
+  end
+
   test "read returns nil for an expired notice" do
     raw_id = @store.issue!(
       payload: { actor_ref: "client:3", face: "app", state: "ready", expires_at: 1.hour.ago.iso8601 },

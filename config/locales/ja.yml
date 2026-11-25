@@ -1095,6 +1095,9 @@ ja:
     rp_feature_unavailable: "この機能は現在ご利用いただけません。時間をおいてもう一度お試しください。"
     session_expired: セッションの有効期限が切れました。もう一度ログインしてください。
     step_up:
+      login_required:
+        title: サインインし直してください
+        description: 追加認証には再サインインが必要です。いったんログアウトし、サインインし直してから、元の操作をもう一度お試しください。
       canceled: 認証をキャンセル
       challenge:
         description: リクエストは完了していません。再試行する前に本人確認をしてください。
@@ -1116,6 +1119,10 @@ ja:
       を設定してください。
   base:
     app:
+      registration:
+        refused: 登録リクエストを確認できません。最初からやり直してください。
+        unavailable: 現在、登録を利用できません。しばらくしてからお試しください。
+        no_longer_valid: この登録リクエストは失効しました。最初からやり直してください。
       sign_out:
         completed_description:
           このブラウザーからはログアウトしました。Visa
@@ -1136,12 +1143,23 @@ ja:
           unit_label: 組織ユニット
       avatars:
         already_assigned: すでにアバターをお持ちのため、新しいアバターは作成できません。
+        index:
+          empty: アバターはありません
+          title: アバター
         moniker_validation:
           blank: 名前を入力してください。
           invalid: 名前に使用できない文字または前後の空白があります。
           max_bytes: 名前は UTF-8 で最大 %{count} バイトです。
           max_graphemes: 名前は最大 %{count} 文字です。
       identity:
+        log_out_session: このセッションをログアウト
+        log_out_other_sessions: ほかの Base App セッションをログアウト
+        mfa_challenge: "MFA チャレンジ"
+        mfa_mode_advanced: "セキュリティモード：高度"
+        mfa_mode_change_unavailable: セキュリティモードの切り替えは現在利用できません。
+        mfa_mode_normal: "セキュリティモード：通常"
+        mfa_verified: "このセッションでは追加認証が完了しています。"
+        rp_sessions_description: "このアカウントでサインイン中の Base App セッションを表示します。"
         emails:
           registrations:
             edit:
@@ -1187,7 +1205,11 @@ ja:
           update:
             page_title: 電話番号を更新しました
       navigation:
+        display_preferences: 表示・言語
         edit_membership: メンバーシップ %{id} の編集
+        group_avatars: アバター
+        group_avatars_empty: このグループにアバターはいません
+        groups: グループ
         groups_empty: グループはありません
         membership: メンバーシップ %{id}
         membership_unavailable: メンバーシップ管理はまだ利用できません。
@@ -1841,7 +1863,6 @@ ja:
           avatar: アバター
           billings: 請求
           dashboard: ダッシュボード
-          groups: グループ
           identity: 本人情報
           jwks: JWKS
           logout: ログアウト
@@ -1854,6 +1875,7 @@ ja:
           switcher: スイッチャー
           userinfo: UserInfo
         sections:
+          development_links: 開発用
           menu_links: メニューリンク
           primary_links: 主なリンク
           protocol_links: プロトコルのリンク
@@ -1909,7 +1931,32 @@ ja:
           withdrawal: 退会
         passkeys:
           description: 登録済みのパスキーを管理します。
+          enrollment_title: パスキーを追加
+          enrollment_step_up_unavailable: パスキーの追加には本人確認が必要です。この操作に使える本人確認方法が現在ありません。
+          enrollment_capacity_reached: パスキーを追加できる枠がありません。
+          enrollment_complete_title: パスキーの追加を完了
+          remove_blocked: アカウントに必要なサインイン方法と本人確認方法を維持するため、このパスキーは削除できません。
+          remove_confirmation: このパスキーを削除しますか？
           title: パスキー
+        social_identities:
+          link_complete_title: "%{provider} の連携を完了"
+          link_prepare_title: "%{provider} の連携を続ける"
+          link_refused: アカウントを連携できませんでした。
+          link_submit: アカウントを連携する
+          linked: 連携済み
+          provider_revoked: 連携先で取り消し済み
+          title: 連携済みアカウント
+          unlink: 連携を解除
+          unlink_blocked: 別のサインイン方法または本人確認方法が必要なため、この連携は解除できません。
+          unlink_confirmation: "%{provider} の連携を解除すると、この方法ではサインインできなくなります。"
+          unlink_title: "%{provider} の連携を解除"
+          unlink_unavailable: 現在、連携を解除できません。連携状態は変更されていません。
+          unlinked: 未連携
+        email_preferences:
+          title: メール配信設定
+          notifiable: 通知メール
+          promotional: プロモーションメール
+          locked: このアドレスの確認後に配信設定を変更できます。
         sections:
           account: アカウント
           external_services: 外部サービス
@@ -2327,6 +2374,23 @@ ja:
         サインインから開始されていません。最初からやり直してください。
       verification_failed: パスキーの検証に失敗しました。
       verification_required: パスキーの登録は WebAuthn 認証で完了する必要があります。
+  exit:
+    access_deadline: このポータルの利用期限
+    back: 退会状況に戻る
+    confirmed_at: 退会の確定日時
+    download_export: アカウントデータをダウンロードする
+    export_pending: アカウントデータを準備しています。
+    request_export: アカウントデータをリクエストする
+    recover: アカウントを復旧する
+    recovered: 退会ポータルの利用を終了しました。アカウントを復旧した場合は、通常のサイトで再度ログインしてください。
+    recovery_summary: アカウントを復旧すると、このポータルの利用とデータのダウンロードは終了します。
+    sign_in: 通常のログイン画面へ
+    sign_in_unavailable: 現在、退会ポータルにはログインできません。
+    sign_out: このポータルからログアウトする
+    status: 退会状況
+    terminate: 復旧とダウンロードを終了する
+    termination_summary: アカウントの復旧とデータのダウンロードができなくなり、このポータルの利用が終了します。データの削除は別途行われる場合があります。
+    title: 退会ポータル
   hello: やぁ、せかい
   helpers:
     select:
@@ -2370,11 +2434,21 @@ ja:
       footer_note: このメールは自動送信されています。返信はできません。
       greeting: こんにちは
   oidc_rp:
+    entry:
+      cancel: キャンセル
+      description: 続けると、ログイン画面へ移動します。
+      restart_description: 途中のログインがあります。中止して、最初からやり直せます。
+      restart_submit: このログインを中止してやり直す
+      restart_title: ログインをやり直す
+      submit: ログインへ進む
+      title: ログイン
     interruption:
-      body: ログインできませんでした。再度ログインしてください。
-      sign_in: ログイン
+      body: ログインは完了していません。もう一度お試しいただけます。
+      back: 元のページへ戻る
+      sign_in: もう一度ログインする
       title: ログインできませんでした
       top: トップページ
+    retry_later: 時間をおいて再実行してください。
   messages:
     access_blocked_auth_error: "アクセスをブロック: 認証エラーです"
     cannot_delete_last_passkey: 最後のパスキーは削除できません。少なくとも1つのパスキーが必要です。
@@ -2810,6 +2884,9 @@ ja:
     page_header:
       up_label_fallback: もどる
   sign:
+    step_up_email:
+      subject: "再認証コード"
+      body: "再認証コードは %{code} です。"
     app:
       common:
         cancel: キャンセル
@@ -3059,7 +3136,6 @@ ja:
           submit: 続行
           title: 検証
         step_up_refused: 追加認証を完了できませんでした。認証を求めたページに戻り、もう一度開始してください。
-        step_up_unavailable: 追加認証を現在利用できません。時間をおいてから、もう一度お試しください。
         success:
           complete: 検証が完了しました
     common:
@@ -3276,7 +3352,6 @@ ja:
           submit: 続行
           title: 検証
         step_up_refused: 追加認証を完了できませんでした。認証を求めたページに戻り、もう一度開始してください。
-        step_up_unavailable: 追加認証を現在利用できません。時間をおいてから、もう一度お試しください。
         success:
           complete: 検証が完了しました
     recovery_passcodes:
@@ -3298,6 +3373,7 @@ ja:
           not_before_today: 生年月日は本日より前の日付を入力してください。
       sign_out:
         already_signed_out: ログアウトは完了しました
+        already_signed_out_description: このブラウザーではログインしていません。
         button: ログアウトします
         cleanup_incomplete_description: ログアウトしました。このサービスのログイン情報の削除を完了できませんでしたが、次に利用したときに削除されます。
         completed_description: ログアウトしました。ほかのサービスのセッションは無効になっています。開いたままの画面は、次に通信したときにログインを求めます。
@@ -3475,3 +3551,19 @@ ja:
               verified: 認証済み
   withdrawal_ceremony_reentry:
     generic_message: 入力された情報でアカウントが退下手順を続行できる場合、次のステップはこちらから利用可能です。
+  withdrawal_preparation:
+    avatars_blocked: 利用中のアバターがあります。続行するにはサポートにお問い合わせください。
+    avatars_clear: 対応が必要な利用中のアバターはありません。
+    back: アカウント設定に戻る
+    cancel: 退会手続きを取り消す
+    checklist_title: 退会前に必要な対応を確認する
+    confirm: 退会を確定する
+    confirm_acknowledgement: 通常サービスを利用できなくなることを確認しました。
+    confirm_description: 確定するとログアウトし、通常サービスを利用できなくなります。退会後のポータルでは別途本人確認が必要です。
+    confirm_title: 退会の最終確認
+    review: 退会の最終確認に進む
+    start: 退会手続きを始める
+    start_description: 退会前に必要な対応を確認している間も、アカウントを通常どおり利用できます。
+    start_title: 退会手続きを始めますか？
+    transfers_blocked: 手続き中のアバター移管があります。完了または取り消してから続行してください。
+    transfers_clear: 手続き中のアバター移管はありません。

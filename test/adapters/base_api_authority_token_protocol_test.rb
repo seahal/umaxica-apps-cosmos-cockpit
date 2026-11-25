@@ -29,6 +29,7 @@ class BaseApiAuthorityTokenProtocolTest < ActiveSupport::TestCase
     )
 
     assert_predicate @callback, :success?
+    @callback.session.update!(visa_status_valid_until: @now + 300.seconds)
   end
 
   test "the issuer signs the exact minimal Base App profile for its active sid-bound session" do
@@ -47,7 +48,8 @@ class BaseApiAuthorityTokenProtocolTest < ActiveSupport::TestCase
     assert_equal APP_CELL.client_id, payload.fetch("client_id")
     assert_equal APP_CELL.realm, payload.fetch("realm")
     assert_equal payload.fetch("sub"), payload.fetch("act")
-    assert_equal @callback.session.public_id, payload.fetch("rp_session_id")
+    assert_equal @callback.session.id, payload.fetch("rp_session_id")
+    assert_instance_of Integer, payload.fetch("rp_session_id")
     assert_equal 300, payload.fetch("exp") - payload.fetch("iat")
     assert_predicate BaseApiAuthorityTokenVerifier.call(
       token:, expected_client_id: APP_CELL.client_id, expected_audience_resource_type: "client",
@@ -64,7 +66,7 @@ class BaseApiAuthorityTokenProtocolTest < ActiveSupport::TestCase
       "aud" => hosts.base_service.to_s,
       "sub" => "base-api-subject",
       "act" => "base-api-subject",
-      "rp_session_id" => session.public_id,
+      "rp_session_id" => session.id,
       "client_id" => APP_CELL.client_id,
       "realm" => APP_CELL.realm,
       "jti" => JitSecurityJwtJtiGenerator.generate,
@@ -83,6 +85,27 @@ class BaseApiAuthorityTokenProtocolTest < ActiveSupport::TestCase
 
     assert_predicate BaseApiAuthorityTokenVerifier.call(
       token: below_limit, expected_client_id: APP_CELL.client_id, expected_audience_resource_type: "client",
+    ), :authenticated?
+
+    invalid_session_ids = [session.public_id, session.id.to_s, "", nil, false, 0, -1, 1.5, (1 << 63)]
+    invalid_session_ids.each do |invalid_session_id|
+      invalid_claims = base_claims.merge("rp_session_id" => invalid_session_id)
+      invalid_session_token = JitSecurityJwtKeyring.encode(invalid_claims, typ: TOKEN_TYPE, issuer_id: ISSUER_ID)
+
+      assert_not_predicate BaseApiAuthorityTokenVerifier.call(
+        token: invalid_session_token, expected_client_id: APP_CELL.client_id,
+        expected_audience_resource_type: "client",
+      ), :authenticated?, "accepted rp_session_id=#{invalid_session_id.inspect}"
+    end
+
+    missing_session_claims = base_claims.except("rp_session_id")
+    missing_session_token = JitSecurityJwtKeyring.encode(
+      missing_session_claims, typ: TOKEN_TYPE, issuer_id: ISSUER_ID,
+    )
+
+    assert_not_predicate BaseApiAuthorityTokenVerifier.call(
+      token: missing_session_token, expected_client_id: APP_CELL.client_id,
+      expected_audience_resource_type: "client",
     ), :authenticated?
 
     wrong_type = JitSecurityJwtKeyring.encode(base_claims, typ: "JWT", issuer_id: ISSUER_ID)
@@ -175,6 +198,40 @@ class BaseApiAuthorityTokenProtocolTest < ActiveSupport::TestCase
 
     assert_not_predicate BaseApiAuthorityTokenVerifier.call(
       token:, expected_client_id: APP_CELL.client_id, expected_audience_resource_type: "client",
+    ), :authenticated?
+  end
+
+  test "Base Org authority tokens use the integer session reference and retain live-session checks" do
+    cell = RpCellBinding.fetch("rp_base_org")
+    digest = Digest::SHA256.hexdigest("base-org-integer-api-session-id")
+    callback = RpCallbackCommitter.call(
+      cell:, issuer: "https://visa.umaxica.org", subject: "base-org-api-session-subject",
+      sid: "base-org-api-session-sid", absolute_expires_at: @now + 1.hour,
+      id_token_jti_digest: digest, id_token_expires_at: @now + 2.minutes,
+      authentication_evidence: {
+        "acr" => "urn:umaxica:base:normal",
+        "amr" => ["pwd"],
+        "auth_time" => @now.to_i,
+        "id_token_jti_digest" => digest,
+      },
+    )
+
+    assert_predicate callback, :success?
+    callback.session.update!(visa_status_valid_until: @now + 300.seconds)
+
+    token = BaseApiAuthorityTokenIssuer.issue(rp_session: callback.session)
+    payload, = JWT.decode(token, nil, false)
+
+    assert_equal callback.session.id, payload.fetch("rp_session_id")
+    assert_instance_of Integer, payload.fetch("rp_session_id")
+    assert_predicate BaseApiAuthorityTokenVerifier.call(
+      token:, expected_client_id: cell.client_id, expected_audience_resource_type: "operator",
+    ), :authenticated?
+
+    RpBaseOrgOpSessionBinding.find(callback.session.op_session_binding_id).update!(revoked_at: @now)
+
+    assert_not_predicate BaseApiAuthorityTokenVerifier.call(
+      token:, expected_client_id: cell.client_id, expected_audience_resource_type: "operator",
     ), :authenticated?
   end
 end

@@ -5,6 +5,7 @@ type EmailRow = {
   public_id: string;
   address: string;
   status_label: string;
+  edit_link?: { label: string; href: string };
 };
 
 type Props = {
@@ -38,7 +39,15 @@ export default function EmailsIndex({
         <tbody>
           {emails.map((email) => (
             <tr key={email.public_id}>
-              <td>{email.address}</td>
+              <td>
+                {email.edit_link ? (
+                  <a href={email.edit_link.href}>
+                    {email.address} ({email.edit_link.label})
+                  </a>
+                ) : (
+                  email.address
+                )}
+              </td>
               <td className="text-fg-muted">{email.status_label}</td>
             </tr>
           ))}

@@ -12,6 +12,8 @@ module StepUpScopeCatalog
     "settings_mfa" => %r{\A/identity/mfa/challenge(?:\z|[?#])},
     "settings_secret_credential" => %r{\A(?:/secrets|/secret_issuances)(?:\z|[/?#])},
     "settings_birthdate" => %r{\A(?:/settings/birthdate|/identity/birthdate)(?:\z|[?#])},
+    "settings_social_link" => %r{\A/identity/social/(?:google|apple)(?:\z|[?#])},
+    "settings_social_unlink" => %r{\A/identity/social/(?:google|apple)(?:\z|[?#])},
     "settings_totp" => %r{\A/identity/totps(?:\z|[/?#])},
     "avatar_transfer_request" => %r{\A/avatar_ownership_transfers(?:\z|[?#])},
     "avatar_transfer_accept" => %r{\A/avatar_ownership_transfers/[^/?#]+/accept(?:\z|[?#])},

@@ -28,3 +28,8 @@ These are required behaviors; their presence is not evidence of execution.
   issuance and acceptance refuse without creating principals, memberships or consuming invitations.
   Existing-user participation requires its own authenticated contract. See
   [legacy org invitation admission hold](../architecture/persona-organization-authority.md#legacy-org-invitation-admission-hold).
+- AUTHZ-8: Base App and Base Org redirect authorized document navigations that need step-up to
+  the same-host verification entry with the original request path. The entry GET performs no
+  writes. Scripted requests and service worker re-fetches receive the plain-text RFC 9470
+  challenge. Resource lookup and authorization precede the step-up response. See the accepted
+  [OP-mediated step-up spec](../../specs/op-mediated-step-up/spec.md).

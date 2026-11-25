@@ -24,6 +24,10 @@ class Base::Org::Identity::PasskeysController < Base::Org::ApplicationController
 
   private
 
+  def edit_passkey_path(passkey)
+    edit_base_org_identity_passkey_path(passkey_reference(passkey), ri: params[:ri])
+  end
+
   def step_up_requirement(scope:, **options)
     unless scope == "settings_passkey" && options.empty?
       raise ArgumentError, "Passkey management requires its current policy"

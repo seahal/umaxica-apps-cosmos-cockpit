@@ -64,118 +64,48 @@ class NeutralRpEntryContractTest < ActionDispatch::IntegrationTest
       Rails.configuration.action_controller.allow_forgery_protection
   end
 
-  test "POST sign creates one PS256 state-indexed front-channel ID Token flow through Jump" do
-    original = ActionController::Base.allow_forgery_protection
-    ActionController::Base.allow_forgery_protection = true
-    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
-    host!(host)
-    https!
-    get("/sign", params: { ri: "jp", target_link_uri: "/dashboard" })
-
-    assert_response :success
-    csrf_token = css_select("input[name='authenticity_token']").sole["value"]
-    authorization_url = nil
-    jump_destination = "https://jump.example.test/redirect?rt=opaque-test-ticket"
-    with_visa_service_config do
-      JumpRtIssuer.stub(
-        :call, ->(namespace:, url:, dst:, preserve_query_keys:) {
-                 authorization_url = url
-                 "opaque-test-ticket"
-               },
-      ) do
-        RedirectsJumpGatewayUrl.stub(
-          :call, ->(_ticket) {
-            RedirectsTargetResult.ok(kind: :external, source: :test, value: jump_destination)
-          },
-        ) do
-          post(
-            "/sign", params: {
-              ri: "jp", target_link_uri: "/dashboard", authenticity_token: csrf_token,
-            }, headers: {
-              "Origin" => request.base_url, "Sec-Fetch-Site" => "same-origin",
-            },
-          )
-        end
-      end
-    end
-
-    assert_response :see_other
-    assert_equal jump_destination, response.location
-    uri = URI.parse(authorization_url)
-    query = Rack::Utils.parse_nested_query(uri.query.to_s)
-
-    assert_equal "visa.umaxica.app", uri.host
-    assert_equal "/oauth/authorize", uri.path
-    assert_equal %w(client_id nonce redirect_uri response_type ri scope state), query.keys.sort
-    assert_equal "id_token", query.fetch("response_type")
-    assert_equal "base-app-ww", query.fetch("client_id")
-    assert_equal "openid profile", query.fetch("scope")
-    assert_equal "jp", query.fetch("ri")
-    assert_equal "/oidc/callback", URI.parse(query.fetch("redirect_uri")).path
-    assert_predicate query.fetch("nonce"), :present?
-    state = OidcStateJwt.verify(client_id: "base-app-ww", token: query.fetch("state"))
-
-    assert_predicate state, :valid?
-    assert_equal "/dashboard", state.target_link_uri
-    pending = session.fetch("oidc_pending_flows").fetch(state.jti)
-
-    assert_equal query.fetch("nonce"), pending.fetch("nonce")
-    assert_not pending.key?("code_verifier")
-    assert_equal "no-store", response.headers["Cache-Control"]
-  ensure
-    ActionController::Base.allow_forgery_protection = original
-  end
-
-  test "a second sign POST replaces the pending flow and the first callback is refused" do
-    original = ActionController::Base.allow_forgery_protection
-    ActionController::Base.allow_forgery_protection = true
+  test "POST sign admits an opaque-state FAPI attempt and redirects to Visa" do
     host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
     https!
-    get("/sign", params: { ri: "jp" })
-    csrf_token = css_select("input[name='authenticity_token']").sole["value"]
-    authorization_urls = []
-    jump_destination = "https://jump.example.test/redirect?rt=opaque-test-ticket"
-
-    with_visa_service_config do
-      JumpRtIssuer.stub(
-        :call, ->(namespace:, url:, dst:, preserve_query_keys:) {
-                 authorization_urls << url
-                 "opaque-test-ticket"
-               },
-      ) do
-        RedirectsJumpGatewayUrl.stub(
-          :call, ->(_ticket) {
-            RedirectsTargetResult.ok(kind: :external, source: :test, value: jump_destination)
-          },
-        ) do
-          2.times do
-            post(
-              "/sign", params: { ri: "jp", authenticity_token: csrf_token }, headers: {
-                "Origin" => request.base_url, "Sec-Fetch-Site" => "same-origin",
-              },
-            )
-
-            assert_response :see_other
-          end
-        end
-      end
+    pushed = []
+    location = "https://visa.umaxica.app/oauth/authorize?client_id=base-app-ww&request_uri=fixture"
+    with_stubbed_par(location, pushed) do
+      post "/sign", params: { ri: "jp", target_link_uri: "/dashboard" }
     end
 
-    first_state_token = Rack::Utils.parse_nested_query(URI.parse(authorization_urls.first).query).fetch("state")
-    second_state_token = Rack::Utils.parse_nested_query(URI.parse(authorization_urls.second).query).fetch("state")
-    first_state = OidcStateJwt.verify(client_id: "base-app-ww", token: first_state_token)
-    second_state = OidcStateJwt.verify(client_id: "base-app-ww", token: second_state_token)
-
-    assert_not_equal first_state.jti, second_state.jti
-    assert_equal [second_state.jti], session.fetch("oidc_pending_flows").keys
-
-    get("/oidc/callback", params: { state: first_state_token })
-
     assert_response :see_other
-    assert_equal "/sign/interruption", URI.parse(response.location).path
-    assert_nil session["oidc_pending_flows"]
-  ensure
-    ActionController::Base.allow_forgery_protection = original
+    assert_equal location, response.location
+    assert_equal "no-store", response.headers["Cache-Control"]
+    assert_equal "/oidc/callback", URI.parse(pushed.sole.fetch(:redirect_uri)).path
+
+    attempt = RpLoginAttempt.find_by!(state_digest: Digest::SHA256.digest(pushed.sole.fetch(:state)))
+
+    assert_equal "/dashboard", attempt.return_path
+    assert_equal "pending", attempt.status
+    assert_equal Base64.urlsafe_encode64(Digest::SHA256.digest(attempt.verifier), padding: false),
+                 pushed.sole.fetch(:challenge)
+  end
+
+  test "a second sign POST keeps the pending attempt and does not push another request" do
+    host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
+    https!
+    pushed = []
+    location = "https://visa.umaxica.app/oauth/authorize?client_id=base-app-ww&request_uri=fixture"
+    with_stubbed_par(location, pushed) do
+      post "/sign", params: { ri: "jp" }
+
+      assert_response :see_other
+      assert_equal location, response.location
+
+      post "/sign", params: { ri: "jp" }
+
+      assert_response :see_other
+      assert_equal "/sign", URI.parse(response.location).path
+    end
+
+    attempt = RpLoginAttempt.find_by!(state_digest: Digest::SHA256.digest(pushed.sole.fetch(:state)))
+
+    assert_equal "pending", attempt.status
   end
 
   test "POST sign fails closed when the Visa host-family contract is absent" do
@@ -251,6 +181,7 @@ class NeutralRpEntryContractTest < ActionDispatch::IntegrationTest
 
   test "an OIDC callback without a state ends on the generic interruption page" do
     host! ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    https!
 
     get "/oidc/callback"
 
@@ -261,6 +192,7 @@ class NeutralRpEntryContractTest < ActionDispatch::IntegrationTest
 
   test "callbacks with tampered, expired, or foreign-client state end on the generic interruption page" do
     host! ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    https!
     valid_state, = OidcStateJwt.issue(client_id: "base-app-ww", target_link_uri: nil)
     expired_state, = OidcStateJwt.issue(
       client_id: "base-app-ww", target_link_uri: nil, now: OidcStateJwt::TTL.ago - 1.second,
@@ -316,6 +248,19 @@ class NeutralRpEntryContractTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def with_stubbed_par(location, pushed, &)
+    origin = Oidc::AcmeServiceOrigin.from("https://visa.umaxica.app", default_scheme: "https")
+    visa = BaseFapiVisaClient.new(origin:, realm: :app)
+    send_par =
+      lambda do |**fields|
+        pushed << fields
+        location
+      end
+    BaseFapiVisaClient.stub(:new, visa) do
+      visa.stub(:push, send_par, &)
+    end
+  end
 
   def with_visa_service_config(visa_service: VisaHost.new("visa.umaxica.app"))
     current_hosts = Rails.configuration.x.boot_config.fetch(:hosts)

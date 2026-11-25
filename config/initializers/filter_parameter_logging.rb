@@ -2,6 +2,8 @@
 # frozen_string_literal: true
 
 Rails.application.config.filter_parameters += %i(
+  h3_envelope h3_reference
+  attempt_ref result_ref provider_subject link_challenge link_handoff
   passw
   email
   telephone
@@ -40,6 +42,8 @@ Rails.application.config.filter_parameters += %i(
   confirmation_ref
   transaction_ref
   restart_of
+  toggle_ref
+  previous_state
   sid
   digest
   result
@@ -59,6 +63,7 @@ Rails.application.config.filter_parameters += %i(
 Rails.application.config.filter_parameters += [
   /\Ader\z/i,
   /\Art\z/i,
+  /\A[hs]\z/i,
   /\Apt\z/i,
   /\Acode\z/i,
   /(?:\A|_)uid\z/i,

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Verified, short-lived authentication evidence carried by the OP Access JWT.
+# Verified, short-lived reauthentication evidence. The local resolver carries the stored JTI digest.
 # Callers must obtain it through StepUpEvidenceResolver and recheck it at the write boundary.
 class StepUpEvidenceValue < Data.define(:acr, :amr, :auth_time, :sid, :sub, :client_id, :aud, :jti)
   MAX_AGE_SECONDS = 300

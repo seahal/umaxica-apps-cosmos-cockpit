@@ -10,7 +10,6 @@ module Base
       class GrantsController < Base::Org::ApplicationController
         include ::SurfaceInertiaPage
         include ::OrgAdministrationPage
-        include ::OrgAdminRelay
 
         AUTHENTICATION_MODE = :private
         AUDIT_ACTION = "iam.capability.granted"
@@ -36,16 +35,17 @@ module Base
 
         # R5-WU12: grants are read, issued and revoked by the IAM owner over HTTPS.
         def index
-          result = org_admin_result!(
-            org_admin_authority.get(
-              "/iam/grants",
-              { q: params[:q], page: params[:page] }.compact,
-            ),
-          )
-          return unless result
-
-          query = params[:q].presence
-          data = result.data
+          authorize!(OperatorCapabilityGrant, to: :index?, with: OperatorCapabilityGrantPolicy)
+          query = admin_query
+          relation = OperatorCapabilityGrant.includes(:operator).order(created_at: :desc, id: :desc)
+          relation = relation.joins(:operator).where(operators: { public_id: query }) if query
+          grants, page, more = admin_paginate(relation)
+          data = {
+            "grants" => grants.map { |grant| grant_json(grant) },
+            "page" => page,
+            "next_page" => (page + 1 if more),
+            "can_grant" => allowed_to?(:grant_screen?, OperatorCapabilityGrant, with: OperatorCapabilityGrantPolicy),
+          }
           render inertia: "base/org/iam/grants/index",
                  props: {
                    title: t("base.org.admin.grants.title"),
@@ -74,43 +74,144 @@ module Base
         end
 
         def show
-          result = org_admin_result!(org_admin_authority.get("/iam/grants/#{ERB::Util.url_encode(params.expect(:id))}"))
-          return unless result
-
-          grant = result.data.fetch("grant")
+          record = OperatorCapabilityGrant.includes(:operator, :granted_by_operator, :revoked_by_operator)
+            .find_by!(public_id: params.expect(:id))
+          authorize!(record, to: :show?, with: OperatorCapabilityGrantPolicy)
+          grant = grant_json(record, detail: true)
           render inertia: "base/org/iam/grants/show",
                  props: {
                    title: t("base.org.admin.grants.show_title", public_id: grant.fetch("public_id")),
                    up_link: { label: t("base.org.admin.grants.title"), href: base_org_iam_grants_path },
                    context: admin_context(realm: nil),
                    fields: grant_fields(grant),
-                   actions: revoke_actions(grant, result.data.fetch("can_revoke")),
+                   actions: revoke_actions(grant, allowed_to?(:revoke?, record, with: OperatorCapabilityGrantPolicy)),
                    sections: [],
                  }
         end
 
         def new
-          result = org_admin_result!(org_admin_authority.get("/iam/grant-screen"))
-          return unless result
+          authorize!(OperatorCapabilityGrant, to: :grant_screen?, with: OperatorCapabilityGrantPolicy)
+          return if require_step_up!(scope: STEP_UP_SCOPE) == false
 
-          render inertia: "base/org/iam/grants/new", props: confirmation_props(result.data)
+          render_confirmation
         end
 
         def create
-          keys = %i(operator_public_id capability reason_code duration_days ticket_id operation_id)
-          result = org_admin_result!(org_admin_authority.post("/iam/grants", params.slice(*keys).permit(*keys).to_h))
-          return unless result
+          authorize!(OperatorCapabilityGrant, to: :grant_screen?, with: OperatorCapabilityGrantPolicy)
+          return if require_step_up!(scope: STEP_UP_SCOPE) == false
 
-          if result.ok?
-            redirect_to(granted_path(result.data["grant_public_id"]), status: :see_other)
-          else
-            screen = org_admin_authority.get("/iam/grant-screen").data || {}
-            render inertia: "base/org/iam/grants/new", props: confirmation_props(screen, errors: result.errors),
-                   status: org_admin_status(result)
+          input = grant_input
+          if input.key?(:invalid)
+            return render_confirmation(errors: input.except(:invalid), status: :unprocessable_content)
           end
+
+          subject = input.delete(:operator)
+          grant = OperatorCapabilityGrant.new(operator: subject, capability: input.fetch(:capability))
+          authorize!(grant, to: :create?, with: OperatorCapabilityGrantPolicy)
+          result = OrgIamOwnerMutationOperation.grant(
+            **input, actor: current_operator, subject:, token: browser_rp_access_state.rp_session,
+                     evidence: current_step_up_evidence, request:,
+          )
+          return head :forbidden if result.status == :denied
+          return head :service_unavailable unless result.status == :confirmed
+
+          redirect_to(granted_path(result.outcome.result.fetch("grant_public_id")), status: :see_other)
+        rescue OrgIamAuditedCommitter::OperationConflict
+          render_confirmation(errors: { operation_id: t("base.org.admin.errors.conflict") }, status: :conflict)
+        rescue OrgAdministrativeAudit::IntentUnavailableError
+          head :service_unavailable
         end
 
         private
+
+        def render_confirmation(errors: {}, status: :ok)
+          screen = {
+            "grantable_capabilities" => grantable_capabilities,
+            "reason_codes" => OperatorCapabilityGrant::DELEGATED_GRANT_REASON_CODES,
+            "durations" => DURATIONS.keys,
+          }
+          render inertia: "base/org/iam/grants/new", props: confirmation_props(screen, errors:), status:
+        end
+
+        def grantable_capabilities
+          now = Time.current
+          operator = current_operator
+          return [] unless operator.persisted? && operator.capability_eligible?(now)
+
+          eligible = OperatorCapabilityGrant::CAPABILITIES - OperatorCapabilityGrant::BOOTSTRAP_ONLY_CAPABILITIES
+          held = operator.capability_grants.in_force(now).where(capability: eligible).distinct.pluck(:capability)
+          eligible & held
+        end
+
+        def grant_input
+          errors = {}
+          public_id = params[:operator_public_id]
+          operator = Operator.find_by(public_id:) if public_id.is_a?(String) && Operator::PUBLIC_ID_FORMAT.match?(public_id)
+          if operator.nil? || !operator.capability_eligible?
+            errors[:operator_public_id] = t("base.org.admin.errors.operator")
+          elsif operator.id == current_operator.id
+            errors[:operator_public_id] = t("base.org.admin.errors.self_grant")
+          end
+          capability = listed(
+            :capability, OperatorCapabilityGrant::CAPABILITIES, errors,
+            "base.org.admin.errors.capability",
+          )
+          reason_code = listed(
+            :reason_code, OperatorCapabilityGrant::DELEGATED_GRANT_REASON_CODES, errors,
+            "base.org.admin.errors.reason_code",
+          )
+          duration_key = listed(:duration_days, DURATIONS.keys, errors, "base.org.admin.errors.duration")
+          ticket_id = params[:ticket_id]
+          ticket_id = nil if ticket_id == ""
+          if ticket_id && !(ticket_id.is_a?(String) && OperatorCapabilityGrant::TICKET_ID_FORMAT.match?(ticket_id))
+            errors[:ticket_id] = t("base.org.admin.errors.ticket_id")
+          end
+          operation_id = params[:operation_id]
+          unless operation_id.is_a?(String) && OrgAdministrativeAudit::OPERATION_ID_FORMAT.match?(operation_id)
+            errors[:operation_id] = t("base.org.admin.errors.operation_id")
+          end
+          return errors.merge(invalid: true) if errors.any?
+
+          { operator:,
+            capability:,
+            reason_code:,
+            duration_days: Integer(duration_key, 10),
+            ticket_id:,
+            operation_id:, }
+        end
+
+        def listed(key, allowed, errors, message_key)
+          value = params[key]
+          return value if value.is_a?(String) && allowed.include?(value)
+
+          errors[key] = t(message_key)
+          nil
+        end
+
+        def grant_json(grant, detail: false)
+          row = {
+            public_id: grant.public_id,
+            operator_public_id: grant.operator.public_id,
+            capability: grant.capability,
+            state: grant_record_state(grant),
+            expires_at: grant.expires_at&.iso8601,
+          }
+          return row.stringify_keys unless detail
+
+          row.merge(
+            origin: grant.origin, granted_by_public_id: grant.granted_by_operator&.public_id,
+            reason_code: grant.reason_code, ticket_id: grant.ticket_id, starts_at: grant.starts_at&.iso8601,
+            revoked_at: grant.revoked_at&.iso8601, revoked_by_public_id: grant.revoked_by_operator&.public_id,
+          ).stringify_keys
+        end
+
+        def grant_record_state(grant)
+          if grant.revoked? then "revoked"
+          elsif grant.in_force? then "in_force"
+          elsif grant.starts_at > Time.current then "pending"
+          else "expired"
+          end
+        end
 
         def no_store
           response.headers["Cache-Control"] = "private, no-store"

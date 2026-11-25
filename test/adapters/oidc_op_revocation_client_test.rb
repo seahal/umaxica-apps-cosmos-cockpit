@@ -6,70 +6,77 @@ class OidcOpRevocationClientTest < ActiveSupport::TestCase
   UnsupportedClient = Data.define(:client_id, :resource_type, :registered_token_endpoint_auth_method)
   APP_CLIENT_ID = RpCellBinding.fetch("rp_base_app").client_id
 
-  test "Base App refresh revocation uses the exact Visa endpoint and private_key_jwt form body" do
-    visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(
-      Rails.configuration.x.boot_config.fetch(:hosts).visa_service.host, default_scheme: "https",
-    )
-    endpoint = URI.parse(OutboundHttp::LocalBackChannel.url(visa_origin.revocation_endpoint))
-    captured_body = nil
-    stubs =
-      Faraday::Adapter::Test::Stubs.new do |stub|
-        stub.post(endpoint.to_s) do |request|
-          captured_body = URI.decode_www_form(request.body).to_h
-          [200, { "Content-Type" => "application/json" }, "{}"]
+  { app: :visa_service, org: :visa_staff }.each do |realm, visa_host|
+    test "Base #{realm} refresh revocation uses the exact Visa endpoint and private_key_jwt form body" do
+      registered_client_id = RpCellBinding.fetch("rp_base_#{realm}").client_id
+      visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(
+        Rails.configuration.x.boot_config.fetch(:hosts).public_send(visa_host).host, default_scheme: "https",
+      )
+      endpoint = "#{visa_origin.origin}/discovered-revoke"
+      captured_body = nil
+      stubs =
+        Faraday::Adapter::Test::Stubs.new do |stub|
+          stub.post(endpoint) do |request|
+            captured_body = URI.decode_www_form(request.body).to_h
+            [200, { "Content-Type" => "application/json" }, "{}"]
+          end
+        end
+
+      OidcClientAssertionJwt.stub(
+        :issue, ->(client_id:, issuer_origin:) {
+          assert_equal registered_client_id, client_id
+          assert_equal visa_origin, issuer_origin
+          "test-client-assertion"
+        },
+      ) do
+        OidcOpDiscoveryClient.stub(:endpoint, endpoint) do
+          stub_outbound_http(stubs) do
+            result = OidcOpRevocationClient.revoke(
+              token: "bound-refresh-token", client_id: registered_client_id, origin: visa_origin,
+            )
+
+            assert_predicate result, :success?
+          end
         end
       end
+      stubs.verify_stubbed_calls
 
-    OidcClientAssertionJwt.stub(
-      :issue, ->(client_id:, token_url:) {
-        assert_equal "base-app-ww", client_id
-        assert_equal visa_origin.revocation_endpoint, token_url
-        "test-client-assertion"
-      },
-    ) do
-      stub_outbound_http(stubs) do
-        result = OidcOpRevocationClient.revoke(
-          token: "bound-refresh-token", client_id: APP_CLIENT_ID, origin: visa_origin,
-        )
-
-        assert_predicate result, :success?
-      end
+      assert_equal(
+        %w(client_assertion client_assertion_type client_id token token_type_hint),
+        captured_body.keys.sort,
+      )
+      assert_equal registered_client_id, captured_body.fetch("client_id")
+      assert_equal OidcClientAssertionJwt::ASSERTION_TYPE, captured_body.fetch("client_assertion_type")
+      assert_equal "test-client-assertion", captured_body.fetch("client_assertion")
+      assert_equal "bound-refresh-token", captured_body.fetch("token")
+      assert_equal "refresh_token", captured_body.fetch("token_type_hint")
+      assert_nil captured_body["client_secret"]
     end
-    stubs.verify_stubbed_calls
-
-    assert_equal(
-      %w(client_assertion client_assertion_type client_id token token_type_hint),
-      captured_body.keys.sort,
-    )
-    assert_equal "base-app-ww", captured_body.fetch("client_id")
-    assert_equal OidcClientAssertionJwt::ASSERTION_TYPE, captured_body.fetch("client_assertion_type")
-    assert_equal "test-client-assertion", captured_body.fetch("client_assertion")
-    assert_equal "bound-refresh-token", captured_body.fetch("token")
-    assert_equal "refresh_token", captured_body.fetch("token_type_hint")
-    assert_nil captured_body["client_secret"]
   end
 
   test "an HTTP rejection does not retry the Refresh Token request" do
     visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(
       Rails.configuration.x.boot_config.fetch(:hosts).visa_service.host, default_scheme: "https",
     )
-    endpoint = URI.parse(OutboundHttp::LocalBackChannel.url(visa_origin.revocation_endpoint))
+    endpoint = "#{visa_origin.origin}/discovered-revoke"
     calls = 0
     stubs =
       Faraday::Adapter::Test::Stubs.new do |stub|
-        stub.post(endpoint.to_s) do |_request|
+        stub.post(endpoint) do |_request|
           calls += 1
           [400, { "Content-Type" => "application/json" }, "{}"]
         end
       end
 
     OidcClientAssertionJwt.stub(:issue, ->(**) { "test-client-assertion" }) do
-      stub_outbound_http(stubs) do
-        result = OidcOpRevocationClient.revoke(
-          token: "bound-refresh-token", client_id: APP_CLIENT_ID, origin: visa_origin,
-        )
+      OidcOpDiscoveryClient.stub(:endpoint, endpoint) do
+        stub_outbound_http(stubs) do
+          result = OidcOpRevocationClient.revoke(
+            token: "bound-refresh-token", client_id: APP_CLIENT_ID, origin: visa_origin,
+          )
 
-        assert_equal :rejected, result.outcome
+          assert_equal :rejected, result.outcome
+        end
       end
     end
     stubs.verify_stubbed_calls
@@ -81,12 +88,12 @@ class OidcOpRevocationClientTest < ActiveSupport::TestCase
     visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(
       Rails.configuration.x.boot_config.fetch(:hosts).visa_service.host, default_scheme: "https",
     )
-    endpoint = URI.parse(OutboundHttp::LocalBackChannel.url(visa_origin.revocation_endpoint))
+    endpoint = "#{visa_origin.origin}/discovered-revoke"
     request_assertions = []
     calls = 0
     stubs =
       Faraday::Adapter::Test::Stubs.new do |stub|
-        stub.post(endpoint.to_s) do |request|
+        stub.post(endpoint) do |request|
           calls += 1
           request_assertions << URI.decode_www_form(request.body).to_h.fetch("client_assertion")
           raise Faraday::ConnectionFailed, "transient test failure" if calls == 1
@@ -96,20 +103,22 @@ class OidcOpRevocationClientTest < ActiveSupport::TestCase
       end
     assertion_number = 0
     assertion_issuer =
-      lambda do |client_id:, token_url:|
+      lambda do |client_id:, issuer_origin:|
         assert_equal "base-app-ww", client_id
-        assert_equal visa_origin.revocation_endpoint, token_url
+        assert_equal visa_origin, issuer_origin
         assertion_number += 1
         "test-client-assertion-#{assertion_number}"
       end
 
     OidcClientAssertionJwt.stub(:issue, assertion_issuer) do
-      stub_outbound_http(stubs) do
-        result = OidcOpRevocationClient.revoke(
-          token: "bound-refresh-token", client_id: APP_CLIENT_ID, origin: visa_origin,
-        )
+      OidcOpDiscoveryClient.stub(:endpoint, endpoint) do
+        stub_outbound_http(stubs) do
+          result = OidcOpRevocationClient.revoke(
+            token: "bound-refresh-token", client_id: APP_CLIENT_ID, origin: visa_origin,
+          )
 
-        assert_predicate result, :success?
+          assert_predicate result, :success?
+        end
       end
     end
     stubs.verify_stubbed_calls

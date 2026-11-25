@@ -11,7 +11,7 @@ module OidcRpSignEntry
 
   def show
     response.set_header("Cache-Control", "no-store")
-    render template: "shared/oidc_rp_sign_entries/show", layout: false
+    render template: "shared/oidc_rp_sign_entries/show", layout: "standalone_ceremony"
   end
 
   def create
@@ -36,6 +36,12 @@ module OidcRpSignEntry
 
   def neutral_sign_form_url
     url_for(only_path: true, ri: RequestContextContract.normalize_region(params[:ri]))
+  end
+
+  # Leaving the entry is a plain GET that never touches a pending attempt. It returns to the D-151
+  # target the browser arrived with; only without one does it fall back to the RP top.
+  def neutral_sign_cancel_path
+    neutral_sign_target_link_uri || rp_root_path(ri: RequestContextContract.normalize_region(params[:ri]))
   end
 
   def neutral_sign_target_link_uri

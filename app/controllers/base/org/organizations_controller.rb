@@ -6,12 +6,8 @@ module Base
     class OrganizationsController < Base::Org::ApplicationController
       include ::SurfaceInertiaPage
 
-      include ::BaseMembershipRelay
-
       AUTHENTICATION_MODE = :private
       declare_authentication_mode! :private
-
-      MEMBERSHIP_SURFACE = "org"
 
       layout "base/org/inertia"
       inertia_share chrome: -> { surface_chrome }
@@ -19,21 +15,26 @@ module Base
 
       public
 
-      # R5-WU15: listed and authorized by the owner over HTTPS.
+      # Authorized in-request from the verified RP session (adr/governance-in-request-authorization.md).
       def index
-        result = membership_result!(membership_authority.organizations)
-        return unless result
+        authorize!(current_operator, to: :show?)
 
-        @organizations = result.data.fetch("organizations")
         render inertia: true, props: { title: "Organizations", body: "organizations", up_link: dashboard_up_link }
       end
 
       def show
-        result = membership_result!(membership_authority.organization(params.expect(:id)))
-        return unless result
+        organization = switcher_authority.find_organization(params.expect(:id)) || raise(ActiveRecord::RecordNotFound)
+        authorize!(organization, to: :show?, with: OrganizationPolicy)
 
-        @organization = result.data.fetch("organization")
         render inertia: true, props: { title: "Organization", body: "organization" }
+      end
+
+      private
+
+      def switcher_authority
+        @switcher_authority ||= BaseSwitcherAuthority.new(
+          surface: :org, principal: current_operator, session: browser_rp_access_state.rp_session,
+        )
       end
     end
   end

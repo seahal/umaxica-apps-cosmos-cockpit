@@ -45,6 +45,9 @@ class OperatorPasskey < OrgPrincipalRecord
   attribute :status_id, default: OperatorPasskeyStatus::ACTIVE
 
   belongs_to :staff, inverse_of: :staff_passkeys, class_name: "Operator"
+  # The foreign key deletes the record when its Operator passkey is removed.
+  has_one :credential_record, class_name: "OperatorPasskeyCredentialRecord", # rubocop:disable Rails/HasManyOrHasOneDependent
+                              inverse_of: :operator_passkey
   mfa_status_owner :staff
   belongs_to :status, class_name: "OperatorPasskeyStatus"
 

@@ -24,9 +24,21 @@ below has been run or verified at runtime.
   is closer to identity/contact handling than to display preferences.
 - It stays separate from the planned notification settings page.
 
+## Proposed placement on Exit
+
+Move the promotional email unsubscribe flow from Base to the corresponding Exit subdomain.
+Promotional messages would link directly to the unsubscribe endpoint. The link must work for
+recipients who are signed out or have never requested withdrawal. Use a purpose-bound
+unsubscribe token and keep the endpoint independent of the withdrawal login and session.
+Evaluate how to keep unsubscribe available while withdrawal login is closed.
+
+Confirm the App and Org rollout scope, existing link handling, and preservation of promotional
+one-click unsubscribe. Include the [rate-limiting finding](../../docs/backlog/2026-11-22-security-audit-promotional-unsubscribe-rate-limits.md)
+in the endpoint design.
+
 ## To decide in the redesign
 
-1. Owning surface (Base or Auth) and route shape under the resourceful policy.
+1. Confirm Exit ownership and choose the route shape under the resourceful policy.
 2. Token contract: signer, lifetime, single use or reusable, what the token identifies (email
    address, contact record, actor), and behavior for expired, tampered or replayed tokens.
 3. What unsubscribe changes and where it is stored (the contact record in zenith, a suppression

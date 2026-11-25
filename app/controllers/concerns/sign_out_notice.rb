@@ -9,7 +9,7 @@ module SignOutNotice
 
   private
 
-  def prepare_sign_out_notice!(state:, session_record:, actor_ref:, face:)
+  def prepare_sign_out_notice!(state:, session_record:, actor_ref:, face:, return_path: nil)
     expires_at = SIGN_OUT_NOTICE_TTL.from_now
     @prepared_sign_out_notice_id = SignOutNoticeStoreAdapter.new.issue!(
       payload: {
@@ -18,6 +18,7 @@ module SignOutNotice
         sid: session_record.public_id,
         expires_at: expires_at.iso8601,
         state:,
+        return_path:,
       },
       ttl: SIGN_OUT_NOTICE_TTL,
     )

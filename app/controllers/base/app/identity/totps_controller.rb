@@ -33,7 +33,57 @@ module Base
           render inertia: true, props: show_page_props
         end
 
+        def edit
+          find_totp
+          authorize!(@totp, to: :edit?)
+          return if require_step_up!(scope: "settings_totp") == false
+
+          render_totp_name
+        end
+
+        def update
+          find_totp
+          authorize!(@totp, to: :update?)
+          unless current_step_up_evidence
+            return redirect_to(edit_base_app_identity_totp_path(@totp.public_id, ri: params[:ri]), status: :see_other)
+          end
+          return if require_step_up!(scope: "settings_totp") == false
+
+          title = params.expect(credential: [:name]).fetch(:name) { raise ActionController::ParameterMissing, :name }
+          return render_totp_name(status: :unprocessable_content) unless title.is_a?(String) && title.length <= 32
+
+          updated =
+            current_client.with_lock do
+              @totp.lock!
+              return head :unauthorized unless current_step_up_evidence
+
+              raise ActiveRecord::RecordNotFound if @totp.deleted?
+
+              @totp.update(title:)
+            end
+          return render_totp_name(status: :unprocessable_content) unless updated
+
+          redirect_to(base_app_identity_totp_path(@totp.public_id, ri: params[:ri]), status: :see_other)
+        end
+
         private
+
+        def render_totp_name(status: :ok)
+          path = base_app_identity_totp_path(@totp.public_id, ri: params[:ri])
+          render inertia: "base/app/identity/totps/edit", status:, props: {
+            title: t("base.shared.identity.totps.title"),
+            up_link: { label: t("actions.back"), href: path },
+            form: {
+              action: path,
+              label: t("activerecord.attributes.user_totp_credential.title"),
+              name: @totp.title,
+              required: false,
+              maxlength: 32,
+              submit_label: t("actions.save"),
+            },
+            error_messages: (status == :unprocessable_content) ? [t("errors.messages.invalid_request")] : [],
+          }
+        end
 
         def step_up_requirement(scope:, **options)
           if scope == "settings_totp" && action_name == "show"
@@ -45,7 +95,9 @@ module Base
         end
 
         def find_totp
-          @totp = current_client.client_totp_credentials.find_by!(public_id: params.expect(:id))
+          @totp = current_client.client_totp_credentials
+            .where.not(user_identity_totp_credential_status_id: ClientTotpCredentialStatus::DELETED)
+            .find_by!(public_id: params.expect(:id))
         end
 
         def index_page_props
@@ -78,6 +130,10 @@ module Base
             title: t("base.shared.identity.totps.show_title"),
             description: t("base.shared.identity.totps.show_description"),
             back_link: { label: t("actions.back"), href: base_app_identity_totps_path(ri: params[:ri]) },
+            edit_link: {
+              label: t("actions.edit"),
+              href: edit_base_app_identity_totp_path(@totp.public_id, ri: params[:ri]),
+            },
             totp: {
               public_id: @totp.public_id,
               title: @totp.title,

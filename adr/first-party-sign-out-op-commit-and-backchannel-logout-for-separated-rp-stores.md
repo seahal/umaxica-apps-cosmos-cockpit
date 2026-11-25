@@ -293,3 +293,36 @@ endpoint callers are removed, so those local RP flows cannot operate here. This 
 model/database contracts are not changed by this local route removal; registered external callers
 may therefore reach no local receiver. No database, migration, or external service is changed by
 this task.
+
+## Base App and Org bounded sign-out (2026-11-20)
+
+For separated Base cells this target supersedes earlier local-first, refresh-based and
+notification-only behavior. Visa confirms once and commits the stop for the original root. Bind the
+confirmation and the one-use RP return to their original sessions. Cancel preserves a still-valid
+login. Late confirmation, callback and cookie cleanup must preserve a newer login. Completion
+requires verified stop evidence. Unknown outcomes display an indeterminate result.
+
+Visa attempts each signed sid-scoped notification at most once, including ambiguous delivery. Base
+commits sign-in after the standard authorization code exchange and ID Token validation. The initial
+protected-access deadline is the earliest of the verified ID Token expiry, the RP session's absolute
+expiry and 300 seconds on the Base writer clock. In the final minute, protected requests can recheck
+Visa status at most once every 10 seconds per session. A confirmed stop revokes the bound session.
+An active response leaves its deadline unchanged. An unavailable check leaves access bounded by the
+same deadline. At the deadline a protected request requires a new sign-in.
+
+From Visa stop commit + 330 seconds no new protected operation may succeed. The 30 seconds covers
+clock uncertainty. Reject while time or stop history is untrustworthy. A terminal tombstone wins
+over overlapping callbacks and stale positive answers. The release gate is all four acceptance cases
+for each realm in the Access sign-out design. The canonical design is in the Access repository at
+`docs/backlog/2026-11-20-visa-logout-screens.md`.
+
+## Visa cancellation and Base return (owner accepted, 2026-11-20)
+
+Visa records the first terminal decision for the bound operation. Stop and root revocation commit
+together. Base consumes the browser-bound state once and uses the authenticated status check for
+both the operation outcome and the original sid. Only confirmed cancellation with the same
+still-active browser session restores the saved safe local GET. Confirmed stop revokes the old sid
+even when notification was lost. A notification alone proves session end without assigning cause.
+Pending or unavailable results permit a bounded read-only recheck. The 330-second ceiling still
+applies. A replaced login receives a neutral result. Delayed return responses must preserve newer
+credentials. Run R1–R4 alongside AC1–AC4 in both realms before rollout.

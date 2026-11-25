@@ -17,6 +17,8 @@ class RpBaseOrgSession < RpBaseOrgRecord
   around_create :retry_public_id_collision
   validate :public_id_immutable_after_create, on: :update
   validates :public_id, presence: true, length: { is: PublicId::GENERATION_SIZE }, uniqueness: true
+  encrypts :logout_id_token_hint
+
   belongs_to :op_session_binding, class_name: "RpBaseOrgOpSessionBinding", inverse_of: :sessions
   has_one :authentication_evidence,
           class_name: "RpBaseOrgSessionAuthenticationEvidence",

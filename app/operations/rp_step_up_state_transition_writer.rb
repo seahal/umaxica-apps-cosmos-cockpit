@@ -34,7 +34,7 @@ class RpStepUpStateTransitionWriter
 
   public
 
-  def call
+  def call(inspect_terminal: false)
     raise ArgumentError, "RP step-up transition requires a decision block" unless block_given?
 
     validate_state_ref!
@@ -44,18 +44,20 @@ class RpStepUpStateTransitionWriter
         next stale_result unless state && session && binding
 
         now = entry.record_class.database_now
-        next stale_result unless ALLOWED_TRANSITIONS.keys.any? { |from, _to| from == state.state_id }
+        transitionable = ALLOWED_TRANSITIONS.keys.any? { |from, _to| from == state.state_id }
+        next stale_result unless transitionable || inspect_terminal
 
         decision = yield(state, session, binding, now)
         next unchanged_result(state) unless decision
 
         validate_decision!(state, decision)
-        from_status_id = state.state_id
-        state.update!(state_id: decision.to_status_id)
+        from_status = statuses.fetch(state.state_id)
+        to_status = statuses.fetch(decision.to_status_id)
+        state.update!(state: to_status)
         entry.transition_class.create!(
           owner: state,
-          from_state_id: from_status_id,
-          to_state_id: decision.to_status_id,
+          from_state: from_status,
+          to_state: to_status,
           reason_code: decision.reason_code,
           occurred_at: now,
         )
@@ -68,6 +70,10 @@ class RpStepUpStateTransitionWriter
   private
 
   attr_reader :entry, :state_ref
+
+  def statuses
+    @statuses ||= entry.status_class.all.index_by(&:id)
+  end
 
   def validate_state_ref!
     return if state_ref.is_a?(String) && state_ref.length == 21
@@ -82,12 +88,12 @@ class RpStepUpStateTransitionWriter
     session = entry.session_class.find_by(id: candidate.rp_session_id)
     return unless session
 
-    binding = entry.binding_class.lock.find_by(id: session.op_session_binding_id)
+    binding = entry.binding_class.includes(identity_binding: :principal).lock.find_by(id: session.op_session_binding_id)
     return unless binding
 
-    session.lock!
+    session = entry.session_class.includes(:authentication_evidence).lock.find_by(id: session.id)
     state = entry.state_class.lock.find_by(id: candidate.id)
-    return unless session.op_session_binding_id == binding.id && state&.rp_session_id == session.id
+    return unless session&.op_session_binding_id == binding.id && state&.rp_session_id == session.id
 
     [state, session, binding]
   end

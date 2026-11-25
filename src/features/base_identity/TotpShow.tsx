@@ -4,10 +4,17 @@ type Props = {
   title: string;
   description: string;
   back_link: { label: string; href: string };
+  edit_link?: { label: string; href: string };
   totp: { public_id: string; title: string | null; last_otp_at: string; status: string };
 };
 
-export default function TotpShow({ title, description, back_link: backLink, totp }: Props) {
+export default function TotpShow({
+  title,
+  description,
+  back_link: backLink,
+  edit_link: editLink,
+  totp,
+}: Props) {
   return (
     <Page
       title={title}
@@ -33,6 +40,7 @@ export default function TotpShow({ title, description, back_link: backLink, totp
           <dd>{totp.last_otp_at}</dd>
         </div>
       </dl>
+      {editLink ? <a href={editLink.href}>{editLink.label}</a> : null}
     </Page>
   );
 }

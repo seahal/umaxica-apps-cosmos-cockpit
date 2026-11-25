@@ -3,14 +3,13 @@
 require "test_helper"
 
 class StepUpEvidenceResolverTest < ActiveSupport::TestCase
-  fixtures :clients, :operators
-  self.fixture_table_names = %w(clients operators)
+  self.fixture_table_names = []
 
   setup do
-    @actor = clients(:one)
+    @actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
     @cell = RpCellBinding.fetch("rp_base_app")
     @issuer = rp_test_issuer_for(OidcClientRegistry.find!(@cell.client_id))
-    @subject = OidcSubject.for(@actor, resource_type: "client")
+    @subject = @actor.public_id
     @sid = SecureRandom.alphanumeric(21)
     @now = RpBaseAppRecord.database_now
     @rp_session = seed_rp_cell_session(
@@ -44,18 +43,189 @@ class StepUpEvidenceResolverTest < ActiveSupport::TestCase
     )
   end
 
-  test "accepts verified OP evidence immediately inside the five-minute window" do
-    access_state = @access_state.with(
-      payload: @payload.merge("auth_time" => @now.to_i - StepUpEvidenceValue::MAX_AGE_SECONDS + 1),
+  test "only installed step-up evidence satisfies the five-minute window" do
+    state = create_pending_step_up
+
+    RpBaseAppRecord.stub(:database_now, @now) do
+      assert_nil StepUpEvidenceResolver.call(access_state: @access_state, actor: @actor, cell: @cell)
+
+      row = RpBaseAppSessionStepUpEvidence.create!(
+        rp_session: @rp_session, rp_step_up_state: state, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+        amr: ["passkey"], auth_time: @now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+      )
+      { -1 => false, 0 => true, 299 => true, 300 => false, 301 => false }.each do |age, accepted|
+        row.update!(auth_time: @now.to_i - age)
+        evidence = StepUpEvidenceResolver.call(access_state: @access_state, actor: @actor, cell: @cell)
+
+        if accepted
+          assert_instance_of StepUpEvidenceValue, evidence
+          assert_equal @sid, evidence.sid
+          assert_equal @subject, evidence.sub
+          assert_equal row.id_token_jti_digest, evidence.jti
+          assert StepUpEvidenceVerifier.call(evidence:, actor: @actor, token: @rp_session)
+          assert_not StepUpEvidenceVerifier.call(
+            evidence: evidence.with(jti: SecureRandom.hex(32)), actor: @actor, token: @rp_session,
+          )
+        else
+          assert_nil evidence, "expected age #{age} to be refused"
+        end
+      end
+    end
+  end
+
+  test "App step-up evidence must use a method permitted by the current security mode" do
+    state = create_pending_step_up
+    RpBaseAppSessionStepUpEvidence.create!(
+      rp_session: @rp_session, rp_step_up_state: state, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["totp"], auth_time: @now.to_i, id_token_jti_digest: SecureRandom.hex(32),
     )
 
     RpBaseAppRecord.stub(:database_now, @now) do
-      evidence = StepUpEvidenceResolver.call(access_state:, actor: @actor, cell: @cell)
+      @actor.security_mode_id = SecurityModeConfigurable::NORMAL
+      evidence = StepUpEvidenceResolver.call(access_state: @access_state, actor: @actor, cell: @cell)
 
       assert_instance_of StepUpEvidenceValue, evidence
-      assert_equal @sid, evidence.sid
-      assert_equal @subject, evidence.sub
+      assert StepUpEvidenceVerifier.call(evidence:, actor: @actor, token: @rp_session)
+
+      @actor.security_mode_id = SecurityModeConfigurable::ADVANCED
+
+      assert_nil StepUpEvidenceResolver.call(access_state: @access_state, actor: @actor, cell: @cell)
+      assert_not StepUpEvidenceVerifier.call(evidence:, actor: @actor, token: @rp_session)
     end
+  end
+
+  test "App passkey removal refuses a caller-owned principal transaction" do
+    AppZenithRecord.transaction do
+      assert_raises(BaseAppPasskeyRemoval::TransactionConflict) do
+        BaseAppPasskeyRemoval.call(
+          actor: @actor, session: @rp_session, evidence: nil,
+          public_id: SecureRandom.alphanumeric(21),
+        )
+      end
+    end
+  end
+
+  test "App social unlink refuses caller-owned transactions before locking credentials" do
+    assert_raises(BaseAppSocialUnlinkOperation::TransactionConflict) do
+      BaseAppSocialUnlinkOperation.call(actor: @actor, session: @rp_session, evidence: nil, provider: "google")
+    end
+  end
+
+  test "passkey enrollment expires at its deadline and records permitted transitions" do
+    enrollment = RpPasskeyEnrollment.create!(
+      rp_session: @rp_session, public_id: PublicId.generate, client_ref: @actor.public_id,
+      attempt_digest: SecureRandom.hex(32), browser_digest: SecureRandom.hex(32),
+      status: "issued", expires_at: @now + RpPasskeyEnrollment::LIFETIME,
+    )
+
+    assert RpPasskeyEnrollment.unfinished_at(enrollment.expires_at - 1.second).exists?(enrollment.id)
+    assert_not RpPasskeyEnrollment.unfinished_at(enrollment.expires_at).exists?(enrollment.id)
+
+    enrollment.transition!(to: "admitted", reason: "proof_service_admitted")
+
+    assert_equal "admitted", enrollment.reload.status
+    assert_equal ["issued", "admitted"], enrollment.transitions.sole.attributes.values_at("from_status", "to_status")
+    assert_raises(ArgumentError) { enrollment.transition!(to: "completed", reason: "skipped_candidate") }
+  end
+
+  test "passkey enrollment reserves the last slot only with current App step-up" do
+    state = create_pending_step_up
+    RpBaseAppSessionStepUpEvidence.create!(
+      rp_session: @rp_session, rp_step_up_state: state, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["passkey"], auth_time: @now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+    )
+    (9 - @actor.client_passkeys.count).times do
+      @actor.client_passkeys.create!(webauthn_id: SecureRandom.uuid, public_key: "existing enrollment fixture")
+    end
+    browser_binding = SecureRandom.urlsafe_base64(32)
+    context = { actor: @actor, session: @rp_session, browser_binding: }
+    evidence = StepUpEvidenceResolver.call(access_state: @access_state, actor: @actor, cell: @cell)
+
+    refused = RpPasskeyEnrollmentIssuer.call(**context, evidence: nil)
+
+    assert_equal :verification_required, refused.status
+
+    issued = RpPasskeyEnrollmentIssuer.call(**context, evidence:)
+
+    assert_equal :issued, issued.status
+    assert_equal Digest::SHA256.hexdigest(issued.reference),
+                 RpPasskeyEnrollment.find_by!(rp_session: @rp_session).attempt_digest
+
+    overflow = RpPasskeyEnrollmentIssuer.call(**context, evidence:)
+
+    assert_equal :capacity_reached, overflow.status
+
+    ceremony_digest = SecureRandom.hex(32)
+    admitted = RpPasskeyEnrollmentAdmitter.call(reference: issued.reference, ceremony_digest:)
+
+    assert_equal @actor.public_id, admitted.client_ref
+    assert_equal @actor.webauthn_user_handle, admitted.user_handle
+    assert_equal @actor.client_passkeys.order(:id).pluck(:webauthn_id), admitted.excluded_credentials
+    assert_nil RpPasskeyEnrollmentAdmitter.call(reference: issued.reference, ceremony_digest:)
+  end
+
+  test "passkey enrollment candidate replay returns the same reference and rejects a different candidate" do
+    reference = SecureRandom.urlsafe_base64(32)
+    ceremony_digest = SecureRandom.hex(32)
+    enrollment = RpPasskeyEnrollment.create!(
+      rp_session: @rp_session, public_id: PublicId.generate, client_ref: @actor.public_id,
+      attempt_digest: Digest::SHA256.hexdigest(reference), browser_digest: SecureRandom.hex(32),
+      status: "admitted", expires_at: @now + RpPasskeyEnrollment::LIFETIME,
+    )
+    RpPasskeyEnrollmentAdmission.create!(enrollment:, ceremony_digest:)
+    credential = {
+      "cid" => "credential",
+      "cpk" => "public-key",
+      "uh" => @actor.webauthn_user_handle,
+      "be" => true,
+      "bs" => false,
+      "cnt" => 0,
+      "uv" => true,
+      "crd" => "signed fixture",
+    }
+    checked = ClientAuthCredentialRecordVerifier::Result.new(
+      status: :verified, reason: nil, claims: {
+        "sub" => @actor.public_id,
+        "credential_id" => "credential",
+        "public_key" => "public-key",
+        "user_handle" => @actor.webauthn_user_handle,
+        "backup_eligible" => true,
+        "sign_count" => 0,
+      },
+    )
+    context = { reference:, client_ref: @actor.public_id, ceremony_digest: }
+    ClientAuthCredentialRecordVerifier.stub(:new, ->(**) { Struct.new(:call).new(checked) }) do
+      received = RpPasskeyEnrollmentCandidateReceiver.call(**context, credential:)
+      retried = RpPasskeyEnrollmentCandidateReceiver.call(**context, credential:)
+
+      assert_equal received.reference, retried.reference
+      assert_nil RpPasskeyEnrollmentCandidateReceiver.call(**context, credential: credential.merge("bs" => true))
+      assert_equal "candidate_received", enrollment.reload.status
+      assert_equal 1, enrollment.transitions.count
+    end
+  end
+
+  test "an OP cancellation is accepted once for the initiating browser" do
+    raw_state = SecureRandom.urlsafe_base64(32)
+    browser_nonce = SecureRandom.urlsafe_base64(32)
+    browser_digest = Digest::SHA256.hexdigest(["op-mediated-step-up", @cell.client_id, browser_nonce].join("\0"))
+    state = create_pending_step_up(raw_state:, browser_digest:)
+    callback = {
+      cell: @cell,
+      rp_session: @rp_session,
+      state: raw_state,
+      issuer: @issuer,
+      actor: @actor,
+      code: nil,
+      error: "access_denied",
+    }
+
+    assert_nil RpStepUpCallback.call(**callback, browser_nonce: SecureRandom.urlsafe_base64(32))
+    assert_equal RpStepUpStateStatus::PENDING, state.reload.state_id
+    assert_equal "/settings/security", RpStepUpCallback.call(**callback, browser_nonce:)
+    assert_equal RpStepUpStateStatus::CANCELLED, state.reload.state_id
+    assert_nil RpStepUpCallback.call(**callback, browser_nonce:)
+    assert_not RpBaseAppSessionStepUpEvidence.exists?(rp_session: @rp_session)
   end
 
   test "rejects step-up evidence when its authenticated OP issuer differs from the stored binding" do
@@ -63,20 +233,6 @@ class StepUpEvidenceResolverTest < ActiveSupport::TestCase
 
     RpBaseAppRecord.stub(:database_now, @now) do
       assert_nil StepUpEvidenceResolver.call(access_state: wrong_issuer, actor: @actor, cell: @cell)
-    end
-  end
-
-  test "rejects a local event at the five-minute boundary, in the future, or after token expiry" do
-    boundary = @access_state.with(
-      payload: @payload.merge("auth_time" => @now.to_i - StepUpEvidenceValue::MAX_AGE_SECONDS),
-    )
-    future = @access_state.with(payload: @payload.merge("auth_time" => @now.to_i + 1))
-    expired = @access_state.with(payload: @payload.merge("exp" => @now.to_i))
-
-    RpBaseAppRecord.stub(:database_now, @now) do
-      assert_nil StepUpEvidenceResolver.call(access_state: boundary, actor: @actor, cell: @cell)
-      assert_nil StepUpEvidenceResolver.call(access_state: future, actor: @actor, cell: @cell)
-      assert_nil StepUpEvidenceResolver.call(access_state: expired, actor: @actor, cell: @cell)
     end
   end
 
@@ -95,10 +251,10 @@ class StepUpEvidenceResolverTest < ActiveSupport::TestCase
   end
 
   test "rejects step-up evidence in an ORG standby authentication context" do
-    actor = operators(:one)
+    actor = Operator.create!(security_mode_id: SecurityModeConfigurable::ADVANCED)
     cell = RpCellBinding.fetch("rp_base_org")
     issuer = rp_test_issuer_for(OidcClientRegistry.find!(cell.client_id))
-    subject = OidcSubject.for(actor, resource_type: "operator")
+    subject = actor.public_id
     sid = SecureRandom.alphanumeric(21)
     now = RpBaseOrgRecord.database_now
     session = seed_rp_cell_session(
@@ -129,5 +285,19 @@ class StepUpEvidenceResolverTest < ActiveSupport::TestCase
     RpBaseOrgRecord.stub(:database_now, now) do
       assert_nil StepUpEvidenceResolver.call(access_state:, actor:, cell:)
     end
+  end
+
+  private
+
+  def create_pending_step_up(raw_state: SecureRandom.urlsafe_base64(32), browser_digest: SecureRandom.hex(32))
+    RpStepUpState.create!(
+      public_id: SecureRandom.alphanumeric(21), rp_session: @rp_session,
+      state_digest: Digest::SHA256.hexdigest(raw_state), browser_binding_digest: browser_digest,
+      nonce_digest: SecureRandom.hex(32), pkce_challenge: SecureRandom.urlsafe_base64(32),
+      pkce_verifier_ciphertext: "ciphertext:v1:test-value",
+      issuer: @issuer, realm: "APP", client_id: @cell.client_id,
+      return_target: "/settings/security", initiating_generation: 0,
+      state_id: RpStepUpStateStatus::PENDING, expires_at: @now + 15.minutes,
+    )
   end
 end

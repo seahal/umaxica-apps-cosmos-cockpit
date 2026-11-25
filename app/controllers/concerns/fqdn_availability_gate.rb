@@ -36,6 +36,9 @@
 module FqdnAvailabilityGate
   extend ActiveSupport::Concern
 
+  # API controllers omit MimeResponds; the refusal renderer uses `respond_to` for JSON and text.
+  include ActionController::MimeResponds
+
   HEALTH_PATH_PREFIX = "/health"
 
   # Flipper's ActiveRecord adapter reaches the `platform` database. Every failure it can raise is an

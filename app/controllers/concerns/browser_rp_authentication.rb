@@ -134,11 +134,6 @@ module BrowserRpAuthentication
             "Denied by default authentication mode for #{self.class.name}##{action_name}. " \
             "Declare a concrete authentication mode before exposing this endpoint."
     when :bare, :open
-      # Ordinary credentials of a deactivated actor never open the withdrawal recovery pages; only
-      # the withdrawal ceremony does. Every other open page renders anonymous.
-      if browser_rp_access_state.status == :withdrawal_required && withdrawal_controller_allowlisted?
-        return render_browser_rp_withdrawal_required!
-      end
       return true unless authentication_credentials_invalid?
 
       clear_browser_rp_cookies!
@@ -205,6 +200,7 @@ module BrowserRpAuthentication
         controller: self.class.name,
         action: action_name,
         failure_reason: AUTHENTICATION_REQUIRED_REASONS.fetch(refused_status),
+        rp_credential_presented: cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE].present?,
         access_credential_presented: request.cookies.key?(OidcRpBrowserCredentialContract::ACCESS_COOKIE),
         refresh_credential_presented: request.cookies.key?(OidcRpBrowserCredentialContract::REFRESH_COOKIE),
         # Strict credentials are withheld on a cross-site navigation; this tells that case apart.
@@ -271,6 +267,7 @@ module BrowserRpAuthentication
 
     @browser_rp_access_state = resolve_browser_rp_access_cookie
   rescue ActiveRecord::ActiveRecordError, OidcOpJwksClient::FetchError, AccessOpDataUnavailableError,
+         BaseFapiVisaClient::ExchangeFailed,
          Oidc::AcmeServiceOrigin::ConfigurationUnavailable => e
     log_browser_rp_dependency_failure(stage: "access_state", detail: e.class.name)
     @browser_rp_dependency_failed = true
@@ -307,6 +304,7 @@ module BrowserRpAuthentication
         BaseRpSessionAuthenticator.call(
           cell: rp_cell, local_session_id: cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE],
           issuer: rp_op_origin.origin,
+          visa: BaseFapiVisaClient.new(origin: rp_op_origin, realm: rp_cell.realm.to_sym),
         )
       else
         authenticate_rp_cell_request(access_token:)
@@ -429,30 +427,10 @@ module BrowserRpAuthentication
     )
   end
 
-  # The same answers root authentication gives a deactivated actor: JSON 403, and on the app Base
-  # surface an HTML redirect to that surface's withdrawal session entry.
   def render_browser_rp_withdrawal_required!
     response.set_header("Cache-Control", "no-store")
     if request.format.json?
       render json: { error: "WITHDRAWAL_REQUIRED", error_code: "withdrawal_required" }, status: :forbidden
-      return false
-    end
-
-    # The withdrawal pages are the recovery ceremony's own; ordinary authentication never opens
-    # them for a deactivated actor and never redirects from them
-    # (test/security/invariants/withdrawal_gate_invariant_test.rb).
-    if withdrawal_controller_allowlisted?
-      head :unauthorized
-      return false
-    end
-
-    ri = params[AuthIoKeys::Params::RI]
-    entry_path =
-      case controller_path.split("/").first(2)
-      when %w(base app) then new_base_app_identity_withdrawal_session_path(ri: ri)
-      end
-    if entry_path
-      redirect_to(entry_path, allow_other_host: false)
     else
       render plain: I18n.t("errors.messages.login_required"), status: :unauthorized, content_type: "text/plain"
     end

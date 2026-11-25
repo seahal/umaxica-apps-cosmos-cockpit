@@ -6,6 +6,11 @@ Accepted (owner, 2026-11-14). Completes the first-party front-channel ID Token p
 2026-11-14 amendment of `adr/oidc-authorization-code-only-implicit-and-hybrid-non-adoption.md`,
 which issues no Access Token to `base-app-ww` and `base-org-ww`.
 
+> **Amendment (2026-11-20, owner): option 5 is taken for Base.** Base App and Base Org calls move
+> in-process and stop using this token; decisions 1 to 3 remain for them only until their callers
+> are replaced. The Tech capability check keeps this token until it is decided separately. See
+> [Governance In-Request Authorization Without Self HTTP Calls](governance-in-request-authorization.md).
+
 ## Context
 
 Base App and Base Org call Governance's own Base APIs over HTTP (`MembershipAuthorityClient`,
@@ -63,3 +68,22 @@ local session, and an integration test confirms that a previously issued token i
 
 Owner-approved API calls that still require Access-owned step-up evidence remain explicitly
 unavailable; this implementation does not infer or fabricate that evidence.
+
+> **Amendment (2026-11-24, owner): `rp_session_id` carries the internal RP session row ID.** The
+> Before: `{"rp_session_id":"<21-character public_id>"}`
+> After:  `{"rp_session_id":12345}`
+>
+> issuer sources the integer from the validated writer row's authoritative PostgreSQL `bigint`
+> primary key. This value is not derived from the public identifier. The browser continues to
+> authenticate with the 21-character `public_id`; the verifier resolves the
+> token claim by the realm-selected session class and `id`, then performs the same active-session,
+> binding, evidence, and revocation checks. No schema or Access/Visa contract changes are needed.
+> Existing tokens with a string `public_id` claim are rejected; callers and the verifier are in
+> this Rails application, and a token issued before rollout has a maximum five-minute lifetime.
+> Current issuer callers are the local Avatar, Membership, Org Admin and Tech capability clients;
+> this amendment changes their shared credential reference only and leaves their request routing
+> and audiences unchanged. Old and new claim shapes are intentionally incompatible: issuer and
+> verifier versions must be deployed together, without mixed-version request routing, because no
+> compatibility fallback is retained. The new verifier rejects an old string claim immediately;
+> an old verifier may still accept it until expiry. A pre-deployment token has at most five minutes
+> of lifetime.

@@ -20,6 +20,7 @@ module Tech
       include ActionPolicy::Controller
       include ::ActorSupport
       include ::Finisher
+      include ::SurfaceInertiaPage
 
       AUTHENTICATION_MODE = :deny_all
 
@@ -32,10 +33,12 @@ module Tech
                     :current_session, :logged_in?, :current_actor,
                     :current_operator
       prepend_before_action :guard_browser_rp_unsafe_request!
-      layout "tech/org/application"
+      layout "tech/org/inertia"
+      inertia_share chrome: -> { surface_chrome }
+      inertia_share clear_history: -> { session[:inertia_clear_history] == true }
 
       allow_browser versions: :modern
-      protect_from_forgery using: :header_or_legacy_token, with: :exception
+      protect_from_forgery using: :header_or_legacy_token, with: :exception, prepend: true
       prepend_before_action :require_authenticity_token_for_unsafe_request!
       ensure_fqdn_gate_first!
       prepend_before_action :apply_default_no_store
@@ -99,7 +102,11 @@ module Tech
       def handle_authorization_error(exception)
         log_authorization_failure(exception)
         response.set_header("Cache-Control", "no-store")
-        render "tech/org/access_denials/show", status: :forbidden
+        render inertia: "tech/org/access_denials/show", status: :forbidden, props: {
+          title: t("tech.org.access_denial.title"),
+          heading: t("tech.org.access_denial.heading"),
+          description: t("tech.org.access_denial.description"),
+        }
       end
 
       def require_authenticity_token_for_unsafe_request!

@@ -4,6 +4,8 @@
 require "test_helper"
 
 class TrustedForwardedHeadersTest < ActiveSupport::TestCase
+  self.fixture_table_names = []
+
   test "removes forwarding headers supplied by an untrusted direct peer" do
     app = ->(env) { [200, {}, [env.fetch("HTTP_X_FORWARDED_FOR", "missing")]] }
     middleware = TrustedForwardedHeaders.new(app, trusted_proxies: [IPAddr.new("10.0.0.0/8")])
@@ -12,12 +14,18 @@ class TrustedForwardedHeadersTest < ActiveSupport::TestCase
       "REMOTE_ADDR" => "198.51.100.7",
       "HTTP_X_FORWARDED_FOR" => "203.0.113.99",
       "HTTP_FORWARDED" => "for=203.0.113.99",
+      "HTTP_CLIENT_IP" => "203.0.113.99",
+      "HTTP_X_FORWARDED_SCHEME" => "https",
+      "HTTP_X_FORWARDED_SSL" => "on",
     )
 
     _status, _headers, body = middleware.call(env)
 
     assert_equal ["missing"], body
     assert_not env.key?("HTTP_FORWARDED")
+    assert_not env.key?("HTTP_CLIENT_IP")
+    assert_not env.key?("HTTP_X_FORWARDED_SCHEME")
+    assert_not env.key?("HTTP_X_FORWARDED_SSL")
   end
 
   test "preserves forwarding headers supplied by a trusted proxy" do
@@ -27,11 +35,17 @@ class TrustedForwardedHeadersTest < ActiveSupport::TestCase
       "http://example.test/",
       "REMOTE_ADDR" => "10.1.2.3",
       "HTTP_X_FORWARDED_FOR" => "203.0.113.99",
+      "HTTP_CLIENT_IP" => "203.0.113.99",
+      "HTTP_X_FORWARDED_SCHEME" => "https",
+      "HTTP_X_FORWARDED_SSL" => "on",
     )
 
     _status, _headers, body = middleware.call(env)
 
     assert_equal ["203.0.113.99"], body
+    assert_equal "203.0.113.99", env.fetch("HTTP_CLIENT_IP")
+    assert_equal "https", env.fetch("HTTP_X_FORWARDED_SCHEME")
+    assert_equal "on", env.fetch("HTTP_X_FORWARDED_SSL")
   end
 
   # `IPAddr.new` raises on anything that is not an address, and the rescue answers `false`. A peer
@@ -46,12 +60,18 @@ class TrustedForwardedHeadersTest < ActiveSupport::TestCase
         "http://example.test/",
         "REMOTE_ADDR" => peer,
         "HTTP_X_FORWARDED_FOR" => "203.0.113.99",
+        "HTTP_CLIENT_IP" => "203.0.113.99",
+        "HTTP_X_FORWARDED_SCHEME" => "https",
+        "HTTP_X_FORWARDED_SSL" => "on",
         "HTTP_CF_CONNECTING_IP" => "203.0.113.99",
       )
 
       _status, _headers, body = middleware.call(env)
 
       assert_equal ["missing"], body, "#{peer.inspect} must not be treated as a trusted proxy"
+      assert_not env.key?("HTTP_CLIENT_IP")
+      assert_not env.key?("HTTP_X_FORWARDED_SCHEME")
+      assert_not env.key?("HTTP_X_FORWARDED_SSL")
       assert_not env.key?("HTTP_CF_CONNECTING_IP")
     end
   end

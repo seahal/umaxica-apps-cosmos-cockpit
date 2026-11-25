@@ -8,13 +8,13 @@ class LayoutControllerContractTest < ActiveSupport::TestCase
 
   CONTROLLERS = {
     "app/controllers/base/app/application_controller.rb" => ["Base::App::ApplicationController",
-                                                             "base/app/application",],
+                                                             "base/app/inertia",],
     "app/controllers/base/com/application_controller.rb" => ["Base::Com::ApplicationController",
-                                                             "base/com/application",],
+                                                             "base/com/inertia",],
     "app/controllers/base/org/application_controller.rb" => ["Base::Org::ApplicationController",
-                                                             "base/org/application",],
+                                                             "base/org/inertia",],
     "app/controllers/tech/org/application_controller.rb" => ["Tech::Org::ApplicationController",
-                                                             "tech/org/application",],
+                                                             "tech/org/inertia",],
   }.freeze
 
   test "Base and Tech application controllers declare literal layouts" do

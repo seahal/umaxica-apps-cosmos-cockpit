@@ -48,7 +48,7 @@ class CspViolationReportsControllerTest < ActionDispatch::IntegrationTest
     base.get(base_app_root_path(ri: "jp"))
 
     assert_equal 200, base.response.status
-    assert_includes base.response.cookies.keys, "XSRF-TOKEN"
+    refute_includes base.response.cookies.keys, "XSRF-TOKEN", "inertia_rails must not issue the unprefixed XSRF-TOKEN cookie"
   ensure
     ActionController::Base.allow_forgery_protection = previous_protection
   end

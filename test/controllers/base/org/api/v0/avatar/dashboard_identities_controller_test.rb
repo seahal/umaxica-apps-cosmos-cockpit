@@ -40,6 +40,7 @@ class Base::Org::Api::V0::Avatar::DashboardIdentitiesControllerTest < ActionDisp
 
     assert_predicate callback, :success?
     @rp_session = callback.session
+    @rp_session.update!(visa_status_valid_until: @rp_session.class.database_now + 300.seconds)
     @own = BaseSwitcherAuthority.new(surface: :org, principal: @actor).selectable_candidates.first.fetch(:public)
     @foreign = BaseSwitcherAuthority.new(
       surface: :org,
@@ -65,6 +66,32 @@ class Base::Org::Api::V0::Avatar::DashboardIdentitiesControllerTest < ActionDisp
       assert_equal before_actor, @actor.reload.attributes
       assert_equal before_avatars, Avatar.count
       assert_equal before_assignments, AvatarAssignment.count
+    end
+  end
+
+  test "expired Visa confirmation refuses protected reads and writes while Visa is unavailable" do
+    @rp_session.update!(visa_status_valid_until: @rp_session.class.database_now)
+    token = BaseApiAuthorityTokenIssuer.issue(rp_session: @rp_session)
+    issuer = @rp_session.op_session_binding.issuer
+    origin = Oidc::AcmeServiceOrigin.from(issuer, default_scheme: "https")
+    visa = BaseFapiVisaClient.new(origin:, realm: :org)
+    unexpected_status = ->(**) { flunk("expired session attempted to recheck Visa status") }
+
+    headers = { "Authorization" => "Bearer #{token}" }
+    visa.stub(:refresh, unexpected_status) do
+      BaseFapiVisaClient.stub(:new, visa) do
+        get("/api/v0/avatar/org/dashboard-identity", headers:)
+
+        assert_response :unauthorized
+        assert_includes response.headers.fetch("Cache-Control"), "no-store"
+
+        BaseSwitcherAuthority.stub(:switch, ->(**) { flunk("expired session reached the write action") }) do
+          put "/api/v0/avatar/org/switcher", params: @own, headers:, as: :json
+
+          assert_response :unauthorized
+          assert_includes response.headers.fetch("Cache-Control"), "no-store"
+        end
+      end
     end
   end
 

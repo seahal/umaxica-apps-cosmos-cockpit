@@ -32,14 +32,12 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
       end
 
     assert_includes routes, ["GET", "/sign/out(.:format)", "base/app/sign_outs", "show"]
-    assert_includes routes, ["GET", "/sign/out/new(.:format)", "base/app/sign_outs", "new"]
-    assert_includes routes, ["GET", "/sign/out/edit(.:format)", "base/app/sign_outs", "edit"]
     assert_includes routes, ["POST", "/sign/out(.:format)", "base/app/sign_outs", "create"]
     assert_includes routes, ["GET", "/sign/out/completion(.:format)", "base/app/sign_outs", "show"]
     assert_includes routes, ["POST", "/oidc/closures(.:format)", "base/app/oidc/closures", "create"]
   end
 
-  test "the authenticated Base App header has one sign out link and no sign in link" do
+  test "the authenticated Base App header targets the sign out POST" do
     get base_app_welcome_url(ri: "jp", host: @host), headers: @headers
 
     assert_response :success
@@ -48,23 +46,18 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
     assert navigation.fetch("signed_in")
     assert_equal I18n.t("layouts.shared.account_navigation.label"), navigation.fetch("label")
     assert_equal(
-      [{ "label" => I18n.t("layouts.shared.account_navigation.sign_out"), "href" => "/sign/out/new?ri=jp" }],
+      [{ "label" => I18n.t("layouts.shared.account_navigation.sign_out"), "href" => "/sign/out?ri=jp" }],
       navigation.fetch("links"),
     )
   end
 
-  test "sign out pages hide account navigation and GET requests do not revoke the RP session" do
-    get new_base_app_sign_out_url(host: @host, ri: "jp"), headers: @headers
+  test "removed RP sign-out confirmation paths are not routable" do
+    %w(/sign/out/new /sign/out/edit).each do |path|
+      assert_raises(ActionController::RoutingError) do
+        Rails.application.routes.recognize_path("https://#{@host}#{path}", method: :get)
+      end
+    end
 
-    assert_response :see_other
-    assert_equal edit_base_app_sign_out_path(ri: "jp"), URI.parse(response.location).request_uri
-    assert_nil @rp_session.reload.revoked_at
-
-    get edit_base_app_sign_out_url(host: @host, ri: "jp"), headers: @headers
-
-    assert_response :success
-    assert_equal "base/app/sign_outs/edit", inertia_component
-    assert_nil inertia_props.dig("chrome", "account_navigation")
     assert_nil @rp_session.reload.revoked_at
   end
 
@@ -93,10 +86,27 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @rp_session.reload.revoked_at
   end
 
-  test "RP sign out commits locally, sends Visa a no-hint request through Jump, and consumes completion once" do
+  test "unavailable Visa discovery returns a plain 503 after local logout commits" do
+    unavailable = ->(**) { raise Oidc::AcmeServiceOrigin::ConfigurationUnavailable }
+
+    OidcOpDiscoveryClient.stub(:endpoint, unavailable) do
+      post base_app_sign_out_url(host: @host, ri: "jp"), headers: @headers
+    end
+
+    assert_response :service_unavailable
+    assert_equal "text/plain", response.media_type
+    assert_equal I18n.t("oidc_rp.retry_later", locale: :ja), response.body
+    assert_predicate @rp_session.reload.revoked_at, :present?
+    assert_equal '"cache", "storage"', response.headers["Clear-Site-Data"]
+    assert_nil response.location
+  end
+
+  test "RP sign out commits locally, sends Visa a direct no-hint request, and consumes completion once" do
     original = Base::App::SignOutsController.allow_forgery_protection
     Base::App::SignOutsController.allow_forgery_protection = true
-    get(edit_base_app_sign_out_url(host: @host, ri: "jp"), headers: @headers)
+    welcome_forgery_protection = Base::App::WelcomesController.allow_forgery_protection
+    Base::App::WelcomesController.allow_forgery_protection = true
+    get(base_app_welcome_url(host: @host, ri: "jp"), headers: @headers)
 
     assert_response :success
     csrf_token = css_select("meta[name='csrf-token']").sole["content"]
@@ -113,9 +123,7 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
       cookies[name] = Rack::Utils.unescape(value.to_s)
     end
     browser_headers = @headers.except("Cookie", "HTTP_COOKIE")
-    authorization_url = nil
     revoked_token = nil
-    jump_destination = "https://jump.example.test/redirect?rt=opaque-test-ticket"
     visa_origin = Oidc::AcmeServiceOrigin.from_configured_host(
       Rails.configuration.x.boot_config.fetch(:hosts).visa_service.host, default_scheme: "https",
     )
@@ -128,30 +136,18 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
                  OidcOpRevocationClient::Result.new(outcome: :success)
                },
     ) do
-      JumpRtIssuer.stub(
-        :call, ->(namespace:, url:, dst:, preserve_query_keys:) {
-                 authorization_url = url
-                 "opaque-test-ticket"
-               },
-      ) do
-        RedirectsJumpGatewayUrl.stub(
-          :call, ->(_ticket) {
-            RedirectsTargetResult.ok(kind: :external, source: :test, value: jump_destination)
-          },
-        ) do
-          post(
-            base_app_sign_out_url(host: @host, ri: "jp"), params: { ri: "jp" }, headers: browser_headers.merge(
-              "Origin" => request.base_url, "Sec-Fetch-Site" => "same-origin", "X-CSRF-Token" => csrf_token,
-            ),
-          )
-        end
+      JumpRtIssuer.stub(:call, ->(**) { flunk("App logout must go directly to Visa") }) do
+        post(
+          base_app_sign_out_url(host: @host, ri: "jp"), params: { ri: "jp" }, headers: browser_headers.merge(
+            "Origin" => request.base_url, "Sec-Fetch-Site" => "same-origin", "X-CSRF-Token" => csrf_token,
+          ),
+        )
       end
     end
 
     assert_response :see_other
-    assert_equal jump_destination, response.location
     assert_predicate @rp_session.reload.revoked_at, :present?
-    uri = URI.parse(authorization_url)
+    uri = URI.parse(response.location)
     query = Rack::Utils.parse_nested_query(uri.query.to_s)
 
     assert_equal visa_origin.host, uri.host
@@ -177,9 +173,9 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
     )
 
     assert_response :success
-    assert_equal "base/app/sign_outs/edit", inertia_component
-    assert_equal I18n.t("sign.shared.sign_out.completed_title"), inertia_props.fetch("title")
-    assert_nil inertia_props.dig("chrome", "account_navigation")
+    assert_select "h1", I18n.t("sign.shared.sign_out.completed_title")
+    assert_select "form", false
+    assert_equal '"cache", "storage"', response.headers["Clear-Site-Data"]
     assert_nil session[SignOutNotice::SIGN_OUT_NOTICE_SESSION_KEY]
 
     get(
@@ -189,6 +185,7 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   ensure
+    Base::App::WelcomesController.allow_forgery_protection = welcome_forgery_protection
     Base::App::SignOutsController.allow_forgery_protection = original
   end
 end

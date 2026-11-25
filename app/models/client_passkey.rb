@@ -71,6 +71,8 @@ class ClientPasskey < AppPrincipalRecord
   attribute :status_id, default: ClientPasskeyStatus::ACTIVE
 
   belongs_to :user, class_name: "Client", inverse_of: :client_passkeys
+  has_one :credential_record, class_name: "ClientPasskeyCredentialRecord", inverse_of: :client_passkey,
+                              dependent: :restrict_with_error
   mfa_status_owner :user
   belongs_to :status, class_name: "ClientPasskeyStatus"
 
@@ -87,7 +89,8 @@ class ClientPasskey < AppPrincipalRecord
   validate :within_passkey_limit, on: :create
   validates :status_id, numericality: { only_integer: true }
   validates :sign_count, presence: true, numericality: { greater_than_or_equal_to: 0 }
-  after_commit :refresh_owner_mfa_status
+  after_commit :refresh_owner_mfa_status, unless: :settings_mfa_refreshed?
+  after_rollback :clear_settings_mfa_refresh
 
   scope :active, -> { where(status_id: ClientPasskeyStatus::ACTIVE) }
 
@@ -96,7 +99,41 @@ class ClientPasskey < AppPrincipalRecord
     public_id
   end
 
+  # Settings removal runs inside the owner transaction with the passkey already locked.
+  def destroy_for_settings!(owner:)
+    unless self.class.lease_connection.transaction_open? && persisted? &&
+        owner.is_a?(Client) && owner.persisted? && owner.id == user_id
+      raise ArgumentError, "Passkey removal requires a persisted credential and owner transaction"
+    end
+
+    # The Access statement is immutable while retained. Its lifetime ends with this credential.
+    self.class.transaction(requires_new: true) do
+      ClientPasskeyCredentialRecord.where(client_passkey_id: id).delete_all
+      association(:credential_record).target = nil
+      destroy!
+      refresh_settings_mfa!(owner:)
+      self
+    end
+  end
+
+  # The settings writer holds the Client lock until its principal transaction commits.
+  def refresh_settings_mfa!(owner:)
+    unless self.class.lease_connection.transaction_open? && owner.is_a?(Client) &&
+        owner.persisted? && owner.id == user_id
+      raise ArgumentError, "Passkey MFA refresh requires its owner transaction"
+    end
+
+    owner.refresh_mfa_status!
+    @settings_mfa_refreshed = true
+  end
+
   private
+
+  def settings_mfa_refreshed? = @settings_mfa_refreshed == true
+
+  def clear_settings_mfa_refresh
+    @settings_mfa_refreshed = false
+  end
 
   # Every retained row counts (REQ-P01); a removed Passkey is physically deleted and frees its place.
   # This check alone races; PasskeyRegistrationOperation repeats it while holding the user lock.

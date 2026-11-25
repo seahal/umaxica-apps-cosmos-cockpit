@@ -20,7 +20,7 @@ module AvatarOwnershipTransfers
 
     public
     def call
-      validate_step_up_context!(actor: actor, token: step_up_token, evidence: step_up_evidence)
+      verify_step_up!(actor:, token: step_up_token, evidence: step_up_evidence)
       reject_legacy_transfer_after_cutover!
       validate_target!
       avatar = find_avatar!(avatar_public_id)

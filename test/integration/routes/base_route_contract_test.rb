@@ -138,8 +138,6 @@ class BaseRouteContractTest < ActionDispatch::IntegrationTest
         ["/sign/interruption", :get] => ["base/app/sign/interruptions", "show"],
         ["/oidc/callback", :get] => ["base/app/oidc/callbacks", "show"],
         ["/oidc/closures", :post] => ["base/app/oidc/closures", "create"],
-        ["/sign/out/new", :get] => ["base/app/sign_outs", "new"],
-        ["/sign/out/edit", :get] => ["base/app/sign_outs", "edit"],
         ["/sign/out", :post] => ["base/app/sign_outs", "create"],
       }.each do |(path, method), (controller, action)|
         recognized = Rails.application.routes.recognize_path("https://#{host}#{path}", method:)
@@ -301,8 +299,6 @@ class BaseRouteContractTest < ActionDispatch::IntegrationTest
       ["/oidc/callback", :get] => ["base/org/oidc/callbacks", "show"],
       ["/oidc/closures", :post] => ["base/org/oidc/closures", "create"],
       ["/sign/out", :get] => ["base/org/sign_outs", "show"],
-      ["/sign/out/new", :get] => ["base/org/sign_outs", "new"],
-      ["/sign/out/edit", :get] => ["base/org/sign_outs", "edit"],
       ["/sign/out", :post] => ["base/org/sign_outs", "create"],
       ["/sign/out/completion", :get] => ["base/org/sign_outs", "show"],
     }.each do |(path, method), (controller, action)|

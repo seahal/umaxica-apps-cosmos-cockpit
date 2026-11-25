@@ -31,19 +31,28 @@ class ClientRegistrationCancellationCommitter
 
     registration = ClientRegistration.lock.find_by(public_id: claims.fetch("reg"))
     return refuse!("not_active", nil) unless registration
+    return refuse!("conflict", registration) unless bound?(registration)
+    if claims["operation"] == "registration_cancellation" && registration.method_key != "telephone"
+      return refuse!("conflict", registration)
+    end
+    return refuse!("not_active", registration) unless claims.fetch("exp") > ClientRegistration.database_now.to_i
     return terminal_answer(registration) if registration.terminal?
 
     if registration.expired_at?(ClientRegistration.database_now)
       registration = ClientRegistrationTransitionWriter.expire!(registration)
       return ClientRegistrationAnswerResult.new(reason: "not_active", registration:)
     end
-    return refuse!("conflict", registration) unless bound?(registration)
-
     registration = ClientRegistrationTransitionWriter.cancel!(registration)
     ClientRegistrationAnswerResult.new(reason: "cancelled", registration:)
   end
 
   def consume_receipt!
+    if claims["operation"] == "registration_cancellation"
+      return ClientAuthenticationProofReceipt.consume!(
+        jti: claims.fetch("jti"), operation: "registration_cancellation", expires_at: Time.zone.at(claims.fetch("exp")),
+      )
+    end
+
     ClientRegistrationHandoffReceipt.consume!(
       jti: claims.fetch("jti"), kind: "cancellation", expires_at: Time.zone.at(claims.fetch("exp")),
     )
@@ -65,7 +74,10 @@ class ClientRegistrationCancellationCommitter
 
   def refuse!(reason, registration)
     metadata = { handoff: "cancellation", reason: }
-    metadata.merge!(registration_ref: registration.public_id, method: registration.method_key) if registration
+    if registration
+      metadata[:registration_ref] = registration.public_id
+      metadata[:method] = registration.method_key
+    end
     ClientRegistrationAuditOutbox.record!(
       event_type: "registration.refused", metadata:, occurred_at: ClientRegistration.database_now,
     )

@@ -19,9 +19,16 @@ scope(module: :base, as: :base) do
         resource :callback, only: :show
         resources :closures, only: :create
       end
+      get "ceremony_bindings/:binding_ref/confirmation", to: "registration/starts#show",
+                                                         constraints: ->(request) {
+                                                           request.query_parameters.key?("s")
+                                                         },
+                                                         as: :ceremony_binding_confirmation
+      get "ceremony_bindings/:binding_ref/confirmation", to: "registration/cancellations#show"
+      post "ceremony_bindings/:binding_ref/confirmation", to: "registration/email_credentials#create"
       scope path: :sign do
         resource :termination, path: "out", controller: :sign_outs, as: :sign_out,
-                               only: %i(show new edit create)
+                               only: %i(show create)
         resource :out_completion, only: :show, path: "out/completion",
                                   controller: :sign_outs, as: :sign_out_completion
       end
@@ -38,11 +45,13 @@ scope(module: :base, as: :base) do
         post :reattempt, on: :member
         resource :presentation, only: :create, controller: :secret_presentations
       end
-      resources :groups, only: %i(index show create update destroy) do
+      resources :groups, only: %i(index create update destroy) do
         resources :avatar_memberships, controller: :group_avatar_memberships, only: %i(create update destroy)
       end
       resources :accounts, only: %i(index show)
+      resources :avatars, only: %i(index show)
       resources :organizations, only: %i(index show) do
+        resources :groups, only: %i(index show), module: :organizations
         resources :memberships, module: :organizations
       end
       resource :preference, only: :show
@@ -88,6 +97,10 @@ scope(module: :base, as: :base) do
         namespace(:v0) do
           resource(:health, only: :show, path: "health.json", format: false)
           resource(:revision, only: :show, path: "revision.json", format: false)
+          resource(
+            :client_authentication_proof, only: :create, path: "client-authentication-proof",
+                                          format: false,
+          )
           # R5-WU15 account/organization/membership owner API for the app Base Self-RP.
           # R5-WU12 account standing owner (Enforcement) for the Base Self-RP page /identity/standing.
           get("identity/standing", to: "identity/standings#show", as: :identity_standing)
@@ -172,33 +185,49 @@ scope(module: :base, as: :base) do
       # Step-up verification.
       resource :verification, only: %i(show create)
       namespace :verification do
-        resource :cancellation, only: %i(show create)
-        resource :completion, only: %i(show create)
+        namespace :oidc do
+          resource :callback, only: :show
+        end
       end
 
       resource :identity, only: :show
+      resource :other_sessions, path: "sessions/other", controller: "identity/session_inventories", only: :destroy
+      resources :sessions, only: :index, controller: "identity/session_inventories" do
+        delete :sign_out, on: :member, action: :destroy_one
+      end
 
       namespace :identity do
+        namespace :mfa do
+          resource :challenge, only: :show
+          resource :reset, only: :show
+        end
+
         resource :standing, only: :show
-        resources :passkeys, only: %i(index show)
-        resources :totps, only: %i(index show)
-        resources :emails, only: :index
+        resources :social, only: %i(show edit destroy), constraints: { id: /google|apple/ }
+        namespace :social do
+          resource :start, only: :create
+          resource :preparation, only: %i(show create)
+          resource :completion, only: %i(show create)
+        end
+        resource :passkey_enrollment, only: %i(new create) do
+          get :completion, action: :show_completion
+          post :completion, action: :complete
+        end
+        resources :passkeys, only: %i(index show edit update destroy)
+        resources :totps, only: %i(index show edit update)
+        resources :emails, only: %i(index edit update)
         resources :telephones, only: :index
 
         resource :birthdate, only: :show
 
         resources :activities, only: :index
 
-        resource :withdrawal, only: %i(new edit create update destroy)
-        namespace :withdrawal do
-          # DELETE ends the withdrawal ceremony session.
-          resource :session, only: %i(new create destroy)
-        end
-        namespace :privacy do
-          resource :erasure, only: %i(new create)
-          namespace :erasure do
-            resource :status, only: :show
-          end
+        resource :withdrawal, only: :new do
+          get :checklist
+          get :confirmation
+          post :start
+          post :confirm
+          delete :cancel
         end
       end
     end
@@ -295,7 +324,7 @@ scope(module: :base, as: :base) do
       end
       scope path: :sign do
         resource :termination, path: "out", controller: :sign_outs, as: :sign_out,
-                               only: %i(show new edit create)
+                               only: %i(show create)
         resource :out_completion, only: :show, path: "out/completion",
                                   controller: :sign_outs, as: :sign_out_completion
       end
@@ -497,15 +526,17 @@ scope(module: :base, as: :base) do
       # Step-up verification.
       resource :verification, only: %i(show create)
       namespace :verification do
-        resource :cancellation, only: %i(show create)
-        resource :completion, only: %i(show create)
+        namespace :oidc do
+          resource :callback, only: :show
+        end
       end
 
       resource :identity, only: :show
       namespace :identity do
         resource :standing, only: :show
-        resources :passkeys, only: %i(index show)
-        resources :emails, only: :index
+        resources :social_identities, only: :index
+        resources :passkeys, only: %i(index show edit update)
+        resources :emails, only: %i(index edit update)
         resources :telephones, only: :index
 
         resource :birthdate, only: :show

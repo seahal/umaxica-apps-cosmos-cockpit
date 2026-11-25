@@ -10,20 +10,30 @@ class StepUpPkceVerifierCipherAdapter
   class << self
     public
 
-    def encrypt(verifier:)
+    def encrypt(verifier:, sender: nil)
       raise ArgumentError, "PKCE verifier is invalid" unless valid_verifier?(verifier)
 
-      encryptor.encrypt_and_sign({ "verifier" => verifier }, purpose: PURPOSE)
+      payload = { "verifier" => verifier }
+      if sender
+        payload["sender_key_version"] = sender.version
+        payload["sender_thumbprint"] = sender.thumbprint
+      end
+      encryptor.encrypt_and_sign(payload, purpose: PURPOSE)
     end
 
     def decrypt(ciphertext:)
-      payload = encryptor.decrypt_and_verify(ciphertext, purpose: PURPOSE)
-      verifier = payload.is_a?(Hash) ? payload["verifier"] : nil
-      return verifier if valid_verifier?(verifier)
+      decrypt_payload(ciphertext).fetch("verifier")
+    end
 
-      raise InvalidCiphertext, "PKCE verifier ciphertext has no active verifier"
-    rescue ActiveSupport::MessageEncryptor::InvalidMessage => e
-      raise InvalidCiphertext, "PKCE verifier ciphertext is invalid", cause: e
+    def exchange_credentials(ciphertext:)
+      payload = decrypt_payload(ciphertext)
+      version = payload["sender_key_version"]
+      thumbprint = payload["sender_thumbprint"]
+      unless version.is_a?(String) && version.present? && BaseFapiVisaClient::NONCE.match?(thumbprint)
+        raise InvalidCiphertext, "PKCE ciphertext has no sender binding"
+      end
+
+      [payload.fetch("verifier"), BaseFapiVisaClient::Sender.new(version:, thumbprint:)]
     end
 
     def destroyed_ciphertext
@@ -31,6 +41,15 @@ class StepUpPkceVerifierCipherAdapter
     end
 
     private
+
+    def decrypt_payload(ciphertext)
+      payload = encryptor.decrypt_and_verify(ciphertext, purpose: PURPOSE)
+      return payload if payload.is_a?(Hash) && valid_verifier?(payload["verifier"])
+
+      raise InvalidCiphertext, "PKCE verifier ciphertext has no active verifier"
+    rescue ActiveSupport::MessageEncryptor::InvalidMessage => e
+      raise InvalidCiphertext, "PKCE verifier ciphertext is invalid", cause: e
+    end
 
     def valid_verifier?(verifier)
       OidcPkce.verify(

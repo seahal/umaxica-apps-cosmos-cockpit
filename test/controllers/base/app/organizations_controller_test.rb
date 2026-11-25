@@ -42,4 +42,24 @@ class Base::App::OrganizationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_equal before, foreign.collective.reload.attributes
   end
+
+  test "organization list and detail render in-request with no outbound HTTP connection" do
+    client = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    bootstrap = BaseSelectorBootstrapAuthority.call(surface: :app, principal: client)
+    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    headers = as_user_headers(client, host:)
+    refuse_connection = ->(**) { raise "Governance must not call itself over HTTP" }
+
+    OutboundHttp::Connection.stub(:build, refuse_connection) do
+      get base_app_organizations_url(ri: "jp", host:), headers: headers
+
+      assert_response :success
+      assert_equal [bootstrap.collective.public_id], inertia_props.fetch("entries").map { |entry| entry.fetch("public_id") }
+
+      get base_app_organization_url(bootstrap.collective.public_id, ri: "jp", host:), headers: headers
+
+      assert_response :success
+      assert_kind_of Array, inertia_props.fetch("links")
+    end
+  end
 end

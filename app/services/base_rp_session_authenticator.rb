@@ -25,7 +25,7 @@ class BaseRpSessionAuthenticator
     }.freeze,
   }.freeze
 
-  def initialize(cell:, local_session_id:, issuer:)
+  def initialize(cell:, local_session_id:, issuer:, visa: nil)
     @storage = cell.is_a?(RpCellBinding::Cell) && CELL_STORAGE[cell.connection]
     raise ArgumentError, "Base RP session authentication requires a registered Base cell" unless
       @storage && @storage.fetch(:cell) == cell
@@ -35,6 +35,7 @@ class BaseRpSessionAuthenticator
       issuer.is_a?(String) && issuer.present?
 
     @issuer = issuer
+    @visa = visa
   end
 
   class << self
@@ -60,12 +61,21 @@ class BaseRpSessionAuthenticator
       evidence = session.authentication_evidence
       next result(:invalid) unless valid_binding?(binding, identity, principal) && valid_evidence?(evidence)
 
+      if @visa && !self.class.confirmed_by_visa?(session:, binding:, visa: @visa)
+        next result(:invalid)
+      end
+
       Result.new(
         status: :authenticated, principal:, session:,
         payload: authentication_claims(binding, identity, evidence, session),
       )
     end
   end
+
+  def self.confirmed_by_visa?(session:, binding:, visa:)
+    BaseRpSessionRefreshOperation.call(session:, binding:, visa:)
+  end
+  public_class_method :confirmed_by_visa?
 
   private
 

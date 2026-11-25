@@ -7,8 +7,6 @@
 class ClientRegistration < AppZenithRecord
   LIFETIME = 30.minutes
   RETENTION = 7.days
-  # Accepted requirement sets (owner item O-4): only telephone registers an Auth credential (a passkey)
-  # before completion; email completes at the start handoff.
   CREDENTIAL_REQUIRED_METHODS = %w(telephone).freeze
 
   encrypts :identifier
@@ -19,7 +17,7 @@ class ClientRegistration < AppZenithRecord
 
   belongs_to :status, class_name: "ClientRegistrationStatus", inverse_of: :registrations
   belongs_to :completion_method, class_name: "ClientRegistrationCompletionMethod", foreign_key: :method_id,
-                                 inverse_of: false
+                                 inverse_of: :registrations
 
   validates :public_id, presence: true, length: { is: 21 }
   validates :public_id, uniqueness: true, on: :create

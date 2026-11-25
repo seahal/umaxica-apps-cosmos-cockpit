@@ -14,29 +14,53 @@ Applies to session establishment, pending sign-in and revocation on every suppor
   Authenticated Marshal payloads are refused without a legacy-reader fallback
   ([message serializer configuration](../../config/application.rb)).
 - SESSION-8: Base App and Base Org each expose a neutral `GET /sign` / CSRF-protected `POST /sign`
-  entry, `GET /sign/interruption`, and `GET /oidc/callback`. OIDC state and token verification use
-  the owner-approved `response_type=id_token` profile: state and response `iss` are checked before
-  the exact PS256 token is verified with Visa JWKS; the two-minute ID Token JTI is consumed once
-  before the corresponding `rp_base_app` or `rp_base_org` session is committed. The callback returns
-  303 with no token in the URL, `Cache-Control: no-store`, and `Referrer-Policy: no-referrer`; it
-  installs no Access or Refresh Token cookie. Expired sessions renew through Visa with `prompt=none`
-  and may extend only the matching expired session and `sid` binding. Signed-in sign-out requires a
-  CSRF-protected `POST /sign/out`, revokes that local session before clearing RP credentials, and
-  sends the no-hint Visa confirmation through Jump. The completion is bound to the one-time state
-  and revoked local session.
+  entry, `GET /sign/interruption`, and `GET /oidc/callback`. PAR, authorization code with PKCE S256,
+  private_key_jwt and DPoP protect the token exchange. The client assertion identifies the client in
+  `iss` and `sub`, uses the Visa issuer as a string `aud` and carries `jti`, `exp` and `iat`.
+  Browser-bound state, issuer, nonce, the verified ID Token and account eligibility gate the
+  callback. The ID Token JTI is consumed once. The callback commits the corresponding RP session
+  without a Visa session-status check, then returns 303 with `Cache-Control: no-store` and
+  `Referrer-Policy: no-referrer`. The browser receives only the RP's own session cookie. Base
+  sign-out starts from a CSRF-protected header POST. Visa provides the confirmation. The completion
+  remains on Base under the
+  [bounded sign-out ADR](../../adr/first-party-sign-out-op-commit-and-backchannel-logout-for-separated-rp-stores.md).
 - SESSION-9: Each Base RP `POST /oidc/closures` endpoint has no browser-session or CSRF dependency.
   It accepts only a verified Visa PS256 Logout Token for that cell's fixed client, commits its
   replay receipt, `sid` tombstone, and matching local session revocations in that cell's own
   database, then returns 200. Persistence and JWKS dependency failures return 503; conflicting reuse
   of a JTI returns 409.
-- SESSION-10: Base App and Base Org are first-party relying parties; these routes do not implement
-  Visa authorization or credential ceremonies. Sign-in makes no server-side Access call other than
-  reading Visa JWKS; Access must complete the owner-approved front-channel ID Token response and
-  Jump deployment trust remains external. Governance Base API calls use a distinct short-lived PS256
-  bearer derived from and checked against the caller's active RP session. Tech browser OIDC sign-in
-  remains disconnected, while its capability API uses the Governance bearer. OIDC-driven step-up
-  callbacks remain absent; expired sessions cannot authorize requests and renew only through the
-  `prompt=none` flow.
+- SESSION-10: Base App and Base Org protected browser and API requests enforce the existing session
+  deadline. A successful on-demand Visa refresh can extend it within the limits in SESSION-12. A
+  confirmed grant failure ends the session. An unavailable refresh grants no extension. Governance
+  Base API calls use a distinct short-lived PS256 bearer derived from and checked against the
+  caller's active RP session. Tech browser OIDC sign-in remains disconnected, while its capability
+  API uses the Governance bearer.
+- SESSION-11: Base App and Base Org obtain PAR, token, JWKS and end-session URLs from the configured
+  Visa issuer's OpenID Provider discovery document. Require an exact issuer match and HTTPS
+  endpoints on the configured origin. Cache a validated document for up to five minutes. Reject
+  operations that need discovery if no valid cached or current document is available.
+- SESSION-12: Base stores a Visa refresh credential only when the code exchange includes a valid
+  refresh token and lifetime together. Encrypt it in the owning RP database and commit it with the
+  RP session. Remove it when revoked or expired. An arriving request at or after its existing
+  deadline uses a private-key authenticated OAuth refresh with DPoP. A successful refresh can extend
+  liveness only to the minimum of the Visa access expiry, Base session absolute expiry and stored
+  refresh expiry. Visa also caps its expiry by root idle and absolute limits. Missing or expired
+  credentials, outages, and client-authentication failures grant no extension. `session_status`
+  remains for logout outcomes.
+
+- SESSION-13: A Base App Client with a REQUESTED withdrawal preparation remains eligible for
+  normal sign-in under the same account, proof, and authentication epoch checks.
+- SESSION-14: Base App discloses confirmed withdrawal only on the browser callback after
+  validating the attempt, verified Visa token, and current authentication epoch. A deactivated
+  Client's protected requests fail and revoke the presented Base App session and refresh
+  credential. The browser clears RP credentials without redirecting to the retired ceremony.
+- SESSION-15: For Base App and Base Org, a confirmed Visa stop expires the original RP's access,
+  refresh and session cookies and clears origin storage when no newer RP session cookie is present.
+  A delayed return that sees a different session cookie preserves that newer session and omits
+  cookie and browser-storage cleanup.
+- SESSION-16: Base App and Base Org return HTTP 503 with the same plain-text retry message when
+  an observed Access dependency failure blocks the start of OIDC sign-in, step-up verification or
+  the Visa logout handoff.
 
 Sources: [root-login boundary](../../adr/root-login-establishment-boundary.md),
 [session issuance rule](../../.agents/harnesses/rules/project/session-issuance.mdc). Implementation

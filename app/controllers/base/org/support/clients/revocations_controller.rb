@@ -16,7 +16,6 @@ module Base
           include ::OrgAdministrationPage
           include ::OrgAdministrativeAudit
           include ::OrgSupportSessionRevocationPage
-          include ::OrgAdminRelay
 
           AUTHENTICATION_MODE = :private
           REALM = "app"
@@ -33,82 +32,78 @@ module Base
           public
 
           def show
-            result = org_admin_result!(org_admin_authority.get("#{account_path}/revocations/#{ERB::Util.url_encode(params.expect(:id))}"))
-            return unless result
-
-            data = result.data
-            render inertia: "base/org/support/revocations/show", props: {
-              title: t("base.org.admin.revocations.show_title"),
-              up_link: { label: account_ref, href: base_org_support_client_path(account_ref) },
-              context: admin_context(realm: REALM),
-              notices: data.fetch("notices").map(&:symbolize_keys),
-              fields: [
-                { term: t("base.org.admin.fields.operation_id"), description: data.fetch("event_uuid") },
-                { term: t("base.org.admin.fields.result"), description: data.fetch("result_label") },
-                { term: t("base.org.admin.fields.target"), description: account_ref },
-                { term: t("base.org.admin.fields.performed_by"),
-                  description: data["performed_by"] || t("base.org.admin.values.none"), },
-                { term: t("base.org.admin.fields.reason_code"), description: data["reason_code"].to_s },
-                { term: t("base.org.admin.fields.ticket_id"),
-                  description: data["ticket_id"] || t("base.org.admin.values.none"), },
-                { term: t("base.org.admin.fields.occurred_at"),
-                  description: admin_time(data["occurred_at"] && Time.zone.parse(data["occurred_at"])), },
-                { term: t("base.org.admin.fields.revoked_count"), description: data["revoked_count"].to_s },
-              ],
-              actions: [],
-              sections: [],
-            }
+            target = find_target!
+            authorize!(target, to: :show?, with: SupportClientPolicy)
+            render inertia: "base/org/support/revocations/show",
+                   props: revocation_result_props(
+                     chronicle: recorded_revocation!(target), target:, realm: REALM, up_link: account_link,
+                   )
           end
 
           def new
-            result = org_admin_result!(org_admin_authority.get("#{account_path}/revocation-screen"))
-            return unless result
+            target = find_target!
+            authorize!(target, to: :revoke_sessions?, with: SupportClientPolicy)
+            return if require_step_up!(scope: STEP_UP_SCOPE) == false
 
-            render inertia: "base/org/support/revocations/new", props: confirmation_props(result.data.fetch("account"))
+            render_confirmation(target)
           end
 
           def create
-            keys = %i(reason_code ticket_id operation_id)
-            result = org_admin_result!(
-              org_admin_authority.post(
-                "#{account_path}/revocations",
-                params.slice(*keys).permit(*keys).to_h,
-              ),
-            )
-            return unless result
+            target = find_target!
+            authorize!(target, to: :revoke_sessions?, with: SupportClientPolicy)
+            return if require_step_up!(scope: STEP_UP_SCOPE) == false
 
-            if result.ok?
-              redirect_to(
-                base_org_support_client_revocation_path(account_ref, result.data.fetch("event_uuid")),
-                status: :see_other,
-              )
-            else
-              account = org_admin_authority.get(account_path).data.to_h.fetch("account", { "public_id" => account_ref })
-              values = (result.status == :unprocessable) ? submitted_values : {}
-              render inertia: "base/org/support/revocations/new",
-                     props: confirmation_props(account, errors: result.errors, values:),
-                     status: org_admin_status(result)
-            end
+            reason_code, ticket_id, operation_id = revocation_input!
+            chronicle = commit_revocation(target, reason_code:, ticket_id:, operation_id:)
+            return head :service_unavailable unless chronicle
+
+            redirect_to(
+              base_org_support_client_revocation_path(target.public_id, chronicle.event_uuid),
+              status: :see_other,
+            )
+          rescue InvalidRevocationInput => e
+            render_confirmation(target, errors: e.errors, status: :unprocessable_content)
+          rescue OrgAdministrativeAudit::OperationConflictError
+            head :conflict
+          rescue OrgAdministrativeAudit::IntentUnavailableError
+            head :service_unavailable
+          rescue OrgSupportRpSessionRevocation::Denied
+            head :forbidden
           end
 
           private
 
           def account_ref = params.expect(:client_id)
 
-          def account_path = "/support/app/accounts/#{ERB::Util.url_encode(account_ref)}"
+          def find_target! = Client.find_by!(public_id: account_ref)
+
+          def account_link = { label: account_ref, href: base_org_support_client_path(account_ref) }
 
           def no_store
             response.headers["Cache-Control"] = "private, no-store"
           end
 
-          def confirmation_props(account, errors: {}, values: {})
-            target = Struct.new(:public_id, :access_state, :active_session_count)
-              .new(account.fetch("public_id"), account["access_state"], account["active_sessions"])
-            revocation_confirmation_props(
-              target:, realm: REALM, errors:, values:,
-              action_path: base_org_support_client_revocations_path(account_ref),
-              up_link: { label: account_ref, href: base_org_support_client_path(account_ref) },
+          def commit_revocation(target, reason_code:, ticket_id:, operation_id:)
+            evidence = current_step_up_evidence
+            token = browser_rp_access_state.rp_session
+            audited_administrative_operation(
+              operation_id:, action: AUDIT_ACTION, subject: target, reason_code:,
+              metadata: revocation_audit_metadata(target:, realm: REALM, ticket_id:),
+              changeset: { before: { active_session_count: OrgSupportRpSessionRevocation.active_count(target:) } },
+            ) do
+              count = OrgSupportRpSessionRevocation.call(actor: current_operator, target:, token:, evidence:)
+              { revoked_count: count }
+            end
+          end
+
+          def render_confirmation(target, errors: {}, status: :ok)
+            view_target = Struct.new(:public_id, :access_state, :active_session_count)
+              .new(target.public_id, target.access_state, OrgSupportRpSessionRevocation.active_count(target:))
+            props = revocation_confirmation_props(
+              target: view_target, realm: REALM, errors:, values: submitted_values,
+              action_path: base_org_support_client_revocations_path(account_ref), up_link: account_link,
             )
+            render inertia: "base/org/support/revocations/new", props:, status:
           end
 
           def submitted_values

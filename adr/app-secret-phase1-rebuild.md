@@ -22,6 +22,25 @@ replacement.
 > Governance-owned Secret credential lifecycle, persistence and audit records; Access-side
 > authentication integration requires its own accepted contract.
 
+## Access integration decision (2026-11-19)
+
+The owner approved reissuing old Secrets, single-use consumption on successful verification, and
+the historical identifier-first sign-in form. Access accepts the identifier and Secret under an
+active App sign-in admission and sends a signed request over TLS through the existing authentication
+proof API. Governance resolves a finalized App email or telephone binding, rechecks ownership and
+login eligibility under the Client lock, and checks the Client's available Argon2id credentials.
+There is no global Secret index.
+
+Governance commits the claim, consumption and source audit before signing a success response for
+that request and admission. Access uses the signed subject and authentication epoch to continue
+normal App sign-in. An uncertain response or a later Base failure never restores a consumed
+credential. Previously issued Secrets must be replaced before they can be used on this path.
+Set `APP_SECRET_SIGN_IN_REISSUE_CUTOFF` to an RFC 3339 timestamp when enabling Secret sign-in.
+Governance accepts only confirmed credentials created at or after that instant. With the cutoff
+unset, Secret verification refuses all requests. The signed verification path does not change
+issuance authorization. The existing management ceremony still requires Step-Up, and the
+Governance reservation and presentation operations still depend on an Access proof contract.
+
 ## Decision
 
 The user accepted the four operational lifetimes on 2026-10-05 (UTC): 600 seconds for

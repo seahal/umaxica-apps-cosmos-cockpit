@@ -51,7 +51,7 @@ class Base::Org::Iam::GrantsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "owner refuses grant creation and revocation while Access step-up proof is unavailable" do
+  test "browser grant creation and revocation require step-up" do
     [OperatorCapabilityGrant::IAM_CAPABILITY_READ, OperatorCapabilityGrant::IAM_CAPABILITY_GRANT,
      OperatorCapabilityGrant::IAM_CAPABILITY_REVOKE, OperatorCapabilityGrant::TECH_ACCESS,].each do |capability|
       OperatorCapabilityGrant.create!(
@@ -69,7 +69,7 @@ class Base::Org::Iam::GrantsControllerTest < ActionDispatch::IntegrationTest
     headers = as_staff_headers(@operator, host: @host, select_available_org_persona: true)
     get new_base_org_iam_grant_url(ri: "jp", host: @host), headers: headers
 
-    assert_response :service_unavailable
+    assert_response :unauthorized
     post base_org_iam_grants_url(host: @host),
          params: { operator_public_id: @other.public_id,
                    capability: OperatorCapabilityGrant::TECH_ACCESS,
@@ -78,11 +78,11 @@ class Base::Org::Iam::GrantsControllerTest < ActionDispatch::IntegrationTest
                    operation_id: SecureRandom.uuid, },
          headers: headers
 
-    assert_response :service_unavailable
+    assert_response :unauthorized
     post base_org_iam_grant_revocation_url(grant.public_id, host: @host),
          params: { reason_code: "duty_ended", operation_id: SecureRandom.uuid }, headers: headers
 
-    assert_response :service_unavailable
+    assert_response :unauthorized
     assert_equal before, grant.reload.attributes
     assert_equal before_count, OperatorCapabilityGrant.count
     assert_equal before_audits, Chronicle.where(action: %w(iam.capability.granted iam.capability.revoked)).count

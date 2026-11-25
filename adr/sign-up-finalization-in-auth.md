@@ -436,3 +436,66 @@ The owner accepted every recommendation above:
 - O-5: completion writes `ACTIVE`.
 - O-6: a credential handoff above 2,048 characters is refused with an explicit error; real
   authenticators are measured in Access acceptance before this is revisited.
+
+## Base App FAPI email registration amendment
+
+Owner approved: Base App email sign-up requires verified email, birthdate, and a verified WebAuthn
+credential before creating an account. This supersedes O-4's email requirement set and the immediate
+completion of email at H1 for the Base App FAPI flow. H1 creates a pending registration and returns
+H2. Auth enrolls the passkey against that registration and sends H3 with its signed credential
+record. Governance commits the account and passkey atomically and returns H4. Cancellation and
+expiry before H3 completion release the claim without creating an account. The existing
+acknowledgement, deadline, browser binding and cleanup rules apply.
+
+## Base App email H3 short-reference transport
+
+Owner approved (2026-11-19): keep H3 browser-carried and use a short reference. The nested PS256
+record exceeded the Jump destination limit in the measured fixtures. The design below is the
+proposed wire contract for that decision.
+
+- H2 returns a 256-bit opaque H3 reference in the signed acknowledgement after H1. Governance stores
+  its digest against the pending registration, the Auth ceremony and the Governance browser binding.
+  The reference authorizes no action by itself. It expires with the registration and is never
+  reused.
+- After WebAuthn enrollment, Auth verifies the credential, signs the record with the dedicated
+  record key and wraps the signed H3 in recipient-encrypted JWE for Governance. Auth presents a
+  script-free confirmation form. An explicit click submits the opaque reference and encrypted H3 in
+  a bounded POST body directly from the browser to the dedicated Governance receiver. The credential
+  payload never enters Jump or a URL. There is no automatic submission or server-to-server
+  credential fetch. H2 retains its transport with the additional reference claim. H1, H4, H5 and H6
+  retain their transport. The H3 form uses a fixed action and no-store and no-referrer policies.
+- Accept only the configured Auth App Origin, the expected content type and bounded body, the
+  existing Governance registration browser cookie, a matching reference, and valid recipient
+  encryption plus both expected signatures. H3 must bind the reference, registration, Auth ceremony,
+  user handle and credential record. Check these and the database deadlines before writing. Treat a
+  missing Origin or cookie as a refusal. H3 has a dedicated validation path; the application-wide
+  CSRF policy is unaffected.
+- Under the registration lock, consume H3 and commit the account and passkey atomically. A retry may
+  recover the same H4 only for the matching browser, ceremony, operation and payload digest. It must
+  not commit a second account. Refuse changed payloads, expired or cancelled references and
+  mismatched bindings. Send the signed H4 acknowledgement through the established browser return
+  with 303. Never log the reference or POST body.
+- Before activation, verify same-site cookie delivery and Origin on real browsers, replay and
+  cancellation races, body ceilings on the smallest ingress limit, and log redaction. Confirm the
+  Governance recipient encryption key and dedicated Auth record signer are provisioned. Report any
+  required deployment or credential changes before making them.
+
+## Base App email H1 confidentiality amendment
+
+Owner decision (2026-11-19): encrypt email H1 and retain the browser GET through Jump. Use a
+dedicated Governance H1 recipient key, separate from H3 and from all signing keys. Governance owns
+the private key; Auth receives its public key using the approved key distribution boundary.
+
+For this path, Auth serializes the existing H1 claims as JSON and encrypts them in compact
+RSA-OAEP-256 / A256GCM JWE with a distinct H1 protected type. Auth signs the exact compact JWE with
+PS256, using a distinct H1 signature type and the configured Auth App signing key. Carry the compact
+JWE as `h` and the detached compact JWS as `s`. The JWS signing input consists of its protected
+segment, a period, and the unpadded base64url encoding of the exact ASCII JWE. Require exactly one
+of each parameter. Governance verifies the signature using only the pinned Auth App JWKS before
+attempting decryption, then validates the existing H1 issuer, audience, lifetime, one-time JTI,
+ceremony, email method and proof claims before writing.
+
+Enforce the existing Jump 2048-unit destination and 4096-byte token limits on the actual encoded
+request. Refuse oversize requests locally with restart guidance. Never put identifying claims in a
+fallback URL. Suppress logging of both query parameters and apply no-store and no-referrer. H2
+continues as the signed browser return.

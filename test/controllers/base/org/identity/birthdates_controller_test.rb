@@ -24,8 +24,10 @@ class Base::Org::Identity::BirthdatesControllerTest < ActionDispatch::Integratio
       )
       get base_org_identity_birthdate_url(ri: "jp", host: @host), headers: headers
 
-      assert_response :unauthorized
-      assert_includes response.headers.fetch("WWW-Authenticate"), "insufficient_user_authentication"
+      assert_response :see_other
+      assert_redirected_to base_org_verification_path(return_target: base_org_identity_birthdate_path, ri: "jp")
+      assert_equal "private, no-store", response.headers.fetch("Cache-Control")
+      assert_nil response.headers["WWW-Authenticate"]
       assert_not_includes response.body, "1990-01-02"
       birthdate.nil? ? assert_nil(@operator.reload.birthdate) : assert_equal(birthdate, @operator.reload.birthdate)
     end
@@ -50,59 +52,33 @@ class Base::Org::Identity::BirthdatesControllerTest < ActionDispatch::Integratio
     assert_equal "1990-01-02", @operator.reload.birthdate
   end
 
-  test "missing local RP step-up evidence renders a challenge for a browser document navigation" do
+  test "missing local RP step-up evidence redirects a browser document navigation" do
     host! @host
     https!
     cell = RpCellBinding.for_client("base-org-ww")
     client = OidcClientRegistry.find!(cell.client_id)
     issuer = rp_test_issuer_for(client)
-    subject = OidcSubject.for(@operator, resource_type: "operator")
+    subject = @operator.public_id
     sid = SecureRandom.uuid
     enrollment = seed_rp_cell_session(
       cell:, issuer:, subject:, sid:, absolute_expires_at: 1.hour.from_now,
     )
 
-    key = OpenSSL::PKey::RSA.generate(3072)
-    now = Time.current.to_i
-    access_token = JWT.encode(
-      { "iss" => issuer,
-        "aud" => [cell.client_id],
-        "sub" => subject,
-        "sid" => sid,
-        "iat" => now,
-        "nbf" => now - 1,
-        "exp" => now + 300,
-        "jti" => SecureRandom.uuid,
-        "scope" => "openid",
-        "client_id" => cell.client_id,
-        AuthenticationContextValue::CLAIM => AuthenticationContextValue::NORMAL_KEY, },
-      key, "PS256", { "kid" => "birthdate-step-up-test", "typ" => "at+jwt" },
-    )
-    jwks = OidcOpJwksClient.new(
-      jwks_uri: rp_test_jwks_uri_for(client),
-      fetcher: -> { { "keys" => [JitSecurityJwtJwk.export_public(key, kid: "birthdate-step-up-test")] } },
-    )
-    cookies[OidcRpBrowserCredentialContract::ACCESS_COOKIE] = access_token
+    enrollment.update!(visa_status_valid_until: 5.minutes.from_now)
     cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = enrollment.public_id
-
-    RuntimeRole.stub(:current, "rp-base-org-ww") do
-      RuntimeRole.stub(:rp_browser_admission_open?, true) do
-        OidcOpJwksClient.stub(:for_jwks_uri, jwks) do
-          get base_org_identity_birthdate_url(ri: "jp", host: @host), headers: {
-            "Host" => @host,
-            "Accept" => "text/html",
-            "Sec-Fetch-Mode" => "navigate",
-            "Sec-Fetch-Dest" => "document",
-          }
-        end
-      end
+    as_rp_cell(cell.client_id) do
+      get base_org_identity_birthdate_url(ri: "jp", host: @host), headers: {
+        "Accept" => "text/html",
+        "Sec-Fetch-Mode" => "navigate",
+        "Sec-Fetch-Dest" => "document",
+      }
     end
 
-    assert_response :unauthorized
+    assert_response :see_other
+    assert_redirected_to base_org_verification_path(return_target: base_org_identity_birthdate_path, ri: "jp")
     assert_equal "private, no-store", response.headers.fetch("Cache-Control")
-    assert_includes response.headers.fetch("WWW-Authenticate"), "insufficient_user_authentication"
-    assert_select "h1", text: I18n.t("auth.step_up.challenge.title")
-    assert_select "a", text: I18n.t("actions.continue")
+    assert_nil response.headers["WWW-Authenticate"]
+    assert_empty response.body
   end
 
   test "stored birthdate remains unavailable without locally supported step-up evidence" do

@@ -40,6 +40,8 @@ class JumpRtReturnVerifierTest < ActiveSupport::TestCase
       "use" => "sig",
     )
     @now = Time.current.change(usec: 0)
+    @limiter_now = @now
+    @limiter = OidcJwksRefetchLimiter::LocalWindow.new(clock: -> { @limiter_now })
     @previous_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new
   end
@@ -54,6 +56,32 @@ class JumpRtReturnVerifierTest < ActiveSupport::TestCase
     result = verify(token)
 
     assert_equal "invalid_claim", result.error
+  end
+
+  test "accepts a signed Auth App return only on the approved registration paths" do
+    source = ClientRegistrationPeerValue.auth_origin
+    base = ClientRegistrationPeerValue.base_origin
+    confirmation = "/ceremony_bindings/#{"a" * 22}/confirmation"
+    {
+      "#{confirmation}?h=fixture&s=signature" => true,
+      "#{confirmation}?h=fixture" => true,
+      "/registration/start?h=fixture&s=signature" => false,
+      "/dashboard" => false,
+    }.each do |path, allowed|
+      url = "#{base}#{path}"
+      token = sign_return_token(src: source, aud: base, url:)
+      separator = path.include?("?") ? "&" : "?"
+      result = JumpRtReturnVerifier.call(
+        token:, request_url: "#{url}#{separator}rt=#{token}", request_base_url: base,
+        fetcher: -> { { "keys" => [@public_jwk] } }, now: @now,
+      )
+
+      if allowed
+        assert_predicate result, :success?
+      else
+        assert_equal "invalid_claim", result.error
+      end
+    end
   end
 
   test "an unapproved return token stays rejected on repeated use" do
@@ -109,6 +137,40 @@ class JumpRtReturnVerifierTest < ActiveSupport::TestCase
     token = sign_return_token(iss: "https://evil.example")
 
     assert_equal "issuer_mismatch", verify(token).error
+  end
+
+  test "rejects nonmatching unverified issuer values before fetching an unknown kid" do
+    issuers = {
+      "different origin" => "https://evil.example",
+      "empty string" => "",
+      "missing" => :missing,
+      "array" => ["https://jump.umaxica.net"],
+    }
+
+    issuers.each_with_index do |(label, issuer), index|
+      calls = 0
+      payload =
+        if issuer == :missing
+          return_payload.except(:iss)
+        else
+          return_payload.merge(iss: issuer)
+        end
+      token = JWT.encode(payload, @private_key, "PS256", { typ: "JWT", kid: "untrusted-kid-#{index}" })
+      result = JumpRtReturnVerifier.call(
+        token: token,
+        request_url: "https://www.umaxica.app/path?ok=1&rt=#{token}",
+        request_base_url: "https://www.umaxica.app",
+        fetcher: lambda {
+          calls += 1
+          { "keys" => [@public_jwk] }
+        },
+        now: @now,
+        limiter: @limiter,
+      )
+
+      assert_equal "issuer_mismatch", result.error, label
+      assert_equal 0, calls, label
+    end
   end
 
   test "rejects an expired token" do
@@ -366,6 +428,7 @@ class JumpRtReturnVerifierTest < ActiveSupport::TestCase
       request_base_url: "https://www.umaxica.app",
       fetcher: fetcher,
       now: @now,
+      limiter: @limiter,
     )
 
     assert_equal "invalid_claim", result.error
@@ -388,12 +451,89 @@ class JumpRtReturnVerifierTest < ActiveSupport::TestCase
         request_base_url: "https://www.umaxica.app",
         fetcher: fetcher,
         now: @now,
+        limiter: @limiter,
       )
 
       assert_equal "unknown_kid", result.error
     end
 
     assert_equal 2, calls
+  end
+
+  test "a failed forced refetch retains the previously validated cache for known traffic" do
+    token = JWT.encode(return_payload, @private_key, "PS256", { typ: "JWT", kid: "untrusted-kid" })
+    cached_jwks = { "keys" => [@public_jwk] }
+    cache_key = "jump_rt:return_jwks:#{Digest::SHA256.hexdigest(JWKS_URL)}"
+    Rails.cache.write(cache_key, cached_jwks, expires_in: JumpRtReturnVerifier::CACHE_TTL)
+    calls = 0
+
+    result = JumpRtReturnVerifier.call(
+      token: token,
+      request_url: "https://www.umaxica.app/path?ok=1&rt=#{token}",
+      request_base_url: "https://www.umaxica.app",
+      fetcher: lambda {
+        calls += 1
+        raise JWT::DecodeError, "offline"
+      },
+      now: @now,
+      limiter: @limiter,
+    )
+
+    assert_equal "jwks_unavailable", result.error
+    assert_equal cached_jwks, Rails.cache.read(cache_key)
+
+    known_key_token = sign_return_token
+    known_key_result = JumpRtReturnVerifier.call(
+      token: known_key_token,
+      request_url: "https://www.umaxica.app/path?ok=1&rt=#{known_key_token}",
+      request_base_url: "https://www.umaxica.app",
+      fetcher: lambda {
+        calls += 1
+        raise JWT::DecodeError, "offline"
+      },
+      now: @now,
+      limiter: @limiter,
+    )
+
+    assert_equal "invalid_claim", known_key_result.error
+    assert_equal 1, calls
+    assert_equal cached_jwks, Rails.cache.read(cache_key)
+  end
+
+  test "limits JWKS refetches below, at, and above the 30-second issuer window" do
+    cache_key = "jump_rt:return_jwks:#{Digest::SHA256.hexdigest(JWKS_URL)}"
+    Rails.cache.write(
+      cache_key,
+      { "keys" => [@public_jwk.merge("kid" => "old-jump-test")] },
+      expires_in: JumpRtReturnVerifier::CACHE_TTL,
+    )
+    calls = 0
+    fetcher =
+      lambda do
+        calls += 1
+        { "keys" => [@public_jwk] }
+      end
+    tokens =
+      %w(untrusted-kid-1 untrusted-kid-2 untrusted-kid-3 untrusted-kid-4).map do |kid|
+        JWT.encode(return_payload, @private_key, "PS256", { typ: "JWT", kid: kid })
+      end
+    offsets = [0, 29, 30, 31]
+    expected_calls = [1, 1, 2, 2]
+
+    tokens.each_with_index do |token, index|
+      @limiter_now = @now + offsets.fetch(index).seconds
+      result = JumpRtReturnVerifier.call(
+        token: token,
+        request_url: "https://www.umaxica.app/path?ok=1&rt=#{token}",
+        request_base_url: "https://www.umaxica.app",
+        fetcher: fetcher,
+        now: @now,
+        limiter: @limiter,
+      )
+
+      assert_equal "unknown_kid", result.error, "offset=#{offsets.fetch(index)} seconds"
+      assert_equal expected_calls.fetch(index), calls, "offset=#{offsets.fetch(index)} seconds"
+    end
   end
 
   test "rejects locally revoked kid before using cached jwks" do
@@ -641,6 +781,7 @@ class JumpRtReturnVerifierTest < ActiveSupport::TestCase
       request_base_url: "https://www.umaxica.app",
       fetcher: -> { { "keys" => [@public_jwk] } },
       now: @now,
+      limiter: @limiter,
     )
   end
 

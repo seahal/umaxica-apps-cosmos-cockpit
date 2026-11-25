@@ -28,6 +28,7 @@ module Base
       include ActionPolicy::Controller
       include ::ActorSupport
       include ::Finisher
+      include ::SurfaceChrome
 
       PREFERENCE_WRITE_CONTEXT = {
         surface_key: "base/org",
@@ -47,7 +48,9 @@ module Base
                     :current_session, :logged_in?
       prepend_before_action :guard_browser_rp_unsafe_request!
 
-      layout "base/org/application"
+      layout "base/org/inertia"
+      inertia_share chrome: -> { surface_chrome }
+      inertia_share clear_history: -> { session[:inertia_clear_history] == true }
 
       authorize :user, through: :current_policy_user
       authorize :actor, through: :current_actor
@@ -64,21 +67,19 @@ module Base
       # NOTE: Order matters (dependencies rely on this sequence)
       # Layer order: explicit RateLimit -> CurrentContext -> Preference -> AuthN ->
       # CurrentActor -> effect reflection -> Verification -> AuthZ
-      # Existing jump-return handling runs before rate limiting; keep that order
-      # for this extraction and review the risk in a follow-up lifecycle PR.
-      before_action :verify_jump_return_rt!, if: :jump_return_rt_request?
       # Surface-wide default web request limit (defense-in-depth baseline).
       # RateLimit stays an effect-free helper; the limit and its numeric
       # value are declared here on the inheriting controller.
-      rate_limit(
+      rate_limit_with_required_counter(
+        required_for: -> { (is_a?(BaseFapiSignEntry) && action_name == "create") || is_a?(BaseFapiCallback) },
         to: 300,
         within: 1.minute,
         by: -> { request.remote_ip },
         scope: "base_org_default_web",
         name: "default_web",
-        store: rate_limit_store,
         with: -> { render_rate_limited(retry_after: 60) },
       )
+      before_action :verify_jump_return_rt!, if: :jump_return_rt_request?
       before_action :set_current_context
       before_action :reset_flash
       before_action :set_preferences_cookie
@@ -113,7 +114,7 @@ module Base
 
         case state.rp_session
         when RpBaseOrgSession
-          BaseZenithIdentityResolver.call(access_state: state, surface: :org)
+          @current_rp_resource ||= BaseZenithIdentityResolver.call(access_state: state, surface: :org)
         else
           raise ActiveRecord::RecordNotFound, "Base ORG identity has no recognized session binding"
         end
@@ -140,7 +141,9 @@ module Base
 
       def resolve_rp_cell_access(access_token)
         state = super
-        BaseZenithIdentityResolver.call(access_state: state, surface: :org) if state.status == :valid
+        if state.status == :valid
+          @current_rp_resource = BaseZenithIdentityResolver.call(access_state: state, surface: :org)
+        end
         state
       rescue BaseZenithIdentityResolver::LoginBlocked
         @current_rp_authentication_payload = nil
@@ -164,8 +167,6 @@ module Base
             "identity_removal"
           end
       end
-
-      def step_up_challenge_layout = "base/org/application"
 
       def require_authenticity_token_for_unsafe_request!
         return unless protect_against_forgery?
@@ -252,7 +253,7 @@ module Base
 
       def rp_callback_path = base_org_oidc_callback_path
 
-      def rp_interruption_path = base_org_sign_interruption_path(ri: params[:ri])
+      def rp_interruption_path(**) = base_org_sign_interruption_path(ri: params[:ri], **)
 
       def rp_sign_path(**) = base_org_sign_show_path(**)
 
@@ -262,15 +263,11 @@ module Base
 
       def rp_root_path(**) = base_org_root_path(**)
 
-      def rp_sign_out_component = "base/org/sign_outs/edit"
-
       def rp_sign_out_completed_description = t("base.org.sign_out.completed_description")
 
       def rp_sign_out_unavailable_after_local_description = t("base.org.sign_out.unavailable_after_local_description")
 
       def account_navigation_sign_in_path(**) = base_org_sign_show_path(**)
-
-      def account_navigation_sign_out_path(**) = new_base_org_sign_out_path(**)
 
       def actor_verification_path(**args)
         base_org_verification_path(**args)

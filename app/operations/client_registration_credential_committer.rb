@@ -5,8 +5,8 @@
 # under its row lock and creates the account (adr/sign-up-finalization-in-auth.md, "Credential
 # registration and completion (H3)").
 class ClientRegistrationCredentialCommitter
-  IDENTIFIER_INDEXES = %w(client_emails_effective_digest client_telephones_effective_digest).freeze
-  CREDENTIAL_INDEXES = %w(index_client_passkeys_on_webauthn_id).freeze
+  IDENTIFIER_INDEXES = %w(client_telephones_effective_digest).freeze
+  CREDENTIAL_INDEXES = %w(index_client_passkeys_on_webauthn_id index_clients_on_public_id).freeze
 
   def self.call!(...)
     new(...).call!
@@ -37,15 +37,22 @@ class ClientRegistrationCredentialCommitter
 
     registration = ClientRegistration.lock.find_by(public_id: claims.fetch("reg"))
     return refuse!("conflict", nil) unless registration
+    return refuse!("conflict", registration) unless registration.credential_required? &&
+      claims.fetch("mth") == registration.method_key
     return terminal_answer(registration) if registration.terminal?
+
+    return refuse!("not_active", registration) unless claims.fetch("exp") > ClientRegistration.database_now.to_i
 
     if registration.expired_at?(ClientRegistration.database_now)
       registration = ClientRegistrationTransitionWriter.expire!(registration)
       return ClientRegistrationAnswerResult.new(reason: "not_active", registration:)
     end
     return refuse!("conflict", registration) unless bound?(registration)
-    return refuse!("conflict", registration) unless claims.fetch("mth") == registration.method_key &&
-      registration.credential_required?
+
+    if (claims["operation"] == "registration_credential") && !(claims.fetch("sub") == registration.public_id &&
+        claims.fetch("uh") == registration.webauthn_user_handle)
+      return refuse!("conflict", registration)
+    end
     return refuse!("credential_rejected", registration) if ClientPasskey.exists?(webauthn_id: claims.fetch("cid"))
 
     if identifier_active?(registration)
@@ -59,6 +66,12 @@ class ClientRegistrationCredentialCommitter
   end
 
   def consume_receipt!
+    if claims["operation"] == "registration_credential"
+      return ClientAuthenticationProofReceipt.consume!(
+        jti: claims.fetch("jti"), operation: "registration_credential", expires_at: Time.zone.at(claims.fetch("exp")),
+      )
+    end
+
     ClientRegistrationHandoffReceipt.consume!(
       jti: claims.fetch("jti"), kind: "credential", expires_at: Time.zone.at(claims.fetch("exp")),
     )
@@ -79,23 +92,22 @@ class ClientRegistrationCredentialCommitter
   end
 
   def identifier_active?(registration)
-    case registration.method_key
-    when "telephone" then ClientTelephone.effective_binding.exists?(number_digest: registration.identifier_digest)
-    when "email" then ClientEmail.effective_binding.exists?(address_digest: registration.identifier_digest)
-    else raise ArgumentError, "unsupported registration method #{registration.method_key.inspect}"
-    end
+    ClientTelephone.effective_binding.exists?(number_digest: registration.identifier_digest)
   end
 
   def credential
     ClientRegistrationAccountCreator::Credential.new(
       credential_id: claims.fetch("cid"), public_key: claims.fetch("cpk"), sign_count: claims.fetch("cnt"),
-      backup_eligible: claims.fetch("be"), backed_up: claims.fetch("bs"),
+      backup_eligible: claims.fetch("be"), backed_up: claims.fetch("bs"), signed_record: claims["crd"],
     )
   end
 
   def refuse!(reason, registration)
     metadata = { handoff: "credential", reason: }
-    metadata.merge!(registration_ref: registration.public_id, method: registration.method_key) if registration
+    if registration
+      metadata[:registration_ref] = registration.public_id
+      metadata[:method] = registration.method_key
+    end
     ClientRegistrationAuditOutbox.record!(
       event_type: "registration.refused", metadata:, occurred_at: ClientRegistration.database_now,
     )

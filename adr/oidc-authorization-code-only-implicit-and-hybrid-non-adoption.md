@@ -6,6 +6,13 @@
 [OIDC Authorization Request Profile](oidc-authorization-request-profile.md), without superseding its
 request, redirect, error, or registration contracts. No implementation change is authorized.
 
+The owner-approved 2026-11-18 FAPI amendment supersedes the 2026-11-14 Base exception. Governance
+uses authenticated PAR and Authorization Code with PKCE S256 for Base sign-up and sign-in. The
+required server-to-server calls to Visa are PAR and code exchange. The browser carries an opaque
+request reference to Visa and receives code, state and issuer at the registered callback. Governance
+uses PS256 private_key_jwt and DPoP, validates the ID token before committing its session, and
+starts rollout with Base App. Unmigrated registrations do not use the legacy flow.
+
 **Amended 2026-11-14 (owner): first-party Base front-channel ID Token profile.** During sign-up and
 sign-in, no server-side call between applications is allowed except reading the peer's published
 JWKS. The Token Endpoint call at the end of the code flow is such a call, so the first-party Base

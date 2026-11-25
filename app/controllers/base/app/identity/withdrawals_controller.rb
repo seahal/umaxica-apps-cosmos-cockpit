@@ -5,193 +5,87 @@ module Base
   module App
     module Identity
       class WithdrawalsController < BaseController
-        include ::SurfaceInertiaPage
-        include VerificationClient
+        AUTHENTICATION_MODE = :private
+        declare_authentication_mode! :private
 
-        include BaseSettingsWithdrawalFlow
-        include WithdrawalCeremonyAuthentication
+        layout "standalone_ceremony"
 
-        AUTHENTICATION_MODE = :open
-
-        layout "base/app/inertia"
-        inertia_share chrome: -> { surface_chrome }
-        inertia_share clear_history: -> { session[:inertia_clear_history] == true }
-
-        declare_authentication_mode! :open
-
-        before_action :withdrawal_ceremony_required!, only: %i(edit create destroy)
-        before_action :withdrawal_termination_ceremony_required!, only: :destroy
-        # Starting or changing a withdrawal needs an authenticated member; a deactivated actor is
-        # answered `withdrawal_required` here instead of an authorization failure.
-        before_action :authenticate_browser_rp!, only: %i(new update)
-        before_action :authorize_withdrawal!, only: %i(new update)
-        before_action :authorize_withdrawal_ceremony!, only: %i(edit create destroy)
+        before_action :authorize_withdrawal!
+        before_action :require_preparation!, only: %i(checklist confirmation confirm cancel)
+        before_action :require_withdrawal_verification!, only: %i(start confirm cancel)
 
         public
 
         def new
-          render_withdrawal_entry(current_client)
-          render_withdrawal_new unless performed?
+          if requested_flow?
+            redirect_to checklist_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other
+          else
+            render :new
+          end
         end
 
-        def edit
-          render_withdrawal_status(current_withdrawal_subject)
-          render_withdrawal_edit unless performed?
+        def start
+          WithdrawalLifecycle.start!(**lifecycle_args)
+          redirect_to checklist_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other
         end
 
-        def create = recover_withdrawal!(current_withdrawal_subject)
+        def checklist
+          @checks = ClientWithdrawalChecklistQuery.call(client: current_client)
+          render :checklist
+        end
 
-        def update = update_withdrawal!(current_client)
+        def confirmation
+          @checks = ClientWithdrawalChecklistQuery.call(client: current_client)
+          return render :checklist, status: :unprocessable_content unless @checks.values.all?
 
-        def destroy = terminate_withdrawal!(current_withdrawal_subject)
+          render :confirmation
+        end
+
+        def confirm
+          return head :unprocessable_content unless params[:acknowledge] == "1"
+
+          WithdrawalLifecycle.suspend!(**lifecycle_args)
+          clear_browser_rp_cookies!
+          origin = Rails.configuration.x.boot_config.fetch(:hosts).exit_service
+          redirect_to "#{origin}#{exit_app_root_path}", allow_other_host: true, status: :see_other
+        rescue WithdrawalLifecycle::ChecklistBlocked
+          @checks = ClientWithdrawalChecklistQuery.call(client: current_client)
+          render :checklist, status: :unprocessable_content
+        end
+
+        def cancel
+          WithdrawalLifecycle.cancel!(**lifecycle_args)
+          redirect_to new_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other
+        end
 
         private
 
-        def authorize_withdrawal! = authorize!(current_client, to: :"#{action_name}?", with: ClientWithdrawalPolicy)
+        def authorize_withdrawal!
+          authorize!(current_client, to: :update?, with: ClientWithdrawalPolicy)
+        end
 
-        def authorize_withdrawal_ceremony!
-          authorize!(
-            current_withdrawal_subject,
-            to: :"#{action_name}?",
-            with: ClientWithdrawalPolicy,
-            context: { user: current_withdrawal_subject },
+        def require_preparation!
+          head :not_found unless requested_flow?
+        end
+
+        def requested_flow?
+          AppZenithRecord.connected_to(role: :writing) do
+            current_client.client_withdrawal_flows.active.exists?(status_id: ClientWithdrawalFlowStatus::REQUESTED)
+          end
+        end
+
+        def require_withdrawal_verification!
+          return if current_step_up_evidence.present?
+
+          @verification_path = base_app_verification_path(
+            ri: params[:ri], return_target: new_base_app_identity_withdrawal_path(ri: nil),
           )
+          render :verification, status: :unauthorized
         end
 
-        def withdrawal_ceremony_class = ClientWithdrawalCeremony
-
-        def withdrawal_new_path(extra_params = {})
-          new_base_app_identity_withdrawal_path({ ri: params[:ri] }.merge(extra_params))
+        def lifecycle_args
+          { actor: current_client, current_session_public_id: current_session_public_id, request: request }
         end
-
-        def withdrawal_session_new_path
-          new_base_app_identity_withdrawal_session_path(ri: params[:ri])
-        end
-
-        def withdrawal_edit_path = edit_base_app_identity_withdrawal_path(ri: params[:ri])
-
-        def withdrawal_settings_path = base_app_identity_withdrawal_path(ri: params[:ri])
-
-        def withdrawal_public_fallback_path = base_app_root_path(ri: params[:ri])
-
-        def handle_deactivation_failure(_actor)
-          @schedule_confirmed = true
-          render_withdrawal_new(status: :unprocessable_content)
-        end
-
-        def render_withdrawal_new(status: :ok)
-          render inertia: "base/app/identity/withdrawals/new", props: withdrawal_new_props, status: status
-        end
-
-        def render_withdrawal_edit(status: :ok)
-          render inertia: "base/app/identity/withdrawals/edit", props: withdrawal_edit_props, status: status
-        end
-
-        def withdrawal_new_props
-          {
-            title: t("sign.app.settings.withdrawal.new.page_title"),
-            already_deactivated: current_client.deactivated?,
-            already_deactivated_message: t("sign.app.settings.withdrawal.new.already_deactivated"),
-            recovery_link: {
-              label: t("sign.app.settings.withdrawal.recovery.link"),
-              href: edit_base_app_identity_withdrawal_path(ri: params[:ri]),
-            },
-            schedule: {
-              title: t("sign.app.settings.withdrawal.schedule.title"),
-              ack_label: t("sign.app.settings.withdrawal.schedule.ack_label"),
-              submit_label: t("sign.app.settings.withdrawal.schedule.submit"),
-              acknowledged: @schedule_form.ack_schedule_purge.to_s == "1",
-              action: base_app_identity_withdrawal_path(ri: params[:ri]),
-              errors: @schedule_form.errors.full_messages,
-            },
-            deactivate: @schedule_confirmed ? withdrawal_deactivate_props : nil,
-          }
-        end
-
-        def withdrawal_deactivate_props
-          {
-            title: t("sign.app.settings.withdrawal.deactivate.title"),
-            ack_label: t("sign.app.settings.withdrawal.deactivate.ack_label"),
-            submit_label: t("sign.app.settings.withdrawal.deactivate.submit"),
-            confirm: t("sign.app.settings.withdrawal.deactivate.confirm"),
-            action: base_app_identity_withdrawal_path(ri: params[:ri]),
-            errors: @deactivate_form.errors.full_messages,
-          }
-        end
-
-        def withdrawal_edit_props
-          {
-            title: t("sign.app.settings.withdrawal.recovery.page_title"),
-            terminated: @terminated,
-            unavailable_message: t("sign.app.settings.withdrawal.recovery.unavailable"),
-            deadline_message: @terminated ?
-              nil : t(
-                "sign.app.settings.withdrawal.recovery.deadline",
-                date: I18n.l(@recovery_deadline, format: :long),
-              ),
-            recovery: withdrawal_recovery_props,
-            termination: withdrawal_termination_props,
-            erasure_link: {
-              label: "Request early personal data erasure",
-              href: new_base_app_identity_privacy_erasure_path(ri: params[:ri]),
-            },
-            sign_out: {
-              label: t("sign.shared.sign_out.button"),
-              url: base_app_identity_withdrawal_session_path(ri: params[:ri]),
-            },
-          }
-        end
-
-        def withdrawal_recovery_props
-          return nil if @terminated
-          if @recoverable
-            return {
-              available_message: t("sign.app.settings.withdrawal.recovery.available"),
-              submit_label: t("sign.app.settings.withdrawal.recovery.submit"),
-              confirm: t("sign.app.settings.withdrawal.recovery.confirm"),
-              action: base_app_identity_withdrawal_path(ri: params[:ri]),
-              unavailable_message: nil,
-            }
-          end
-
-          pending = @recovery_available_at.present? && Time.current < @recovery_available_at
-          {
-            available_message: nil,
-            submit_label: nil,
-            confirm: nil,
-            action: nil,
-            unavailable_message: pending ?
-              t("sign.app.settings.withdrawal.recovery.deadline", date: I18n.l(@recovery_available_at, format: :long)) :
-              t("sign.app.settings.withdrawal.recovery.unavailable"),
-          }
-        end
-
-        def withdrawal_termination_props
-          return nil if @terminated
-          if @early_terminatable
-            return {
-              submit_label: t("sign.app.settings.withdrawal.terminate.submit"),
-              confirm: t("sign.app.settings.withdrawal.terminate.confirm"),
-              action: base_app_identity_withdrawal_path(ri: params[:ri]),
-              available_at_message: nil,
-            }
-          end
-          return nil if @early_termination_available_at.blank?
-
-          {
-            submit_label: nil,
-            confirm: nil,
-            action: nil,
-            available_at_message: t(
-              "sign.app.settings.withdrawal.terminate.available_at",
-              date: I18n.l(@early_termination_available_at, format: :long),
-            ),
-          }
-        end
-
-        def verification_required_action? = action_name.in?(%w(new update))
-
-        def verification_scope = "withdrawal"
       end
     end
   end

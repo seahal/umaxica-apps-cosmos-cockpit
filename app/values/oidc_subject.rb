@@ -32,6 +32,10 @@ module OidcSubject
     subject.delete_prefix(prefix).presence
   end
 
+  def accepted_for(resource)
+    [resource.public_id, self.for(resource)]
+  end
+
   def normalize_resource_type(resource_type)
     case resource_type.to_s
     when "operator", "staff" then "operator"

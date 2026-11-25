@@ -55,6 +55,15 @@ class RetentionPurgeJob < ApplicationJob
       end
     end
 
+    [ClientAuthenticationProofReceipt, OperatorAuthenticationProofReceipt].each do |receipt|
+      purge_authentication_proof_receipts(receipt, batch_size: limit)
+    rescue StandardError => e
+      failures << e
+      Rails.error.report(e, handled: false, context: { job: self.class.name, phase: "auth_api_receipts" })
+    end
+
+    purge_rp_refresh_credentials(batch_size: limit, failures:)
+
     RETAINABLE_MODELS.each do |klass|
       purge_retained_model(klass, batch_size: limit)
     rescue StandardError => e
@@ -69,6 +78,32 @@ class RetentionPurgeJob < ApplicationJob
   end
 
   private
+
+  def purge_authentication_proof_receipts(receipt, batch_size:)
+    now = receipt.database_now
+    receipt.where(expires_at: ..now).in_batches(of: batch_size).delete_all
+  end
+
+  def purge_rp_refresh_credentials(batch_size:, failures:)
+    [RpBaseAppSessionRefreshToken, RpBaseOrgSessionRefreshToken].each do |credential|
+      purge_expired_rp_refresh_credentials(credential, batch_size:)
+    rescue StandardError => e
+      failures << e
+      Rails.error.report(e, handled: false, context: { job: self.class.name, phase: "rp_refresh_credentials" })
+    end
+  end
+
+  def purge_expired_rp_refresh_credentials(credential, batch_size:)
+    credential.connection_class_for_self.connected_to(role: :writing) do
+      now = credential.database_now
+      expired = credential.joins(:rp_session).where(
+        "rp_session_refresh_tokens.refresh_expires_at <= :now OR " \
+        "rp_sessions.absolute_expires_at <= :now OR rp_sessions.revoked_at IS NOT NULL",
+        now:,
+      )
+      expired.in_batches(of: batch_size).delete_all
+    end
+  end
 
   def purge_retained_model(klass, batch_size:)
     now = klass.database_now

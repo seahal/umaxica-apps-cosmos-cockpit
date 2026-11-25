@@ -136,7 +136,12 @@ explicit verification limits in the implementation record.
 ## Exceptions and extending the system
 
 Plain-text authentication/network errors, API responses, mailer documents, noscript fallbacks, OIDC
-auto-submitting relay and offline documents keep their contracts. Offline retains its native retry
+auto-submitting relay and offline documents keep their contracts. RP Sign entry, Sign interruption and RP
+sign-out pages are standalone ceremony documents: `layouts/standalone_ceremony` with the inline
+`shared/ui/standalone_ceremony_style` tokens, a header with the brand line and edition tint, a narrow card with title,
+one description and at most one primary action plus one secondary return link to the validated D-151 `target_link_uri` (the RP top when absent), and a
+copyright footer below the card. They carry no application
+chrome or asset runtime so that the same files can be copied across Cosmos RP applications. Offline retains its native retry
 and gains a main landmark. Its existing inline styling is blocked by the PWA controller CSP;
 changing its nonce/cache delivery needs a separate task. Content roots remain thin Rails pages; Edge
 article HTML and regional repositories are not reconstructed here. Provider buttons retain their

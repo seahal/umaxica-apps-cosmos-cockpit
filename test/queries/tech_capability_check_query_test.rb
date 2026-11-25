@@ -65,4 +65,30 @@ class TechCapabilityCheckQueryTest < ActiveSupport::TestCase
     assert_not_predicate revoked, :authenticated?
     assert_not revoked.allowed
   end
+
+  test "an already-issued Tech bearer is refused immediately after its canonical Operator is locked" do
+    token = BaseApiAuthorityTokenIssuer.issue(rp_session: @session, audience_resource_type: "operator")
+
+    assert_raises(AccessOpDataUnavailableError) do
+      AdministrativeAccessLock.lock!(
+        account: @operator, operator: @granter, reason_code: "security_incident",
+      )
+    end
+
+    decision = TechCapabilityCheckQuery.call(token:)
+
+    assert_not_predicate decision, :authenticated?
+    assert_not decision.allowed
+  end
+
+  test "a Tech bearer issued before an enabled Operator's administrative cutoff is refused" do
+    token = BaseApiAuthorityTokenIssuer.issue(rp_session: @session, audience_resource_type: "operator")
+    claims, = JWT.decode(token, nil, false)
+    @operator.update!(token_valid_after_at: Time.zone.at(claims.fetch("iat") + 1))
+
+    decision = TechCapabilityCheckQuery.call(token:)
+
+    assert_not_predicate decision, :authenticated?
+    assert_not decision.allowed
+  end
 end

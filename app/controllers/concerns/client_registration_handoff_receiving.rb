@@ -51,7 +51,7 @@ module ClientRegistrationHandoffReceiving
 
   def presented_browser_secret_digest
     secret = cookies[REGISTRATION_COOKIE]
-    secret.is_a?(String) && secret.present? ? Digest::SHA256.hexdigest(secret) : nil
+    (secret.is_a?(String) && secret.present?) ? Digest::SHA256.hexdigest(secret) : nil
   end
 
   def install_registration_cookie!(secret, registration)
@@ -72,9 +72,10 @@ module ClientRegistrationHandoffReceiving
     bound = registration&.bound_to?(
       browser_secret_digest: presented_browser_secret_digest, access_ceremony_digest: claims.fetch("cer"),
     )
-    if bound && registration.pending? && !registration.expired_at?(Time.current)
+    if bound && registration.pending? && registration.credential_required? && !registration.expired_at?(Time.current)
       return deliver_answer!(ClientRegistrationAnswerResult.new(reason: "started", registration:), kind, claims)
     end
+
     if bound && registration.completed?
       result = ClientRegistrationAnswerResult.new(reason: "completed", registration:, completion: found.completion)
       return deliver_answer!(result, kind, claims)
@@ -90,7 +91,9 @@ module ClientRegistrationHandoffReceiving
       issuer: ClientRegistrationPeerValue.base_origin, audience: ClientRegistrationPeerValue.auth_origin,
       registration: result.registration, completion: result.completion,
     )
-    redirect_to_jump_url(ClientRegistrationPeerValue.answer_url(token), strict: true, status: :see_other)
+    method = result.registration&.method_key || claims.fetch("mth", "email")
+    answer_url = ClientRegistrationPeerValue.answer_url(token, method:)
+    redirect_to_jump_url(answer_url, strict: true, status: :see_other)
   rescue CommonRedirect::JumpRedirectFailure
     refuse_handoff!(:service_unavailable, kind, "answer_undeliverable")
   end

@@ -3,15 +3,13 @@
 
 require "active_support/core_ext/integer/time"
 
+require_relative "../../lib/development_port"
+
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
   # Make code changes take effect immediately without server restart.
   config.enable_reloading = true
-
-  # Live DOM reloaders mutate forms in-place and break third-party challenge
-  # widgets such as Cloudflare Turnstile. Keep them opt-in for public dev hosts.
-  config.hotwire.spark.enabled = ENV["HOTWIRE_SPARK_ENABLED"] == "true"
 
   # Do not eager load code on boot.
   config.eager_load = false
@@ -167,6 +165,8 @@ Rails.application.configure do
   boot_hosts = Rails.configuration.x.boot_config.fetch(:hosts)
   boot_config_hosts = [
     boot_hosts.tech_staff,
+    boot_hosts.exit_service,
+    boot_hosts.exit_staff,
     boot_hosts.base_origins,
   ].flatten
   boot_config_hosts.map!(&:host)
@@ -185,6 +185,8 @@ Rails.application.configure do
     base.org.localhost:3000
     base.com.localhost:3000
     tech.org.localhost:3000
+    exit.app.localhost:3000
+    exit.org.localhost:3000
   )
 
   # Both families, deliberately. Per adr/public-private-url-boundaries.md, `PUBLIC_*` names
@@ -199,6 +201,8 @@ Rails.application.configure do
     PRIVATE_BASE_SERVICE_URL
     PRIVATE_BASE_STAFF_URL
     PRIVATE_TECH_STAFF_URL
+    PRIVATE_EXIT_SERVICE_URL
+    PRIVATE_EXIT_STAFF_URL
     PUBLIC_BASE_SERVICE_URL
     PUBLIC_BASE_CORPORATE_URL
     PUBLIC_BASE_STAFF_URL
@@ -211,6 +215,7 @@ Rails.application.configure do
       [origin.host, ("#{origin.host}:#{origin.port}" if origin.port != default_port)]
     end
 
+  localhost_tunnel_hosts += localhost_tunnel_hosts.map { |host| host.sub(/:\d+\z/, ":#{DevelopmentPort.value}") }
   config.hosts.concat(
     (boot_config_hosts + localhost_tunnel_hosts + env_hosts + %w(
       mission-governance.umaxica.dev
@@ -231,7 +236,7 @@ Rails.application.configure do
   # boot_config's base_service host. Puma serves on 3000.
   config.action_mailer.default_url_options = { host: "base.app.localhost", port: 3000 }
   config.action_mailer.smtp_settings = {
-    address: "email-smtp.#{ENV.fetch("AWS_SES_REGION", "ap-northeast-1")}.amazonaws.com",
+    address: "email-smtp.#{ENV.fetch("AWS_SES_REGION")}.amazonaws.com",
     user_name: Rails.app.creds.option(:AWS_SES_SMTP_USERNAME),
     password: Rails.app.creds.option(:AWS_SES_SMTP_PASSWORD),
     port: 465,

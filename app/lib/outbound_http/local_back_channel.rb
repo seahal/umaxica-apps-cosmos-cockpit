@@ -16,7 +16,7 @@ module OutboundHttp
       return public_url unless uri.is_a?(URI::HTTP) && first_party_host?(uri.host)
 
       uri.scheme = "http"
-      uri.port = local_port
+      uri.port = local_port(uri.host)
       uri.to_s
     rescue URI::InvalidURIError
       public_url
@@ -27,7 +27,7 @@ module OutboundHttp
       return true unless Rails.env.local?
 
       uri = URI.parse(url)
-      !(uri.scheme == "http" && first_party_host?(uri.host) && uri.port == local_port && uri.userinfo.blank?)
+      !(uri.scheme == "http" && first_party_host?(uri.host) && uri.port == local_port(uri.host) && uri.userinfo.blank?)
     rescue URI::InvalidURIError
       true
     end
@@ -35,12 +35,15 @@ module OutboundHttp
     def first_party_host?(host)
       hosts = Rails.configuration.x.boot_config.fetch(:hosts)
       [
-        hosts.base_service, hosts.base_corporate, hosts.base_staff,
+        hosts.base_service, hosts.base_corporate, hosts.base_staff, hosts.auth_service,
       ].map { |configured| configured.host.to_s.downcase }.include?(host.to_s.downcase)
     end
 
-    def local_port
-      Integer(ENV.fetch("PORT"), exception: false) || 3000
+    def local_port(host)
+      hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+      auth_host = hosts.auth_service.host.to_s.downcase
+      port_name = (host.to_s.downcase == auth_host) ? "ACCESS_SERVICE_PORT" : "PORT"
+      Integer(ENV.fetch(port_name), exception: false) || raise(KeyError, "#{port_name} must be configured")
     end
   end
 end

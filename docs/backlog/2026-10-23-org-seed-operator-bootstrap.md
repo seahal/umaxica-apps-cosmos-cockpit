@@ -1,8 +1,24 @@
 # Development-only ORG Seed Operator (Bootstrap rebuild)
 
-Status: Deferred; recorded at the user's request on 2026-10-23. Removed from the scope of the
-2026-10 authentication cycle; no implementation change is authorized by this entry. Stored in
-`docs/backlog/` at the user's explicit request.
+Status: Deferred for Entra bootstrap. The owner approved local provisioning of an ordinary
+passkey Operator for the 2026-11-19 browser verification.
+
+## Local browser verification
+
+Governance provides the Rails task `development:org_passkey_seed`. It is available only when
+Rails loads tasks in development and refuses execution unless it targets the local loopback
+`development_org_zenith_db` database. No HTTP seed endpoint, capabilities, organization, or
+membership are created.
+
+From the verification browser, use two distinct discoverable ES256 credentials for the Auth
+Org WebAuthn RP ID. Assign them the same random 32-byte WebAuthn user handle. Keep the private
+keys in the browser's authenticator. Pipe one JSON object to the task on standard input with
+the unpadded base64url `user_handle` and a `credentials` array of two objects, each containing
+the base64url credential `id` and the base64url DER public key as `spki`. Run
+`bin/rails development:org_passkey_seed` from the Governance checkout. The transaction creates
+an ordinary ADVANCED Operator and registers both public keys through the audited credential
+writer. Reusing a credential or user handle refuses the operation and leaves existing records
+as they were. Use the ordinary sign-in procedure for session verification.
 
 ## Purpose
 
@@ -76,3 +92,36 @@ run and recorded in `evidence/`.
 
 The cycle's Visa OP move (ORG realm) and Design D relays change the ORG sign-in path this design
 attaches to; design against the code as it stands when the item is selected.
+
+## Second passkey during normal Org sign-in
+
+The development seed is separate from the production enrollment path.
+D-132 requires two active passkeys for protected Org actions. An
+authenticated Operator below that threshold can reach the Base identity
+passkey list and the verification surface. Base currently exposes only
+index and show for identity passkeys. The Access Org sign-in passkey
+routes authenticate an existing credential. They do not enroll a
+second one.
+
+Define and verify the Access enrollment handoff before claiming that a
+one-passkey Operator can complete Org onboarding. Preserve the D-132
+gate. Test zero, one and two active credentials, and verify that a
+revoked credential does not count. Browser acceptance should exercise
+the enrollment with the same Operator and then reload a protected Base
+page using the same RP session.
+
+### Sign-out during enrollment
+
+The Org application controller applies D-132 before the sign-out
+controller runs. The second-passkey allowlist covers identity passkeys
+and verification, and omits `base/org/sign_outs`. An advanced Operator
+whose authenticated session has fewer than two active passkeys can
+therefore hit the gate before sign-out starts. The successful Org
+sign-out test is not evidence for this case.
+
+Review a narrow exemption for sign-out initiation and completion
+alongside the existing logout recovery review. Keep the existing
+request authenticity and RP session checks on initiation. Verify that
+cancellation preserves the original session and confirmation stops
+only its root, while protected pages stay gated until the second
+passkey is enrolled.

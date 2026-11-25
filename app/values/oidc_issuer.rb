@@ -17,7 +17,7 @@ module OidcIssuer
   def for_resource_type(resource_type)
     host = host_for_resource_type(resource_type)
     scheme = (Rails.env.production? || public_host?(host)) ? "https" : "http"
-    port = (Rails.env.production? || public_host?(host) || host.include?(":")) ? "" : ":3000"
+    port = (Rails.env.production? || public_host?(host) || host.include?(":")) ? "" : ":#{DevelopmentPort.value}"
     "#{scheme}://#{host}#{port}"
   end
 

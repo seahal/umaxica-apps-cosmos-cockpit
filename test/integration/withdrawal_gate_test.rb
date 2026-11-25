@@ -26,32 +26,12 @@ class WithdrawalGateTest < ActionDispatch::IntegrationTest
     )
   end
 
-  test "deactivated user accessing normal page redirects to withdrawal session entry" do
+  test "deactivated user accessing a normal page is refused without a withdrawal redirect" do
     get base_app_identity_url(ri: "jp", host: ENV.fetch("PUBLIC_BASE_SERVICE_URL")),
         headers: @headers
 
-    assert_response :redirect
-    assert_redirected_to new_base_app_identity_withdrawal_session_path(ri: "jp")
-  end
-
-  test "deactivated user cannot access withdrawal pages through normal auth" do
-    get(
-      new_base_app_identity_withdrawal_url(
-        ri: "jp", host: ENV.fetch("PUBLIC_BASE_SERVICE_URL"),
-      ),
-      headers: @headers,
-    )
-
     assert_response :unauthorized
-
-    get(
-      edit_base_app_identity_withdrawal_url(
-        ri: "jp", host: ENV.fetch("PUBLIC_BASE_SERVICE_URL"),
-      ),
-      headers: @headers,
-    )
-
-    assert_response :unauthorized
+    assert_nil response.location
   end
 
   test "deactivated user accessing API returns 403" do

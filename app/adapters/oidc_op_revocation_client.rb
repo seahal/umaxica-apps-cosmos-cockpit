@@ -74,7 +74,7 @@ class OidcOpRevocationClient
     return result(:timeout) unless remaining.positive?
 
     timeout = remaining / (MAX_ATTEMPTS - attempt + 1)
-    assertion = OidcClientAssertionJwt.issue(client_id:, token_url: public_uri.to_s)
+    assertion = OidcClientAssertionJwt.issue(client_id:, issuer_origin: origin)
     return result(:client_authentication_unavailable) if assertion.blank?
 
     body = {

@@ -3,6 +3,45 @@
 Status: backlog. The owner decided on 2026-11-02 to defer this because the change is too broad for
 the current cycle. Nothing below is started.
 
+## RP-local DBSC adoption (2026-11-22)
+
+Status: pending. Implementation is deferred to a future cycle.
+
+Scope: Base App and Base Org, including the silent OIDC continuation path. Use `POST /dbsc/session` on each RP's own origin for registration and bound
+cookie renewal, following the Visa implementation in Access as the reference. Each RP owns its
+session, binding, challenges, and host-only cookie. Offer registration after the RP session is
+committed. Require `aud` to match the exact RP endpoint URL, verify the signature, and enforce
+challenge expiry and single use.
+
+For a bound RP session, every ordinary refresh path must verify the current unexpired bound
+cookie before any local session mutation or outbound token refresh. Reject invalid or missing
+cookies and revoke the local RP session. Preserve normal sign-in and refresh for unbound sessions.
+
+### Controller dispatch and refresh enforcement
+
+Add one namespaced `Dbsc::SessionsController#create` per RP origin. It handles
+`POST /dbsc/session` and delegates to separate registration and cookie renewal operations.
+
+- A request without a DBSC session ID enters registration. Require an authenticated,
+  unbound local RP session and a valid registration proof for its outstanding challenge.
+  Store the public key, issue the bound cookie, and return session instructions with the
+  same endpoint as `refresh_url`. Reject attempts to replace an existing binding.
+- A request with a DBSC session ID enters renewal. Resolve it against the same RP session,
+  verify the renewal challenge with the stored key, and reissue the bound cookie. An
+  invalid or unknown ID fails renewal. Keep challenge validation and consumption specific
+  to the operation.
+
+- **Governance Base App and Org.** Pass the bound cookie from
+  `BaseRpSessionAuthenticator` to `BaseRpSessionRefreshOperation`. Check it against the
+  selected RP session before the operation changes local state or calls Visa. Apply the
+  same check before starting silent OIDC renewal in `OidcSsoInitiator` and before its
+  callback renews or replaces an existing RP session. Fresh interactive sign-in can
+  establish a new session and offer registration after commit.
+
+Verify registration, renewal, refresh enforcement across all entry points, and isolation between
+RPs with disposable local databases. Keep Chromium request-header compatibility pending as a
+separate item. The material below records earlier Visa and RP planning.
+
 ## Problem
 
 After sign-in, Visa advertises DBSC with `Secure-Session-Registration`. The browser then sends

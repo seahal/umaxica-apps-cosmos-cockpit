@@ -38,7 +38,7 @@ class BaseApiAuthorityTokenIssuer
           "aud" => BaseApiAuthorityTokenProfileRegistry.audience_for(audience_resource_type),
           "sub" => identity.subject,
           "act" => identity.subject,
-          "rp_session_id" => session.public_id,
+          "rp_session_id" => session.id,
           "client_id" => profile.cell.client_id,
           "realm" => profile.cell.realm,
           "jti" => JitSecurityJwtJtiGenerator.generate,

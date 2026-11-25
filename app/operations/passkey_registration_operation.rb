@@ -33,7 +33,7 @@ class PasskeyRegistrationOperation
       ).include?(constraint)
     end
 
-    def call!(actor:, audit:, passkey: nil, passkey_class: nil, attributes: nil)
+    def call!(actor:, audit:, passkey: nil, passkey_class: nil, attributes: nil, signed_record: nil)
       raise ArgumentError, "Passkey registration requires audit data" unless audit.is_a?(Hash)
 
       passkey_class ||= passkey.class
@@ -68,6 +68,7 @@ class PasskeyRegistrationOperation
 
           record[owner_key] = actor.id
           record.save!
+          persist_signed_record!(record, signed_record)
           record_audit!(record, actor, audit)
           record
         end
@@ -75,6 +76,21 @@ class PasskeyRegistrationOperation
     end
 
     private
+
+    def persist_signed_record!(record, signed_record)
+      return if signed_record.nil?
+
+      unless record.is_a?(ClientPasskey) && signed_record.is_a?(String) && signed_record.present? &&
+          signed_record.length <= 16_384
+        raise ArgumentError, "Signed passkey record requires an App credential"
+      end
+
+      ClientPasskeyCredentialRecord.create!(
+        client_passkey: record, credential_record_jwt: signed_record,
+        credential_record_digest: Digest::SHA256.hexdigest(signed_record),
+        version: 1, created_at: ClientPasskey.database_now,
+      )
+    end
 
     def record_audit!(record, actor, audit)
       PasskeyAuditOutbox.record_for!(

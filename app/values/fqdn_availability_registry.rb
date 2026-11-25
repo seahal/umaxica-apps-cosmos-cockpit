@@ -24,6 +24,8 @@ module FqdnAvailabilityRegistry
     base_service: ->(hosts) { [hosts.base_service.host, ENV["PUBLIC_BASE_SERVICE_URL"], "base.app.localhost"] },
     base_corporate: ->(hosts) { [hosts.base_corporate.host, ENV["PUBLIC_BASE_CORPORATE_URL"], "base.com.localhost"] },
     base_staff: ->(hosts) { [hosts.base_staff.host, ENV["PUBLIC_BASE_STAFF_URL"], "base.org.localhost"] },
+    exit_service: ->(hosts) { [hosts.exit_service.host, ENV["PRIVATE_EXIT_SERVICE_URL"], "exit.app.localhost"] },
+    exit_staff: ->(hosts) { [hosts.exit_staff.host, ENV["PRIVATE_EXIT_STAFF_URL"], "exit.org.localhost"] },
     tech_staff: ->(hosts) { [hosts.tech_staff.host, ENV["PRIVATE_TECH_STAFF_URL"], "tech.org.localhost"] },
     mission: lambda { |_hosts|
       ["mission-governance.umaxica.dev"]

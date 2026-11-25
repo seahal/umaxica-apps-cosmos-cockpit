@@ -35,9 +35,8 @@ export default function Card({
     <Container
       aria-labelledby={heading ? headingId : undefined}
       className={[
-        "flex flex-col gap-4 rounded-xl border p-5",
+        "flex flex-col gap-4 rounded-2xl border border-line p-5 shadow-card sm:p-6",
         TONES[tone],
-        heading ? "border-control" : "border-line",
         className,
       ]
         .filter(Boolean)
@@ -48,7 +47,7 @@ export default function Card({
           {heading ? (
             <h2
               id={headingId}
-              className="min-w-0 wrap-anywhere text-xl leading-snug font-semibold text-fg"
+              className="min-w-0 wrap-anywhere text-lg leading-snug font-semibold text-fg"
             >
               {heading}
             </h2>

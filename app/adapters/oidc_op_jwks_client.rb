@@ -222,12 +222,18 @@ class OidcOpJwksClient
   end
 
   def fetch_from_network
-    url = OutboundHttp::LocalBackChannel.url(jwks_uri.to_s)
+    public_url = jwks_uri.to_s
+    url =
+      if [ClientRegistrationPeerValue.auth_jwks_uri, ClientRegistrationPeerValue.org_auth_jwks_uri].include?(public_url)
+        public_url
+      else
+        OutboundHttp::LocalBackChannel.url(public_url)
+      end
     connection = OutboundHttp::Connection.build(
       url: url,
       open_timeout: OPEN_TIMEOUT,
       read_timeout: READ_TIMEOUT,
-      require_https: OutboundHttp::LocalBackChannel.require_https?(url),
+      require_https: url == public_url || OutboundHttp::LocalBackChannel.require_https?(url),
     )
     response = connection.get(url)
     raise FetchError, "OP JWKS request failed" unless response.success?

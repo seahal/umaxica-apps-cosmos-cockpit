@@ -82,6 +82,35 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
   end
 
+  { "BASE_APP" => :visa_service, "BASE_ORG" => :visa_staff }.each do |namespace, visa_host|
+    test "#{namespace} logout Jump return does not write the Rails session cookie" do
+      origin = JumpRtSurface.issuer_origin(namespace)
+      host! URI.parse(origin).host
+      https!
+      session_key = Rails.application.config.session_options.fetch(:key)
+      get "/sign", params: { ri: "jp" }
+
+      assert_predicate cookies[session_key], :present?
+
+      target = "/sign/out/completion?ri=jp&state=fixture"
+      hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+      source = (visa_host == :visa_service) ? hosts.visa_service : hosts.visa_staff
+      token = sign_return_token(aud: origin, src: source.to_s, url: "#{origin}#{target}")
+      prime_jump_jwks_cache
+      get target, params: { rt: token }
+
+      assert_response :see_other
+      assert_equal target, URI.parse(response.location).request_uri
+      assert_not_includes set_cookie_names, session_key
+
+      get target, params: { rt: "invalid" }
+
+      assert_response :bad_request
+      assert_nil response.location
+      assert_not_includes set_cookie_names, session_key
+    end
+  end
+
   test "a signed return with a source path is rejected without redirecting" do
     app_origin = base_app_origin
     https!
@@ -215,14 +244,21 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = previous
   end
 
-  test "Base app runs Jump return verification before set_current_context" do
-    before_filters =
-      Base::App::ApplicationController._process_action_callbacks.filter_map do |callback|
-        callback.filter if callback.kind == :before
-      end
+  test "Base app and org rate-limit before Jump return verification" do
+    {
+      "Base app" => Base::App::ApplicationController,
+      "Base org" => Base::Org::ApplicationController,
+    }.each do |surface, controller|
+      before_filters =
+        controller._process_action_callbacks.filter_map do |callback|
+          callback.filter if callback.kind == :before
+        end
+      verification_index = before_filters.index(:verify_jump_return_rt!)
 
-    assert_includes before_filters, :verify_jump_return_rt!
-    assert_operator before_filters.index(:verify_jump_return_rt!), :<, before_filters.index(:set_current_context)
+      assert_includes before_filters, :verify_jump_return_rt!, surface
+      assert_instance_of Proc, before_filters.fetch(verification_index - 1), surface
+      assert_operator verification_index, :<, before_filters.index(:set_current_context), surface
+    end
   end
 
   test "return verification concern does not register callbacks when included" do

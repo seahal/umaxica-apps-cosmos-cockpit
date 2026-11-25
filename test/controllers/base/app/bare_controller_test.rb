@@ -10,12 +10,16 @@ class BaseAppBareControllerTest < ActiveSupport::TestCase
   REQUIRED_DESCENDANTS = %w(
     Base::App::Api::V0::HealthsController
     Base::App::Api::V0::RevisionsController
+    Base::App::Api::V0::ClientAuthenticationProofsController
     Base::App::CspViolationReportsController
     Base::App::Health::LivenessesController
     Base::App::Health::ReadinessesController
     Base::App::Health::StartupsController
     Base::App::HealthsController
     Base::App::Preference::EmailsController
+    Base::App::Registration::CancellationsController
+    Base::App::Registration::CredentialsController
+    Base::App::Registration::StartsController
     Base::App::RevisionsController
     Base::App::RobotsController
     Base::App::SitemapsController

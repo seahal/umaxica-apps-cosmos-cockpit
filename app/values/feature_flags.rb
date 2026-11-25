@@ -52,6 +52,18 @@ module FeatureFlags
         name: :turnstile_degraded_mode, polarity: :suspension,
         effect: "Accepts requests that failed Turnstile verification while the provider is degraded.",
       ),
+      Flag.new(
+        name: :app_registration_available, polarity: :availability,
+        effect: "Allows Base App to accept Auth registration handoffs.",
+      ),
+      Flag.new(
+        name: :base_app_google_link_available, polarity: :availability,
+        effect: "Offers Google linking in Base App after provider verification.",
+      ),
+      Flag.new(
+        name: :base_app_apple_link_available, polarity: :availability,
+        effect: "Offers Apple linking in Base App after provider verification.",
+      ),
       *FqdnAvailabilityRegistry::SLOT_NAMES.map do |slot|
         Flag.new(
           name: FqdnAvailabilityRegistry.flag_name_for(slot), polarity: :availability,

@@ -3,7 +3,7 @@
 require "test_helper"
 require_relative "../support/rp_cell_session_helper"
 
-# The owner API and RP session enforce the Support gate. The signed OIDC callback and evidence
+# The browser RP session enforces the Support gate. The signed OIDC callback and evidence
 # validation are covered by the RP callback operation tests; this file exercises the Base consumer.
 class OrgAdminStepUpCeremonyTest < ActionDispatch::IntegrationTest
   include RpCellSessionHelper
@@ -38,7 +38,7 @@ class OrgAdminStepUpCeremonyTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "Support revocation cannot infer missing Access authority from its verified RP proof" do
+  test "Support revocation challenges an authenticated RP session without step-up" do
     host! @base_host
     as_rp_cell("base-org-ww") do
       headers = as_staff_headers(@operator, host: @base_host)
@@ -51,7 +51,8 @@ class OrgAdminStepUpCeremonyTest < ActionDispatch::IntegrationTest
       2.times do
         get new_base_org_support_client_revocation_path(@client.public_id, ri: "jp"), headers: headers
 
-        assert_response :service_unavailable
+        assert_response :unauthorized
+        assert_includes response.headers.fetch("WWW-Authenticate"), "insufficient_user_authentication"
         assert_includes response.headers["Cache-Control"], "no-store"
         assert_equal states_before, RpBaseOrgStepUpState.count
         assert_equal events_before, AppIdentityAuthenticationEvent.count

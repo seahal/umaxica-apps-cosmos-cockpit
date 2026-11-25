@@ -4,6 +4,19 @@ require "test_helper"
 
 class StepUpPkceVerifierCipherAdapterTest < ActiveSupport::TestCase
   self.fixture_table_names = []
+  test "exchange restores the sender bound to the verifier at PAR issuance" do
+    verifier = SecureRandom.urlsafe_base64(32)
+    sender = BaseFapiVisaClient::Sender.new(version: "previous-key", thumbprint: "a" * 43)
+    ciphertext = StepUpPkceVerifierCipherAdapter.encrypt(verifier:, sender:)
+
+    assert_equal [verifier, sender], StepUpPkceVerifierCipherAdapter.exchange_credentials(ciphertext:)
+
+    unbound = StepUpPkceVerifierCipherAdapter.encrypt(verifier:)
+    assert_raises(StepUpPkceVerifierCipherAdapter::InvalidCiphertext) do
+      StepUpPkceVerifierCipherAdapter.exchange_credentials(ciphertext: unbound)
+    end
+  end
+
   test "encrypt and decrypt round-trip a valid PKCE verifier without storing it in plaintext" do
     verifier = "a" * 43
 

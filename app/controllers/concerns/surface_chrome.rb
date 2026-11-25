@@ -9,7 +9,7 @@
 # server responsibility stays here: translation, route generation, the banner query, and the
 # decision about which navigation a visitor is allowed to see.
 # Base RP controllers provide account_navigation_sign_in_path(**options) and
-# account_navigation_sign_out_path(**options); this concern does not select realm routes.
+# rp_sign_out_path(**options); this concern does not select realm routes.
 #
 # The shared payload is per surface by construction: each including controller declares its own
 # family, surface and banner domain, and `inertia_share` runs in that controller's instance, so one
@@ -23,7 +23,8 @@ module SurfaceChrome
 
   # Base's banner domain selects the banner stream used by each browser surface.
   FAMILY_CHROME = {
-    "base" => { family_label: "BASE", banner_domain: :acme },
+    "base" => { family_label: "BASE", banner_domain: :acme, preference_controls: true },
+    "tech" => { family_label: "TECH", banner_domain: nil, preference_controls: false },
   }.freeze
   ACCOUNT_NAVIGATION_SURFACES = [%w(base app), %w(base org)].freeze
   ACCOUNT_PROCEDURE_NAMESPACES = %w(sign sign_outs oidc).freeze
@@ -68,13 +69,15 @@ module SurfaceChrome
   end
 
   def chrome_brand
+    family = chrome_configuration.fetch(:family)
     surface = chrome_configuration.fetch(:surface)
     href =
-      case surface
-      when "app" then base_app_root_path
-      when "com" then base_com_root_path
-      when "org" then base_org_root_path
-      else raise ArgumentError, "unsupported Base chrome surface: #{surface.inspect}"
+      case [family, surface]
+      when %w(base app) then base_app_root_path
+      when %w(base com) then base_com_root_path
+      when %w(base org) then base_org_root_path
+      when %w(tech org) then tech_org_root_path
+      else raise ArgumentError, "unsupported chrome surface: #{family}/#{surface}"
       end
     {
       name: ENV.fetch("BRAND_NAME"),
@@ -108,6 +111,8 @@ module SurfaceChrome
   end
 
   def chrome_cookie_controls
+    return nil unless chrome_configuration.fetch(:preference_controls)
+
     endpoint_path = chrome_preference_controls.cookie_endpoint_path
     surface = chrome_configuration.fetch(:surface)
     return nil if endpoint_path.nil?
@@ -157,6 +162,8 @@ module SurfaceChrome
   # The theme screen owns the theme control while it is being edited; showing the footer copy of it
   # there would put two controls for one value on the same page.
   def chrome_theme_controls
+    return nil unless chrome_configuration.fetch(:preference_controls)
+
     endpoint_path = chrome_preference_controls.theme_endpoint_path
     return nil if endpoint_path.nil?
 
@@ -195,7 +202,7 @@ module SurfaceChrome
       if signed_in
         [{
           label: chrome_t("layouts.shared.account_navigation.sign_out"),
-          href: account_navigation_sign_out_path(**options),
+          href: rp_sign_out_path(**options),
         }]
       else
         [{

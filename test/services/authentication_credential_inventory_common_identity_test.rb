@@ -21,6 +21,10 @@ class AuthenticationCredentialInventoryCommonIdentityTest < ActiveSupport::TestC
          webauthn_id: SecureRandom.uuid, public_key: "lock-boundary",
          uv_verified_at: deadline,
        ),]
+    ClientPasskeyCredentialRecord.create!(
+      client_passkey: passkey, credential_record_jwt: "signed-fixture",
+      credential_record_digest: SecureRandom.hex(32), version: 1, created_at: deadline,
+    )
     [-1, 0, 1].each do |microseconds|
       actor.class.stub(:database_now, deadline + Rational(microseconds, 1_000_000)) do
         inventory = AuthenticationCredentialInventory.call(actor, excluding: passkey)
@@ -76,7 +80,7 @@ class AuthenticationCredentialInventoryCommonIdentityTest < ActiveSupport::TestC
     end
   end
 
-  test "uses active common social identities after the repository cutover" do
+  test "a stored Apple binding does not prove Access serves social sign-in" do
     client = Client.create!(
       security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE,
       public_id: PublicId.generate,
@@ -91,8 +95,10 @@ class AuthenticationCredentialInventoryCommonIdentityTest < ActiveSupport::TestC
       verified_at: Time.current,
     )
 
-    inventory = AuthenticationCredentialInventory.call(client)
+    assert_equal [:apple], AuthenticationCredentialInventory.call(client).sign_in_methods
 
-    assert_equal [:apple], inventory.sign_in_methods
+    inventory = AuthenticationCredentialInventory.call(client, for_app_passkey_removal: true)
+
+    assert_empty inventory.sign_in_methods
   end
 end

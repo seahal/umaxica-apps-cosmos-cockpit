@@ -23,25 +23,4 @@ class WithdrawalLifecycleSecurityTest < ActionDispatch::IntegrationTest
     assert_not actor.can_recover?(now: deadline)
     assert_not actor.can_recover?(now: deadline + 1.second)
   end
-
-  test "missing Access reentry authority does not restore a suspended account or issue a ceremony" do
-    actor = Client.create!(
-      security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE,
-      visibility_id: ClientVisibility::USER, created_at: 120.days.ago,
-      withdrawal_started_at: 3.hours.ago, deactivated_at: 2.hours.ago,
-      discard_at: 31.days.from_now, purge_eligible_at: 31.days.from_now,
-    )
-    original = actor.reload.attributes
-    host! ENV.fetch("PUBLIC_BASE_SERVICE_URL")
-
-    assert_no_difference "ClientWithdrawalCeremony.count" do
-      post base_app_identity_withdrawal_session_path(ri: "jp"), params: { pass_code: "123456" }
-    end
-
-    assert_response :service_unavailable
-    assert_equal "no-store", response.headers["Cache-Control"]
-    assert_equal original, actor.reload.attributes
-    assert_nil cookies[AuthenticationCookieName.access]
-    assert_nil cookies[AuthenticationCookieName.refresh]
-  end
 end

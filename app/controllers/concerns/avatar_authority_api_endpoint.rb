@@ -9,9 +9,14 @@
 # from request identifiers. It matches that tuple against the actor's selectable candidates; the
 # RP's selection is transport, never authority. Existing Avatar policy, ownership-period and
 # membership checks then apply.
+#
+# The including API controller explicitly registers the FQDN callback with `ensure_fqdn_gate_first!`,
+# restores its default no-store callback ahead of that gate, and declares its surface's rate limit.
 module AvatarAuthorityApiEndpoint
   extend ActiveSupport::Concern
 
+  include ::FqdnAvailabilityGate
+  include ::RateLimit
   include ProblemDetailsRendering
 
   REALMS = {
@@ -52,7 +57,7 @@ module AvatarAuthorityApiEndpoint
     )
     @avatar_actor = BaseZenithIdentityResolver.call(access_state:, surface: realm.fetch(:surface))
     @avatar_root = verification.session
-  rescue AccessOpDataUnavailableError, BaseZenithIdentityResolver::DependencyUnavailable
+  rescue AccessOpDataUnavailableError, BaseZenithIdentityResolver::DependencyUnavailable, BaseFapiVisaClient::ExchangeFailed
     render_problem(:service_unavailable)
   rescue BaseZenithIdentityResolver::LoginBlocked, BaseZenithIdentityResolver::WithdrawalRequired
     render(json: { error: "forbidden" }, status: :forbidden)

@@ -13,6 +13,40 @@ class RetentionPurgeJobTest < ActiveJob::TestCase
 
   teardown { Flipper.disable(RetentionPurgeJob::FEATURE_NAME) }
 
+  test "purges RP refresh credentials at hard expiry without removing live credentials or sessions" do
+    {
+      RpBaseAppSession => RpBaseAppSessionRefreshToken,
+      RpBaseOrgSession => RpBaseOrgSessionRefreshToken,
+    }.each do |session_class, refresh_class|
+      deadline = session_class.database_now
+      issuer = "https://visa.example.test"
+      expected_purged = []
+      expected_kept = []
+      [-1, 0, 1].each do |delta|
+        digest = Digest::SHA256.hexdigest("#{session_class.name}-#{delta}")
+        result = RpCallbackCommitter.call(
+          cell: session_class::CELL, issuer:, subject: PublicId.generate, sid: PublicId.generate,
+          absolute_expires_at: deadline + 1.hour, id_token_jti_digest: digest,
+          id_token_expires_at: deadline + 5.minutes,
+          authentication_evidence: {
+            "acr" => "aal2", "amr" => ["passkey"], "auth_time" => deadline.to_i, "id_token_jti_digest" => digest,
+          },
+        )
+        credential = refresh_class.create!(
+          rp_session: result.session, refresh_token: "test-credential-#{delta}",
+          refresh_expires_at: deadline + delta.seconds,
+        )
+        (delta.positive? ? expected_kept : expected_purged) << credential.id
+      end
+      ClientSecretLifecycleJob.stub(:perform_now, nil) do
+        refresh_class.stub(:database_now, deadline) { RetentionPurgeJob.perform_now }
+      end
+
+      assert_empty refresh_class.where(id: expected_purged)
+      assert_equal expected_kept, refresh_class.where(id: expected_kept).pluck(:id)
+    end
+  end
+
   test "generic retention preserves com preferences and their audit history" do
     preference = com_preferences(:one)
     audit = com_preference_chronicles(:one)

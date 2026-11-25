@@ -53,7 +53,7 @@ module Security
         location = URI.parse(response.location).request_uri
 
         assert_equal base_org_identity_withdrawal_path(ri: "jp"), location
-        assert_not_equal edit_base_app_identity_withdrawal_path(ri: "jp"), location
+        assert_includes [nil, org_host], URI.parse(response.location).host
       end
 
       test "a closing operator cannot read protected JSON or change its selection" do

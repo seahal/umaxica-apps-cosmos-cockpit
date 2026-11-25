@@ -1,0 +1,27 @@
+<% content_for :ceremony_title, t("exit.status") %>
+<h1><%= t("exit.status") %></h1>
+
+<dl>
+  <dt><%= t("exit.confirmed_at") %></dt>
+  <dd><%= tag.time l(confirmation.confirmed_at.utc, format: :long), datetime: confirmation.confirmed_at.iso8601 %> UTC</dd>
+  <dt><%= t("exit.access_deadline") %></dt>
+  <dd><%= tag.time l(confirmation.access_deadline_at.utc, format: :long), datetime: confirmation.access_deadline_at.iso8601 %> UTC</dd>
+</dl>
+
+<div class="ceremony-actions">
+  <% if export.nil? %>
+    <%= button_to t("exit.request_export"), exit_app_exports_path, class: "ceremony-button ceremony-button--primary" %>
+  <% elsif export.status == "ready" %>
+    <%= link_to t("exit.download_export"), exit_app_export_path(export.public_id), class: "ceremony-button ceremony-button--primary" %>
+  <% else %>
+    <p><%= t("exit.export_pending") %></p>
+  <% end %>
+  <% if recovery_available %>
+    <%= link_to t("exit.recover"), exit_app_recovery_path, class: "ceremony-button ceremony-button--secondary" %>
+  <% end %>
+  <% if termination_available %>
+    <%= link_to t("exit.terminate"), exit_app_termination_path, class: "ceremony-button ceremony-button--secondary" %>
+  <% end %>
+  <%= button_to t("exit.sign_out"), exit_app_session_path, method: :delete,
+                class: "ceremony-button ceremony-button--secondary" %>
+</div>

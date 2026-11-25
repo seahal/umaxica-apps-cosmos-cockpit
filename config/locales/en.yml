@@ -1096,6 +1096,9 @@ en:
     rp_feature_unavailable: "This feature is temporarily unavailable. Please try again later."
     session_expired: Your session has expired. Please sign in again.
     step_up:
+      login_required:
+        title: Sign in again to continue
+        description: Additional verification requires a fresh sign-in. Sign out, sign back in, and then retry the operation.
       canceled: Cancel verification
       challenge:
         description: Your request was not completed. Confirm your identity before trying again.
@@ -1116,6 +1119,10 @@ en:
       mutate.
   base:
     app:
+      registration:
+        refused: We couldn't verify this signup request. Start again.
+        unavailable: Signup is temporarily unavailable. Try again later.
+        no_longer_valid: This signup request is no longer valid. Start again.
       sign_out:
         completed_description:
           This browser is signed out. Visa could not confirm whether other sessions remain active.
@@ -1135,12 +1142,23 @@ en:
           unit_label: Organization unit
       avatars:
         already_assigned: You already have an avatar, so another one cannot be created.
+        index:
+          empty: No avatars
+          title: Avatars
         moniker_validation:
           blank: Name can't be blank.
           invalid: Name contains unsupported characters or surrounding whitespace.
           max_bytes: Name must use at most %{count} UTF-8 bytes.
           max_graphemes: Name must contain at most %{count} visible characters.
       identity:
+        log_out_session: Sign out of this session
+        log_out_other_sessions: Sign out of other Base App sessions
+        mfa_challenge: "MFA challenge"
+        mfa_mode_advanced: "Security mode: Advanced"
+        mfa_mode_change_unavailable: Switching security modes is currently unavailable.
+        mfa_mode_normal: "Security mode: Normal"
+        mfa_verified: "Additional verification is active for this session."
+        rp_sessions_description: "Active sessions for this account on Base App."
         emails:
           registrations:
             edit:
@@ -1188,7 +1206,11 @@ en:
           update:
             page_title: Telephone updated
       navigation:
+        display_preferences: Display & Language
         edit_membership: Edit Membership %{id}
+        group_avatars: Avatars
+        group_avatars_empty: No avatars in this group
+        groups: Groups
         groups_empty: No groups
         membership: Membership %{id}
         membership_unavailable: Membership management is not yet available.
@@ -1865,7 +1887,6 @@ en:
           avatar: Avatar
           billings: Billings
           dashboard: Dashboard
-          groups: Groups
           identity: Identity
           jwks: JWKS
           logout: Logout
@@ -1878,6 +1899,7 @@ en:
           switcher: Switcher
           userinfo: UserInfo
         sections:
+          development_links: Development
           menu_links: Menu links
           primary_links: Primary links
           protocol_links: Protocol links
@@ -1933,7 +1955,32 @@ en:
           withdrawal: Withdrawal
         passkeys:
           description: Manage your passkeys.
+          enrollment_title: Add a passkey
+          enrollment_step_up_unavailable: A verification method is required to add a passkey. Your account currently has no verification method available for this action.
+          enrollment_capacity_reached: Your account has no available passkey slots.
+          enrollment_complete_title: Finish adding your passkey
+          remove_blocked: This passkey cannot be deleted because your account needs its remaining sign-in and verification methods.
+          remove_confirmation: Delete this passkey?
           title: Passkeys
+        social_identities:
+          link_complete_title: "Finish linking %{provider}"
+          link_prepare_title: "Continue linking %{provider}"
+          link_refused: The account could not be linked.
+          link_submit: Link account
+          linked: Linked
+          provider_revoked: Revoked by the provider
+          title: Linked accounts
+          unlink: Unlink
+          unlink_blocked: This account cannot be unlinked because you need another way to sign in or verify your identity.
+          unlink_confirmation: "After unlinking %{provider}, you can no longer use it to sign in."
+          unlink_title: "Unlink %{provider}"
+          unlink_unavailable: Unlinking is currently unavailable. Your linked account is unchanged.
+          unlinked: Not linked
+        email_preferences:
+          title: Email preferences
+          notifiable: Notification emails
+          promotional: Promotional emails
+          locked: Preferences can be changed after this address is verified.
         sections:
           account: Account
           external_services: External services
@@ -2353,6 +2400,23 @@ en:
         Your sign-in session has expired or was not started with Microsoft. Please start over.
       verification_failed: Passkey verification failed
       verification_required: Passkey registration must be completed through WebAuthn verification.
+  exit:
+    access_deadline: Last day and time to use this portal
+    back: Back to withdrawal status
+    confirmed_at: Withdrawal confirmed at
+    download_export: Download account data
+    export_pending: Your account data is being prepared.
+    request_export: Request account data
+    recover: Restore account
+    recovered: Your exit session has ended. If you restored your account, sign in again on the main site.
+    recovery_summary: Restoring your account ends your access to this portal and its downloads.
+    sign_in: Go to the main sign-in page
+    sign_in_unavailable: Signing in to the withdrawal portal is currently unavailable.
+    sign_out: Sign out of this portal
+    status: Withdrawal status
+    terminate: End recovery and downloads
+    termination_summary: You will lose the ability to restore your account or download your data. This ends access to the portal. Data deletion may happen separately.
+    title: Withdrawal portal
   hello: Hello world 2
   helpers:
     select:
@@ -2398,11 +2462,21 @@ en:
       footer_note: This is an automated message. Please do not reply.
       greeting: Hello,
   oidc_rp:
+    entry:
+      cancel: Cancel
+      description: Continue to the sign-in screen.
+      restart_description: A sign-in is already in progress. You can cancel it and start again.
+      restart_submit: Cancel this sign-in and start again
+      restart_title: Start sign-in again
+      submit: Continue to sign in
+      title: Sign in
     interruption:
-      body: Sign-in could not be completed. Please sign in again.
-      sign_in: Sign in
+      body: You have not been signed in. You can try again.
+      back: Back to the previous page
+      sign_in: Sign in again
       title: Sign-in could not be completed
       top: Top page
+    retry_later: Please wait a moment and try again.
   messages:
     access_blocked_auth_error: "Access blocked: Authentication error"
     cannot_delete_last_passkey: Cannot delete the last passkey. You must have at least one passkey.
@@ -2848,6 +2922,9 @@ en:
     page_header:
       up_label_fallback: Back
   sign:
+    step_up_email:
+      subject: "Your reauthentication code"
+      body: "Your reauthentication code is %{code}."
     app:
       common:
         cancel: "Cancel"
@@ -3105,8 +3182,6 @@ en:
         step_up_refused:
           Additional verification was not completed. Return to the page that requested it and start
           again.
-        step_up_unavailable:
-          Additional verification is temporarily unavailable. Please try again later.
         success:
           complete: Verification completed.
     common:
@@ -3329,8 +3404,6 @@ en:
         step_up_refused:
           Additional verification was not completed. Return to the page that requested it and start
           again.
-        step_up_unavailable:
-          Additional verification is temporarily unavailable. Please try again later.
         success:
           complete: Verification completed.
     recovery_passcodes:
@@ -3354,6 +3427,7 @@ en:
           not_before_today: Enter a date of birth before today.
       sign_out:
         already_signed_out: You are already signed out.
+        already_signed_out_description: This browser is not signed in.
         button: Sign out
         cleanup_incomplete_description:
           You have signed out. This service could not finish removing its own sign-in data; it will
@@ -3544,3 +3618,19 @@ en:
     generic_message:
       If an account can continue withdrawal procedures for the information entered, the next step is
       available here.
+  withdrawal_preparation:
+    avatars_blocked: You can still use an active Avatar. Contact support before continuing.
+    avatars_clear: You have no active Avatars to resolve.
+    back: Return to identity settings
+    cancel: Cancel withdrawal
+    checklist_title: Check what needs to be resolved
+    confirm: Confirm withdrawal
+    confirm_acknowledgement: I understand that my regular access will end.
+    confirm_description: When you confirm, you will be signed out and regular access will end. The withdrawal portal will require separate verification.
+    confirm_title: Confirm account withdrawal
+    review: Review withdrawal
+    start: Start withdrawal
+    start_description: You can keep using your account while you review and resolve anything that prevents withdrawal.
+    start_title: Start account withdrawal?
+    transfers_blocked: An Avatar transfer is still pending. Complete or cancel it before continuing.
+    transfers_clear: You have no pending Avatar transfers.

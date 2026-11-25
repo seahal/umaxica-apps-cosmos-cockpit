@@ -38,6 +38,47 @@ class ClientExternalIdentityUniquenessTest < ActiveSupport::TestCase
     assert_not_equal identity.subject, ciphertext
   end
 
+  test "Google and Apple bindings can both be active for the same client" do
+    owner = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL)
+    google = ClientExternalIdentity.create!(
+      client: owner, provider: "google", issuer: "https://accounts.google.com", subject: "google-subject",
+      audience: "contract-client", verification_authority: "verified-ceremony", verified_at: Client.database_now,
+    )
+    apple = ClientExternalIdentity.new(
+      client: owner, provider: "apple", issuer: "https://appleid.apple.com", subject: "apple-subject",
+      audience: "contract-client", verification_authority: "verified-ceremony", verified_at: Client.database_now,
+    )
+
+    assert_predicate apple, :valid?
+    apple.save!(validate: false)
+
+    active_ids = ClientExternalIdentity.effective_binding.where(client_id: owner.id, state: "active").ids
+
+    assert_equal [google.id, apple.id].sort, active_ids.sort
+  end
+
+  test "a second binding for the same client and provider is rejected until release" do
+    owner = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL)
+    original = ClientExternalIdentity.create!(
+      client: owner, provider: "google", issuer: "https://accounts.google.com", subject: "original-subject",
+      audience: "contract-client", verification_authority: "verified-ceremony", verified_at: Client.database_now,
+    )
+    duplicate = original.dup
+    duplicate.subject = "different-subject"
+
+    assert_predicate duplicate, :invalid?
+    assert duplicate.errors.of_kind?(:client_id, :taken)
+    assert_not duplicate.errors.include?(:subject)
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      ClientExternalIdentity.transaction(requires_new: true) { duplicate.save!(validate: false) }
+    end
+
+    original.release!
+    duplicate.save!
+
+    assert_predicate duplicate.reload, :active?
+  end
+
   test "release makes both keys available while released history remains unconstrained" do
     owner = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL)
     attributes = {

@@ -3,6 +3,8 @@
 require "test_helper"
 
 class Base::Org::Identity::PasskeysControllerTest < ActionDispatch::IntegrationTest
+  self.fixture_table_names = []
+
   setup do
     @host = ENV.fetch("PUBLIC_BASE_STAFF_URL")
     host! @host

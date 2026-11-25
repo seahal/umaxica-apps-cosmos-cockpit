@@ -11,7 +11,10 @@ class BaseApiAuthorityTokenVerifier
     end
 
   INVALID = :invalid
+  # RP session IDs are PostgreSQL bigint primary keys; reject overflow before querying the writer.
+  MAX_RP_SESSION_ID = 9_223_372_036_854_775_807
   private_constant :INVALID
+  private_constant :MAX_RP_SESSION_ID
 
   class << self
     public
@@ -94,8 +97,8 @@ class BaseApiAuthorityTokenVerifier
   end
 
   def valid_session_id_claim?(claims)
-    claims["rp_session_id"].is_a?(String) &&
-      claims["rp_session_id"].match?(BaseApiAuthorityTokenProfileRegistry::SESSION_ID_FORMAT)
+    session_id = claims["rp_session_id"]
+    session_id.instance_of?(Integer) && session_id.positive? && session_id <= MAX_RP_SESSION_ID
   end
 
   def valid_time_claims?(claims)
@@ -113,10 +116,12 @@ class BaseApiAuthorityTokenVerifier
         session_scope = profile.session_class
         session_scope = session_scope.includes(:authentication_evidence) if profile.authentication_evidence_class
         session = session_scope.includes(op_session_binding: { identity_binding: :principal })
-          .find_by(public_id: claims.fetch("rp_session_id"))
+          .find_by(id: claims.fetch("rp_session_id"))
         return invalid unless valid_session?(session, claims)
 
         binding = session.op_session_binding
+        return invalid unless confirmed_by_visa?(session, binding)
+
         identity = binding.identity_binding
         Result.new(
           status: :authenticated,
@@ -128,6 +133,14 @@ class BaseApiAuthorityTokenVerifier
         )
       end
     end
+  end
+
+  def confirmed_by_visa?(session, binding)
+    return true unless BaseFapiVisaClient::CLIENT_IDS.value?(profile.cell.client_id)
+
+    origin = Oidc::AcmeServiceOrigin.from(binding.issuer, default_scheme: "https")
+    visa = BaseFapiVisaClient.new(origin:, realm: profile.cell.realm.to_sym)
+    BaseRpSessionAuthenticator.confirmed_by_visa?(session:, binding:, visa:)
   end
 
   def valid_session?(session, claims)

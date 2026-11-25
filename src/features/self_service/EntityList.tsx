@@ -14,7 +14,7 @@ export type EntityListEntry = {
 
 export type EntityListProps = {
   title: string;
-  body: string;
+  body?: string;
   empty: string;
   entries: EntityListEntry[];
   up_link?: PageUpLink | null;
@@ -33,7 +33,7 @@ export default function EntityList({
   return (
     <Page
       title={title}
-      description={body}
+      {...(body ? { description: body } : {})}
       up={upLink}
       upVisit="inertia"
       actions={

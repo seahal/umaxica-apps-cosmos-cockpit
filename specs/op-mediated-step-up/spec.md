@@ -17,6 +17,14 @@ the owner-approved `implementation-instruction.md` (Codex implements).
 > accepted contract; any Tech caller follows its own accepted contract. This spec does not restore
 > local Auth/Visa routes or alter external OIDC contracts.
 
+> **Owner amendment (2026-11-23):** A full-page document navigation that meets an unmet
+> requirement is redirected (`303 See Other`) straight to the realm's explicit step-up entry
+> (`/verification?return_target=<same-RP path>`) instead of receiving a rendered 401 challenge page.
+> Users read the intermediate page as a separate two-step sign-in screen and had to confirm twice.
+> Scripted, Inertia and fetch requests keep the 401 `WWW-Authenticate` challenge. The entry stays a
+> GET without writes; only its CSRF-protected start action begins the ceremony. AC-9, AC-10 and
+> `contracts/contract-draft.md` section 3 are amended accordingly.
+
 > **Owner supersession (2026-11-13):** Access owns all authentication ceremonies, including the
 > step-up credential ceremony. Governance retains the RP-local state, policy checks and OIDC
 > handoff. Requirements and acceptance rows that depend on a local Auth ceremony, local verifier, or
@@ -112,9 +120,12 @@ instruction to resume that transaction.
   completes the chain, and only for the enabled realms; the other realms are unchanged.
 - AC-9: For a protected-resource request with valid prerequisites, an unmet requirement is answered
   with HTTP 401 and a `WWW-Authenticate` challenge (`insufficient_user_authentication`), distinct
-  from missing-login recovery, an authorization 403 and a dependency failure.
+  from missing-login recovery, an authorization 403 and a dependency failure. A full-page document
+  navigation is the one exception: it is answered as AC-10 defines (owner amendment 2026-11-23).
 - AC-10: A scripted client recognizes the challenge instead of treating it as sign-out; a full-page
-  navigation gets a usable HTML response with an explicit entry; Inertia, fetch and full-document
+  document navigation is redirected with `303 See Other` and `Cache-Control: private, no-store`
+  directly to the realm's explicit entry, carrying the request path as a same-RP return target and
+  no rendered challenge page (owner amendment 2026-11-23); Inertia, fetch and full-document
   handling are each defined. The start action is CSRF-protected with Origin and Fetch Metadata
   checks, performs no write on GET or HEAD, validates the return target as a same-RP target, never
   replays the protected mutation, and neither the challenge nor the entry creates proof.

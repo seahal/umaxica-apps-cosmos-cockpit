@@ -38,7 +38,7 @@ class RpCallbackCommitter
   OUTCOMES = %i(committed renewed already_enrolled revoked binding_mismatch replayed).freeze
 
   def initialize(cell:, issuer:, subject:, sid:, absolute_expires_at:, id_token_jti_digest:,
-                 id_token_expires_at:, authentication_evidence:, renewal_session_id: nil)
+                 id_token_expires_at:, authentication_evidence:, renewal_session_id: nil, attempt_expires_at: nil)
     @store = validate_cell!(cell)
     @issuer = require_value(issuer, "issuer")
     @subject = require_value(subject, "subject")
@@ -46,6 +46,7 @@ class RpCallbackCommitter
     @absolute_expires_at = require_time(absolute_expires_at, "absolute_expires_at")
     @id_token_jti_digest = require_digest(id_token_jti_digest)
     @id_token_expires_at = require_time(id_token_expires_at, "id_token_expires_at")
+    @attempt_expires_at = require_time(attempt_expires_at, "attempt_expires_at") if attempt_expires_at
     @authentication_evidence = validate_authentication_evidence!(authentication_evidence)
     @renewal_session_id = renewal_session_id
   end
@@ -58,9 +59,8 @@ class RpCallbackCommitter
   def call
     record_class.connected_to(role: :writing) do
       record_class.transaction(requires_new: true) do
-        now = record_class.database_now
-        raise ExpiredCallback if id_token_expires_at <= now || absolute_expires_at <= now
-
+        lock_base_sid!
+        now = check_deadlines!
         prune_expired_receipts!(now)
         consume_jti!(now)
         anchor = lock_anchor!(now)
@@ -70,14 +70,14 @@ class RpCallbackCommitter
         next identity_binding if identity_binding.is_a?(Result)
         next result(:revoked) if identity_binding.principal.disabled_at
 
-        session_result = reuse_or_renew_session(
-          existing_session_for(anchor), identity_binding.principal, now,
-        )
+        existing_session = existing_session_for(anchor)
+        session_result = reuse_or_renew_session(existing_session, identity_binding.principal, check_deadlines!)
         next session_result if session_result
 
         session_class.where(op_session_binding_id: anchor.id, revoked_at: nil).lock.each do |previous_session|
           previous_session.update!(revoked_at: now)
         end
+        check_deadlines!
         session = session_class.create!(
           op_session_binding: anchor, absolute_expires_at:, installed_generation: 0,
         )
@@ -98,9 +98,21 @@ class RpCallbackCommitter
   private
 
   attr_reader :store, :issuer, :subject, :sid, :absolute_expires_at, :id_token_jti_digest,
-              :id_token_expires_at, :authentication_evidence, :renewal_session_id
+              :id_token_expires_at, :authentication_evidence, :renewal_session_id, :attempt_expires_at
 
   def record_class = store.record_class
+
+  def check_deadlines!
+    now = record_class.database_now
+    raise ExpiredCallback if now >= id_token_expires_at || now >= absolute_expires_at ||
+      (attempt_expires_at && now >= attempt_expires_at)
+
+    now
+  end
+
+  def lock_base_sid!
+    binding_class.lock_sid!(issuer:, sid:) if store.cell.connection.in?(%w(rp_base_app rp_base_org))
+  end
 
   def binding_class = store.binding_class
 

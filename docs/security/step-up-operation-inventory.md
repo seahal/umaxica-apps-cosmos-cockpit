@@ -6,12 +6,28 @@
 > The matrices and verification results below describe the pre-split implementation and are
 > historical. Current route behavior is summarized in [`Step-Up MFA Status`](step-up-mfa-status.md).
 
-The current scope catalog is in `app/values/step_up_scope_catalog.rb`. The Base `/verification`
-entry constructs an RP-to-Access handoff; it does not run a local verifier. Completion and
-cancellation routes fail explicitly while the Access data API is unavailable. Base APP and ORG
-Passkey routes and Base APP TOTP routes expose retained credential records as read-only list/detail
-pages; no local enrollment or verification route remains. These boundaries are exercised by current
-controller and integration tests.
+The current scope catalog is in `app/values/step_up_scope_catalog.rb`. Base App and
+Base Org start reauthentication through Visa PAR and consume the signed result through the
+RP callback. Protected in-request operations read current evidence from the RP session.
+A self-call receiver cannot read this evidence. Credential inventory routes remain distinct
+from the Access ceremony. See [Step-Up MFA Status](step-up-mfa-status.md) for the route contract.
+
+## Base App social identity management
+
+The `settings_social_unlink` scope accepts `/identity/social/google` and
+`/identity/social/apple` as return targets. Provider details and the confirmation page require the
+current App RP session. An unlink submission requires a CSRF token and routes to Step-Up when
+current evidence is missing. The writer rechecks permitted evidence and session liveness under
+the RP locks, preserves a confirmed sign-in alternative for active providers, and commits release
+and audit together. The resulting provider detail shows the released binding as unlinked.
+[Social identity management](../../specs/base-app-social-identity-management/spec.md) defines the
+commit-time evidence and ownership requirements.
+
+The `settings_social_link` scope uses the same provider return targets. The start POST requires
+current Step-Up before issuing a session- and browser-bound attempt. Access verifies the provider
+in a separate OAuth ceremony. The Base App confirmation POST consumes the verified candidate only
+for the original live session and browser. It issues no new session or Step-Up evidence. Link
+controls remain hidden pending cross-repository browser and provider sign-in verification.
 
 ## Historical requirement vocabulary (pre-split)
 
@@ -34,8 +50,8 @@ step-up freshness.
 
 ## Historical operation matrix (pre-split)
 
-The former Google and Apple link/unlink entry is historical: its Auth settings controllers and Base
-social identity routes were removed, so no local caller remains.
+The former Google and Apple link/unlink entry describes the Auth settings controllers removed
+in the Cosmos split. The current Base App entry is described above.
 
 | Surface | Actor / resource | Operation | Former caller and scope | Former protection | Target
 evidence / behavior | Unavailable-method behavior | | --- | --- | --- | --- | --- | --- | | app |
@@ -98,14 +114,15 @@ result and final mutation | The current policy may strengthen the accepted snaps
 weakened by an older one | Stale, future, revoked, incomplete or mixed evidence is refused and
 requires a new ceremony |
 
-Passkey management requirements belong to `ClientPasskeyPolicy`, `VisitorPasskeyPolicy`, and
-`OperatorPasskeyPolicy`. Concrete Base controllers authorize the owned record before enforcing
-`settings_passkey` on rename and removal. The locked name/removal writers and
-additional-registration finalizer repeat the current policy check against the usable current Root,
-actor, and active evidence credential. Evidence from an expired event, another scope, a replaced
-session, or a removed authenticator cannot authorize the mutation. The fifteen-minute deadline is
-exclusive. First-key bootstrap remains a separate ceremony, and replay of an already consumed
-registration returns the existing credential without creating another one.
+Base App and Base Org authorize the owned passkey before protected management operations.
+Ordinary RP step-up evidence belongs to the authenticated RP session. It is reusable until
+300 seconds after `auth_time`, with the deadline excluded. The evidence is neither consumed nor
+bound to an operation or credential. Removing the authenticator used for step-up does not itself
+invalidate the evidence. The owning operation still checks its target, authorization and live
+session. See the [approved consolidation amendment](../../adr/authentication-security-cycle-consolidation-2026-10-15.md).
+
+Base App settings enrollment and removal are tracked in the
+[passkey management specification](../../specs/base-app-passkey-addition/spec.md).
 
 For an app Email preference edit, the signed return path identifies an Email owned by the current
 actor. The Step-Up transaction and the preference mutation both bind `resource_ref` to that Email's

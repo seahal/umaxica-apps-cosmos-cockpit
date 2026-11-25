@@ -38,11 +38,12 @@ class AuditOutboxUniquenessTest < ActiveSupport::TestCase
 
     cases.each do |model, key, attributes|
       original = model.create!(**attributes, key => SecureRandom.uuid)
-      duplicate = model.new(**attributes, key => original[key])
+      another = (model == ClientSocialAuditOutbox) ? attributes.merge(operation_ref: PublicId.generate) : attributes
+      duplicate = model.new(**another, key => original[key])
 
       assert_not duplicate.valid?, model.name
       assert duplicate.errors.of_kind?(key, :taken)
-      assert_predicate model.create!(**attributes, key => SecureRandom.uuid), :persisted?
+      assert_predicate model.create!(**another, key => SecureRandom.uuid), :persisted?
       original.update!(updated_at: now + 1.second)
 
       assert_raises(ActiveRecord::RecordNotUnique) do
@@ -52,6 +53,31 @@ class AuditOutboxUniquenessTest < ActiveSupport::TestCase
       end
       assert_equal 1, model.where(key => original[key]).count
     end
+  end
+
+  test "a linked social receipt reserves its operation reference without reserving unlink references" do
+    now = Client.database_now
+    attributes = {
+      operation_ref: PublicId.generate,
+      owner_ref: PublicId.generate,
+      identity_ref: "123",
+      provider: "google",
+      provider_subject_digest: "a" * 64,
+      event_name: "linked",
+      occurred_at: now,
+    }
+    ClientSocialAuditOutbox.create!(**attributes, event_uuid: SecureRandom.uuid)
+    duplicate = ClientSocialAuditOutbox.new(**attributes, event_uuid: SecureRandom.uuid)
+
+    assert_not duplicate.valid?
+    assert duplicate.errors.of_kind?(:operation_ref, :taken)
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      ClientSocialAuditOutbox.transaction(requires_new: true) { duplicate.save!(validate: false) }
+    end
+
+    assert_predicate ClientSocialAuditOutbox.create!(
+      **attributes, event_name: "unlinked", event_uuid: SecureRandom.uuid, released_at: now,
+    ), :persisted?
   end
 
   test "registration operations conflict across both registration events but remain realm local" do

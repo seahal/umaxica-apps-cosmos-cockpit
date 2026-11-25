@@ -1,0 +1,158 @@
+# typed: false
+# frozen_string_literal: true
+
+module Base
+  module App
+    module Identity
+      class SocialController < BaseController
+        include ::SurfaceInertiaPage
+        include ::SocialLinkBrowserBinding
+
+        AUTHENTICATION_MODE = :private
+        declare_authentication_mode! :private
+
+        layout "base/app/inertia"
+        inertia_share chrome: -> { surface_chrome }
+        inertia_share clear_history: -> { session[:inertia_clear_history] == true }
+
+        public
+
+        def show
+          authorize!(current_client, to: :show?)
+          provider = params.expect(:id)
+          provider_status = BaseAppSocialIdentityPresenter.new(current_client)
+          unlink =
+            if provider_status.unreleased?(provider)
+              {
+                label: t("base.shared.identity.social_identities.unlink"),
+                href: edit_base_app_identity_social_path(provider, ri: params[:ri]),
+                **unlink_availability,
+              }
+            end
+          render inertia: true, props: {
+            provider: provider_status.summary(provider),
+            up_link: {
+              label: t("base.shared.identity.up_link"),
+              href: base_app_identity_path(ri: params[:ri]),
+            },
+            unlink:,
+            link: (link_form(provider) unless unlink),
+            link_error: link_error_for(provider),
+          }
+        end
+
+        def edit
+          render_unlink_confirmation
+        end
+
+        def destroy
+          actor = current_client
+          authorize!(actor, to: :update?)
+          return render_unlink_confirmation(status: :service_unavailable, error: unlink_unavailable_message) unless
+            unlink_available?
+
+          provider = params.expect(:id)
+          evidence = current_step_up_evidence
+          return redirect_to_unlink_verification(provider) unless evidence
+
+          outcome = BaseAppSocialUnlinkOperation.call(
+            actor:, session: browser_rp_access_state.rp_session, evidence:, provider:,
+          )
+          case outcome
+          when :unlinked, :no_binding
+            redirect_to(provider_path(provider), status: :see_other)
+          when :verification_required
+            redirect_to_unlink_verification(provider)
+          when :blocked
+            render_unlink_confirmation(
+              status: :unprocessable_content, error: t("base.shared.identity.social_identities.unlink_blocked"),
+            )
+          else
+            raise ArgumentError, "Unexpected social unlink outcome"
+          end
+        end
+
+        private
+
+        def link_form(provider)
+          return unless BaseAppSocialLinkAvailabilityPolicy.available?(provider)
+
+          {
+            action: base_app_identity_social_start_path(ri: params[:ri]),
+            provider:,
+            label: t("base.shared.identity.social_identities.link_submit"),
+          }
+        end
+
+        def link_error_for(provider)
+          binding = social_link_browser_binding
+          return unless binding
+
+          rp_session = browser_rp_access_state.rp_session
+          return unless rp_session.is_a?(RpBaseAppSession)
+
+          failed =
+            RpBaseAppRecord.connected_to(role: :writing) do
+              now = RpBaseAppRecord.database_now
+              attempt = RpSocialLinkAttempt.where(
+                rp_session_id: rp_session.id, provider:,
+                browser_binding_digest: RpSocialLinkReferencesValue.browser_digest(binding),
+              ).where("expires_at > ?", now - RpSocialLinkAttempt::LIFETIME).order(updated_at: :desc, id: :desc).first
+              next false unless attempt && attempt.state != "completed"
+
+              RpSocialLinkAttempt::TERMINAL_REFUSALS.include?(attempt.state) || attempt.expires_at <= now
+            end
+          return unless failed
+
+          response.set_header("Cache-Control", "private, no-store")
+          t("base.shared.identity.social_identities.link_refused")
+        end
+
+        def unlink_available? = true
+
+        def unlink_unavailable_message
+          t("base.shared.identity.social_identities.unlink_unavailable")
+        end
+
+        def unlink_availability
+          available = unlink_available?
+          { available:, unavailable_reason: (unlink_unavailable_message unless available) }
+        end
+
+        def redirect_to_unlink_verification(provider)
+          redirect_to(
+            base_app_verification_path(
+              return_target: provider_path(provider), scope: "settings_social_unlink", ri: params[:ri],
+            ),
+            status: :see_other, allow_other_host: false,
+          )
+        end
+
+        def provider_path(provider)
+          base_app_identity_social_path(provider, ri: params[:ri])
+        end
+
+        def render_unlink_confirmation(status: :ok, error: nil)
+          authorize!(current_client, to: :show?)
+          provider = params.expect(:id)
+          provider_status = BaseAppSocialIdentityPresenter.new(current_client)
+          raise ActiveRecord::RecordNotFound unless provider_status.unreleased?(provider)
+
+          name = provider_status.summary(provider).fetch(:name)
+          path = provider_path(provider)
+          render inertia: "base/app/identity/social/edit", status:, props: {
+            title: t("base.shared.identity.social_identities.unlink_title", provider: name),
+            description: t("base.shared.identity.social_identities.unlink_confirmation", provider: name),
+            up_link: { label: t("actions.back"), href: path },
+            form: {
+              action: path,
+              submit_label: t("base.shared.identity.social_identities.unlink"),
+              **unlink_availability,
+            },
+            error:,
+          }
+        end
+      end
+    end
+  end
+end

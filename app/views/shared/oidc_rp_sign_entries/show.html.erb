@@ -1,24 +1,20 @@
-<!doctype html>
-<html lang="<%= I18n.locale %>">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <%= display_meta_tags site: "#{ENV.fetch("BRAND_NAME").upcase} (#{brand_tld})",
-                          title: t("actions.continue"),
-                          separator: "—",
-                          reverse: true %>
-    <%= render "shared/ui/standalone_ceremony_style" %>
-  </head>
-  <body>
-    <main>
-      <h1><%= t("actions.continue") %></h1>
-      <%= form_with url: neutral_sign_form_url, method: :post, local: true, authenticity_token: false do |form| %>
-        <%= hidden_field_tag :authenticity_token, form_authenticity_token %>
-        <% if neutral_sign_target_link_uri %>
-          <%= hidden_field_tag :target_link_uri, neutral_sign_target_link_uri %>
-        <% end %>
-        <%= form.submit t("actions.continue") %>
-      <% end %>
-    </main>
-  </body>
-</html>
+<% title = @pending_attempt ? t("oidc_rp.entry.restart_title") : t("oidc_rp.entry.title") %>
+<% content_for :ceremony_title, title %>
+<h1><%= title %></h1>
+<p class="ceremony-description">
+  <%= @pending_attempt ? t("oidc_rp.entry.restart_description") : t("oidc_rp.entry.description") %>
+</p>
+<div class="ceremony-actions">
+  <%= form_with url: neutral_sign_form_url, method: :post, local: true, authenticity_token: false do |form| %>
+    <%= hidden_field_tag :authenticity_token, form_authenticity_token %>
+    <% if @pending_attempt %>
+      <%= hidden_field_tag :restart_id, @pending_attempt.id %>
+    <% end %>
+    <% if neutral_sign_target_link_uri %>
+      <%= hidden_field_tag :target_link_uri, neutral_sign_target_link_uri %>
+    <% end %>
+    <%= form.submit(@pending_attempt ? t("oidc_rp.entry.restart_submit") : t("oidc_rp.entry.submit"),
+                    class: "ceremony-button ceremony-button--primary") %>
+  <% end %>
+  <a class="ceremony-button ceremony-button--secondary" href="<%= neutral_sign_cancel_path %>"><%= t("oidc_rp.entry.cancel") %></a>
+</div>

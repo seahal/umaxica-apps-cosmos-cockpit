@@ -4,6 +4,8 @@ require "test_helper"
 # require "helpers/global_test_support"
 
 class ObservabilityRedactorTest < ActiveSupport::TestCase
+  self.fixture_table_names = []
+
   test "scrubs nested sensitive values and urls" do
     value = ObservabilityRedactor.scrub(
       {
@@ -50,6 +52,33 @@ class ObservabilityRedactorTest < ActiveSupport::TestCase
     value = ObservabilityRedactor.scrub("verification failed: #{raw_jwt}; Bearer access-token-value")
 
     assert_equal "verification failed: [FILTERED]; [FILTERED]", value
+  end
+
+  test "scrubs normalized forwarding and request-id header names" do
+    {
+      "X-Forwarded-For" => "198.51.100.10",
+      "X-Request-Id" => "request-reference",
+      "HTTP_X_FORWARDED_FOR" => "198.51.100.10",
+      "HTTP_CF_CONNECTING_IP" => "198.51.100.10",
+      "REMOTE_ADDR" => "198.51.100.10",
+      "HTTP_CLIENT_IP" => "198.51.100.10",
+    }.each do |key, value|
+      assert_equal({ key => "[FILTERED]" }, ObservabilityRedactor.scrub({ key => value }), key)
+    end
+  end
+
+  test "scrubs every sensitive key family shared with parameter filtering" do
+    %w(
+      telephone birthdate ssn cvv cvc pem certificate jwk jwks keyset recovery_code
+      h3_envelope h3_reference credential credential_id logout_intent_proof salt crypt
+    ).each do |key|
+      assert_equal({ key => "[FILTERED]" }, ObservabilityRedactor.scrub({ key => "private-value" }), key)
+    end
+  end
+
+  test "scrubs sensitive assignments in exception and diagnostic strings" do
+    assert_equal "failure jwk: [FILTERED] telephone=[FILTERED]",
+                 ObservabilityRedactor.scrub("failure jwk: private-key telephone=5551234")
   end
 
   test "scrubs named credential values inside free-form diagnostic strings" do
@@ -112,6 +141,6 @@ class ObservabilityRedactorTest < ActiveSupport::TestCase
     assert_equal "def", result[:payload_digest12]
     assert_equal 10, result[:content_length]
     assert_equal 3, result[:message_parts]
-    assert_equal "keep", result[:normal_key]
+    assert_equal "[FILTERED]", result[:normal_key]
   end
 end

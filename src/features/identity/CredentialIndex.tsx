@@ -9,6 +9,7 @@ export type CredentialEntry = {
   public_id: string;
   value: string;
   status: string;
+  edit_link?: { label: string; href: string };
 };
 
 export type CredentialIndexProps = {
@@ -43,7 +44,15 @@ export default function CredentialIndex({
         <tbody>
           {entries.map((entry) => (
             <tr key={entry.public_id}>
-              <td>{entry.value}</td>
+              <td>
+                {entry.edit_link ? (
+                  <a href={entry.edit_link.href}>
+                    {entry.value} ({entry.edit_link.label})
+                  </a>
+                ) : (
+                  entry.value
+                )}
+              </td>
               <td>
                 <span className="text-fg-muted">{entry.status}</span>
               </td>

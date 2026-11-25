@@ -9,12 +9,8 @@ module Base
     class OrganizationsController < Base::App::FullAccessController
       include ::SurfaceInertiaPage
 
-      include ::BaseMembershipRelay
-
       AUTHENTICATION_MODE = :private
       declare_authentication_mode! :private
-
-      MEMBERSHIP_SURFACE = "app"
 
       layout "base/app/inertia"
       inertia_share chrome: -> { surface_chrome }
@@ -22,49 +18,64 @@ module Base
 
       public
 
-      # R5-WU15: listed, authorized and summarized by the owner over HTTPS.
+      # Listed in-request from the verified RP session (adr/governance-in-request-authorization.md).
       def index
-        result = membership_result!(membership_authority.organizations)
-        return unless result
+        authorize!(current_client, to: :show?)
 
         render inertia: true, props: {
           title: "Organizations",
           body: "organizations",
           empty: "None available",
-          entries: result.data.fetch("organizations").map { |row| serialize_organization(row.fetch("public_id")) },
+          entries: switcher_authority.available_organizations.map { |row| serialize_organization(row.public_id) },
           create_action: { label: "Create Organization" },
           up_link: dashboard_up_link,
         }
       end
 
       def show
-        result = membership_result!(membership_authority.organization(params.expect(:id)))
-        return unless result
+        organization = switcher_authority.find_organization(params.expect(:id)) || raise(ActiveRecord::RecordNotFound)
+        authorize!(organization, to: :show?, with: OrganizationPolicy)
 
         render inertia: true, props: {
           title: "Organization",
           body: "organization",
           up_link: { label: t("actions.up"), href: base_app_organizations_path(ri: params[:ri]) },
-          links: organization_membership_links(params.expect(:id), result.data.fetch("memberships")),
+          links: organization_group_links(organization) + organization_membership_links(organization),
         }
       end
 
       private
 
-      def organization_membership_links(org_ref, summary)
-        return [] unless summary.fetch("can_index")
+      def switcher_authority
+        @switcher_authority ||= BaseSwitcherAuthority.new(
+          surface: :app, principal: current_client, session: browser_rp_access_state.rp_session,
+        )
+      end
 
+      def organization_group_links(organization)
+        return [] unless allowed_to?(:index_organization?, organization, with: AvatarGroupPolicy)
+
+        [{ label: t("base.app.navigation.groups"),
+           href: base_app_organization_groups_path(organization.public_id, ri: params[:ri]), }]
+      end
+
+      def organization_membership_links(organization)
+        return [] unless allowed_to?(:index?, organization, with: OrganizationMembershipPolicy)
+
+        org_ref = organization.public_id
         links = [{ label: t("base.app.navigation.memberships"),
                    href: base_app_organization_memberships_path(org_ref, ri: params[:ri]), }]
-        if summary.fetch("can_new")
+        if allowed_to?(:new?, organization, with: OrganizationMembershipPolicy)
           links << { label: t("base.app.navigation.new_membership"),
                      href: new_base_app_organization_membership_path(org_ref, ri: params[:ri]), }
         end
-        summary.fetch("entries").each do |entry|
-          id = entry.fetch("id")
+        organization.persona_memberships.order(:id).each do |row|
+          next unless allowed_to?(:show?, row, with: OrganizationMembershipPolicy)
+
+          id = row.id
           links << { label: t("base.app.navigation.membership", id:),
                      href: base_app_organization_membership_path(org_ref, id, ri: params[:ri]), }
-          next unless entry.fetch("can_edit")
+          next unless allowed_to?(:edit?, row, with: OrganizationMembershipPolicy)
 
           links << { label: t("base.app.navigation.edit_membership", id:),
                      href: edit_base_app_organization_membership_path(org_ref, id, ri: params[:ri]), }

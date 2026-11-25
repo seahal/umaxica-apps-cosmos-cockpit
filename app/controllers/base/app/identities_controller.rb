@@ -32,6 +32,7 @@ module Base
         [
           identity_profile_section,
           identity_security_section,
+          identity_external_services_section,
           identity_account_section,
         ]
       end
@@ -53,9 +54,29 @@ module Base
           items: [
             identity_hub_link(:passkey, base_app_identity_passkeys_path(ri: params[:ri])),
             identity_hub_link(:totp, base_app_identity_totps_path(ri: params[:ri])),
+            identity_hub_link(:sessions, base_app_sessions_path(ri: params[:ri])),
+            {
+              label: t("base.app.identity.mfa_challenge"),
+              href: base_app_identity_mfa_challenge_path(ri: params[:ri]),
+            },
+            {
+              label: t("sign.app.settings.mfa.show.reset_title"),
+              href: base_app_identity_mfa_reset_path(ri: params[:ri]),
+            },
             identity_hub_link(:activities, base_app_identity_activities_path(ri: params[:ri])),
             identity_hub_link(:standing, base_app_identity_standing_path(ri: params[:ri])),
           ],
+        }
+      end
+
+      def identity_external_services_section
+        provider_status = BaseAppSocialIdentityPresenter.new(current_client)
+        {
+          heading: t("base.shared.identity.sections.external_services"),
+          providers: %w(google apple).map do |provider|
+            href = base_app_identity_social_path(provider, ri: params[:ri])
+            provider_status.summary(provider).merge(href:)
+          end,
         }
       end
 

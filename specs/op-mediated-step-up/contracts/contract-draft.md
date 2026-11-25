@@ -57,9 +57,21 @@ Cache-Control: private, no-store
 ```
 
 `Bearer` because the cookie carries the OP access token whose event is evaluated; the header is a
-signal and never exposes the token to JavaScript. Non-HTML clients receive a localized plain-text
-body (explicit translation key); a full-page HTML navigation receives a rendered page with the
-explicit entry. A 401 challenge is not an Inertia external-location response.
+signal and never exposes the token to JavaScript. Scripted clients and service worker re-fetches receive a localized plain-text
+body (explicit translation key). A 401 challenge is not an Inertia external-location response.
+
+A full-page document navigation does not receive this 401 (owner amendment 2026-11-23, replacing
+the earlier rendered challenge page). It receives:
+
+```
+HTTP/1.1 303 See Other
+Location: /verification?return_target=<request path>&ri=<current ri, when present>
+Cache-Control: private, no-store
+```
+
+The return target is the request path only, validated by the entry as a same-RP target. The entry
+GET renders the explicit, CSRF-protected start form and writes nothing; the redirect never replays
+the protected request and creates no proof.
 
 ## 4. Outcome table
 
@@ -76,7 +88,7 @@ then the source state, then the error or code.
 
 | Boundary                      | Condition                                                                                                                      | Response                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Protected resource            | prerequisites valid, evidence absent or insufficient                                                                           | 401 with the challenge of section 3                                                                                                                                                                                                                                                                                                                               |
+| Protected resource            | prerequisites valid, evidence absent or insufficient                                                                           | 303 redirect for full-page document navigation and 401 challenge otherwise (section 3)                                                                                                                                                                                                                                                                                                                               |
 | Protected resource            | no valid session                                                                                                               | existing missing-login branches: JSON 401, Inertia 409 with `X-Inertia-Location`, HTML redirect (`browser_rp_authentication.rb:414-433`)                                                                                                                                                                                                                          |
 | Protected resource            | authorization denied                                                                                                           | 403                                                                                                                                                                                                                                                                                                                                                               |
 | Protected resource            | verifier dependency unavailable (database clock, configuration)                                                                | 503, never a pass; missing required configuration fails at its owning startup boundary                                                                                                                                                                                                                                                                            |

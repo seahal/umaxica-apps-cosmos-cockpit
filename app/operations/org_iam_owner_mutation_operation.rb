@@ -52,21 +52,9 @@ class OrgIamOwnerMutationOperation
         actor_public_id: actor.public_id, subject_public_id: subject.public_id,
         grant_public_id: grant.public_id, reason_code:,
       )
-      changed_by_this_call = false
       authorize =
-        lambda do |locked_actor|
-          current = OperatorCapabilityGrant.lock.find(grant.id)
-          policy = OperatorCapabilityGrantPolicy.new(current, user: locked_actor)
-          next false unless policy.apply(:index?) && locked_actor.capability?(OperatorCapabilityGrant::IAM_CAPABILITY_REVOKE)
-          next policy.apply(:revoke?) unless current.revoked?
-
-          own_change = changed_by_this_call && current.revoked_by_operator_id == locked_actor.id &&
-            current.revoke_reason_code == reason_code
-          recorded = OrgIamOperationOutcome.find_by(operation_id:)
-          exact_replay = recorded && recorded.operation_kind == "revoke" &&
-            recorded.actor_public_id == locked_actor.public_id && recorded.subject_public_id == subject.public_id &&
-            recorded.request_digest == digest && recorded.result["grant_public_id"] == current.public_id
-          own_change || exact_replay
+        ->(locked_actor) do
+          OperatorCapabilityGrantPolicy.new(grant, user: locked_actor).apply(:submit_revocation?)
         end
       OrgIamAuditedCommitter.call(
         actor:, subject:, token:, evidence:, operation_id:, operation_kind: "revoke", request_digest: digest,
@@ -77,8 +65,11 @@ class OrgIamOwnerMutationOperation
       ) do |locked_actor|
         current = OperatorCapabilityGrant.find(grant.id)
         current.revoke!(by: locked_actor, reason_code:)
-        changed_by_this_call = true
         { "grant_public_id" => current.public_id }
+      rescue OperatorCapabilityGrant::LastCapabilityHolderError
+        { "grant_public_id" => grant.public_id, "rejection" => "last_holder" }
+      rescue OperatorCapabilityGrant::AlreadyRevokedError
+        { "grant_public_id" => grant.public_id, "rejection" => "already_revoked" }
       end
     end
   end

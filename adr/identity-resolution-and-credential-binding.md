@@ -13,6 +13,11 @@ restored a four-slot target over the ten-credential decision of 2026-10-19; that
 superseded again on 2026-10-23 by [Passkey authenticator account label](passkey-authenticator-account-label.md): ten Passkeys per Identity. Enforcement remains
 unverified. This amendment records design, not implementation.
 
+Amended (2026-11-23, owner) by the per-provider social cardinality section below: app social
+cardinality returns to one effective binding per Client per provider, so a Client may hold one
+Google and one Apple binding at the same time. The Governance index and model enforce it since
+2026-11-23; the Access link path and Base identity pages are not yet changed.
+
 ## Context
 
 Credential lookup currently mixes pending candidates with effective bindings and, for app Secrets,
@@ -25,8 +30,9 @@ Secret allocation and delivery cross multiple databases without a durable author
 An effective credential binding is verified, fully finalized, owned by exactly one actor, and not
 released. Database constraints enforce both cardinality directions under owner-locked mutation:
 email and telephone have one effective Identity per normalized destination and one destination per
-Identity; app social has one effective subject per Client and one effective social binding per
-Client across Google and Apple; app Secrets have zero to twenty effective unused credentials per
+Identity; app social has one effective Client per verified issuer and subject and one effective
+binding per Client per provider (amended 2026-11-23; the earlier one-binding-across-Google-and-Apple
+wording is superseded); app Secrets have zero to twenty effective unused credentials per
 Client; passkeys have at most ten per Identity (capacity restored 2026-10-23; the earlier four-slot
 wording is superseded). Pending candidates and OTP evidence remain outside
 the effective unique predicates.
@@ -63,6 +69,38 @@ Source mutation and allowlisted audit outbox rows commit together. The outbox sn
 origin and exactly one authority reference. Unknown provenance is held, and physical deletion waits
 for Chronicle identity-matched terminal audits, retention, legal/enforcement holds, and live proof
 retention. Delivery retries reconcile committed facts and never recreate consumed credentials.
+
+## Per-provider social cardinality (amendment 2026-11-23)
+
+The owner reversed the cross-provider limit of 2026-10-06. Google and Apple are independent
+provider identities and independent sign-in credentials. Each Client may have at most one effective
+Google binding and at most one effective Apple binding. Both may be effective at the same time.
+
+Retained unchanged:
+
+- One verified issuer and subject resolves to at most one effective Client, so one Google or Apple
+  account cannot sign in to two Clients.
+- A Client still cannot hold two effective bindings of the same provider; replacing one requires
+  releasing the current binding first.
+- `released_at` history, immutable binding facts and refusal of stale-callback reattachment.
+- Step-Up for link and unlink and the last-sign-in-method removal guard
+  (`social-identity-linking-requires-step-up.md`).
+
+Why: the cross-provider limit was introduced while unifying the former separate Google and Apple
+tables, and its record states no security reason that requires it. Before that change, the
+2025-12 per-provider tables and the 2026-07 `(client_id, provider)` index both allowed one binding
+per provider. The 2026-10-06 change kept the index name `idx_client_external_identities_client_provider`
+over a `client_id`-only predicate, which misstates the constraint. Allowing a second provider adds one
+more AAL1 sign-in path; Step-Up on link and the removal guard already bound that risk, as they do
+for the first social link.
+
+Consequences: the active partial unique index returns to `(client_id, provider) WHERE released_at IS
+NULL`, and model validation scopes Client uniqueness by provider. Rows that are valid under the
+current constraint stay valid, so no data repair is required. Governance does not run the link
+ceremony (Access owns authentication ceremonies since 2026-11-13), so the Access link path, its
+conflict translation, and Base identity pages must accept a second provider. Governance applied the
+index and model change on 2026-11-23 (migration `20261123084735`); the Access link path and the
+Base identity pages remain open.
 
 ## Consequences and supersession
 

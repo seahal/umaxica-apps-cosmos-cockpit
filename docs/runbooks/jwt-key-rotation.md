@@ -31,6 +31,26 @@ and test. Clearing that store invalidates previously issued local tokens. Produc
 provisioning and deployment are outside this repository procedure and must be performed by the
 authorized secret owner.
 
+## Maintenance window (owner decision 2026-11-20)
+
+Planned rotations run inside the same maintenance window as Access's Visa/Auth key rotation
+(`../umaxica-apps-cosmos-access/docs/runbooks/jwt-key-rotation.md`): announce 90 minutes, stop for
+60, finish the work in about 45. Access reads Governance's public keys for client assertions from
+its own configuration, so the Access deployment that carries `K2` happens in the same window.
+
+Inside the window: stop Governance, Access and the Jump gateway (T+0); deploy Governance with `K2`
+active and `K1` public-only (step 4 below) and the matching Access/Jump verifier configuration
+(T+5); confirm boot validation, the public JWKS and a token's `kid` (T+15); purge CDN caches and
+restart every consumer so no process keeps an old JWKS (T+20 to T+25); verify sign-in end to end
+(T+30); record evidence (T+45); reopen at T+60. Generate `K2` before the window (step 1) so the
+slowest step is outside it. Step 3's "confirm all consumers can fetch it before switching" is
+satisfied by the restart inside the window; use pre-publication with the full cache wait only for a
+consumer that cannot be restarted in the window.
+
+Short-lived token families (client assertions, ceremony tokens, Jump RTs, access and ID tokens of
+five minutes or less) have all expired by the end of the stop, so `K1` no longer needs to verify
+them. Keep `K1` public only for longer-lived families (Preference, 400 days) as step 6 says.
+
 ## Planned rotation
 
 Let `K1` be the active key and `K2` the replacement. Coordinate the cut-over with every verifier
@@ -55,6 +75,9 @@ If a consumer cannot be prepared for this PS256-only cut-over, stop the deployme
 consumer and required owner action. Do not temporarily accept ES384.
 
 ## Emergency revocation
+
+Run it as an immediate maintenance stop of Governance and every consumer, because a revoked-kid
+setting here cannot make an external verifier drop a cached key.
 
 1. Provision a replacement RSA key and public JWK.
 2. In one deployment, set the replacement as active, include only its private key, add the

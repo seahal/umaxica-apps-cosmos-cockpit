@@ -27,6 +27,7 @@ module Base
       include ActionPolicy::Controller
       include ::ActorSupport
       include ::Finisher
+      include ::SurfaceChrome
 
       PREFERENCE_WRITE_CONTEXT = {
         surface_key: "base/app",
@@ -46,12 +47,15 @@ module Base
                     :current_session, :logged_in?
       prepend_before_action :guard_browser_rp_unsafe_request!
 
-      layout "base/app/application"
+      layout "base/app/inertia"
+      inertia_share chrome: -> { surface_chrome }
+      inertia_share clear_history: -> { session[:inertia_clear_history] == true }
 
       authorize :user, through: :current_policy_user
       authorize :actor, through: :current_actor
       rescue_from ApplicationError, with: :handle_application_error
       rescue_from BaseZenithIdentityResolver::DependencyUnavailable, with: :render_base_zenith_identity_unavailable
+      rescue_from BaseZenithIdentityResolver::WithdrawalRequired, with: :render_late_withdrawal_refusal
       rescue_from ::Oidc::AcmeServiceOrigin::ConfigurationUnavailable, with: :render_oidc_authority_unavailable
       rescue_from ActionController::InvalidCrossOriginRequest, with: :handle_csrf_failure
       rescue_from ActionPolicy::Unauthorized, with: :handle_authorization_error
@@ -63,21 +67,19 @@ module Base
       # NOTE: Order matters (dependencies rely on this sequence)
       # Layer order: explicit RateLimit -> CurrentContext -> Preference -> AuthN ->
       # CurrentActor -> effect reflection -> Verification -> AuthZ
-      # Existing jump-return handling runs before rate limiting; keep that order
-      # for this extraction and review the risk in a follow-up lifecycle PR.
-      before_action :verify_jump_return_rt!, if: :jump_return_rt_request?
       # Surface-wide default web request limit (defense-in-depth baseline).
       # RateLimit stays an effect-free helper; the limit and its numeric
       # value are declared here on the inheriting controller.
-      rate_limit(
+      rate_limit_with_required_counter(
+        required_for: -> { (is_a?(BaseFapiSignEntry) && action_name == "create") || is_a?(BaseFapiCallback) },
         to: 300,
         within: 1.minute,
         by: -> { request.remote_ip },
         scope: "base_app_default_web",
         name: "default_web",
-        store: rate_limit_store,
         with: -> { render_rate_limited(retry_after: 60) },
       )
+      before_action :verify_jump_return_rt!, if: :jump_return_rt_request?
       before_action :set_current_context
       before_action :reset_flash
       # Preference transport and request-local context must run before Actor hydration.
@@ -113,7 +115,7 @@ module Base
 
         case state.rp_session
         when RpBaseAppSession
-          BaseZenithIdentityResolver.call(access_state: state, surface: :app)
+          resolve_base_app_identity(state)
         else
           raise ActiveRecord::RecordNotFound, "Base APP identity has no recognized session binding"
         end
@@ -123,14 +125,31 @@ module Base
 
       def resolve_rp_cell_access(access_token)
         state = super
-        BaseZenithIdentityResolver.call(access_state: state, surface: :app) if state.status == :valid
+        resolve_base_app_identity(state) if state.status == :valid
         state
       rescue BaseZenithIdentityResolver::WithdrawalRequired
-        @current_rp_authentication_payload = nil
+        clear_browser_rp_cookies!
         withdrawal_required_browser_rp_access
       rescue BaseZenithIdentityResolver::LoginBlocked
         @current_rp_authentication_payload = nil
         invalid_browser_rp_access
+      end
+
+      def render_late_withdrawal_refusal
+        clear_browser_rp_cookies!
+        render_browser_rp_withdrawal_required!
+      end
+
+      def resolve_base_app_identity(state)
+        return BaseZenithIdentityResolver.call(access_state: state, surface: :app) unless request.get? || request.head?
+
+        if state.equal?(@resolved_base_app_access_state)
+          return @resolved_base_app_identity
+        end
+
+        @resolved_base_app_identity = BaseZenithIdentityResolver.call(access_state: state, surface: :app)
+        @resolved_base_app_access_state = state
+        @resolved_base_app_identity
       end
 
       def render_oidc_authority_unavailable
@@ -182,8 +201,6 @@ module Base
         target = resolve_step_up_pt(params[:pt]) if target.nil?
         target.is_a?(String) && %r{\A/secret_issuances(?:/|\?|\z)}.match?(target)
       end
-
-      def step_up_challenge_layout = "base/app/application"
 
       def require_authenticity_token_for_unsafe_request!
         return unless protect_against_forgery?
@@ -269,7 +286,7 @@ module Base
 
       def rp_callback_path = base_app_oidc_callback_path
 
-      def rp_interruption_path = base_app_sign_interruption_path(ri: params[:ri])
+      def rp_interruption_path(**) = base_app_sign_interruption_path(ri: params[:ri], **)
 
       def rp_sign_path(**) = base_app_sign_show_path(**)
 
@@ -279,15 +296,11 @@ module Base
 
       def rp_root_path(**) = base_app_root_path(**)
 
-      def rp_sign_out_component = "base/app/sign_outs/edit"
-
       def rp_sign_out_completed_description = t("base.app.sign_out.completed_description")
 
       def rp_sign_out_unavailable_after_local_description = t("base.app.sign_out.unavailable_after_local_description")
 
       def account_navigation_sign_in_path(**) = base_app_sign_show_path(**)
-
-      def account_navigation_sign_out_path(**) = new_base_app_sign_out_path(**)
 
       def actor_verification_path(**args)
         base_app_verification_path(**args)

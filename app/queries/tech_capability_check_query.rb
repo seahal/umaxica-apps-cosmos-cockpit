@@ -29,6 +29,8 @@ class TechCapabilityCheckQuery
         next Decision.new(authenticated: false, allowed: false) unless operator
         next Decision.new(authenticated: false, allowed: false) unless
           secure_string_equal?(OidcSubject.for(operator, resource_type: RESOURCE_TYPE), subject)
+        next Decision.new(authenticated: false, allowed: false) unless
+          operator.access_enabled? && !operator.access_token_stale_for_administrative_lock?(verification.claims)
 
         Decision.new(authenticated: true, allowed: operator.capability?(OperatorCapabilityGrant::TECH_ACCESS))
       end

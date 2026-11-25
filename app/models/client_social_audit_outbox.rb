@@ -5,6 +5,8 @@ class ClientSocialAuditOutbox < AppZenithRecord
                 :provider_subject_digest, :event_name, :occurred_at, :released_at
 
   validates :event_uuid, uniqueness: true
+  validates :operation_ref, uniqueness: { conditions: -> { where(event_name: "linked") } },
+                            if: -> { event_name == "linked" }
   validates :event_uuid, :operation_ref, :owner_ref, :identity_ref, :occurred_at,
             :provider_subject_digest, presence: true
   validates :provider, inclusion: { in: ClientExternalIdentity::PROVIDERS }
@@ -18,7 +20,7 @@ class ClientSocialAuditOutbox < AppZenithRecord
 
   public_class_method :subject_digest_for
 
-  def self.record!(identity:, owner:, event_name:)
+  def self.record!(identity:, owner:, event_name:, operation_ref: nil)
     unless lease_connection.transaction_open?
       raise ArgumentError, "Social audit requires the Source Zenith transaction"
     end
@@ -31,9 +33,14 @@ class ClientSocialAuditOutbox < AppZenithRecord
       raise ArgumentError, "Social audit event must match the committed binding state"
     end
 
+    if operation_ref && (event_name != "linked" || !operation_ref.is_a?(String) ||
+        !/\A[A-Za-z0-9_-]{#{PublicId::GENERATION_SIZE}}\z/o.match?(operation_ref))
+      raise ArgumentError, "A settings operation reference requires a linked event and an attempt public ID"
+    end
+
     occurred_at = database_now
     create!(
-      event_uuid: SecureRandom.uuid, operation_ref: identity.id.to_s,
+      event_uuid: SecureRandom.uuid, operation_ref: operation_ref || identity.id.to_s,
       owner_ref: owner.public_id, identity_ref: identity.id.to_s,
       provider: identity.provider,
       provider_subject_digest: subject_digest_for(provider: identity.provider, subject: identity.subject),

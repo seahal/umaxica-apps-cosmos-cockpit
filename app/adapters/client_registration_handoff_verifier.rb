@@ -24,11 +24,13 @@ class ClientRegistrationHandoffVerifier
     "credential" => (COMMON_CLAIMS + %w(reg mth cid cpk cal cnt uv be bs trn aag)).freeze,
     "cancellation" => (COMMON_CLAIMS + %w(reg)).freeze,
   }.freeze
+  SOCIAL_START_CLAIMS = (CLAIMS.fetch("start") + %w(piss paud)).sort.freeze
   TOKEN_TYPES = {
     "start" => "registration-start+jwt",
     "credential" => "registration-credential+jwt",
     "cancellation" => "registration-cancel+jwt",
   }.freeze
+  BOOLEAN_VALUES = [true, false].freeze
   FORBIDDEN_HEADERS = %w(crit jku jwk x5u x5c zip).freeze
   METHODS = ClientRegistrationCompletionMethod::IDS.keys.freeze
   BASE64URL = /\A[A-Za-z0-9_-]+\z/
@@ -68,12 +70,19 @@ class ClientRegistrationHandoffVerifier
     return invalid("kid") unless lookup.found?
 
     claims, = JWT.decode(token, lookup.key, true, decode_options)
+    validate_authenticated_claims(claims)
+  rescue JWT::DecodeError, OpenSSL::PKey::PKeyError, ArgumentError, TypeError
+    invalid("decode")
+  end
+
+  # The caller must first authenticate the complete message with the pinned peer key.
+  def validate_authenticated_claims(claims)
+    return invalid("issuer") unless claims.is_a?(Hash) && claims["iss"] == issuer
+
     failure = failed_claim_check(claims)
     return invalid(failure) if failure
 
     Result.new(status: :verified, claims: claims.freeze, reason: nil)
-  rescue JWT::DecodeError, OpenSSL::PKey::PKeyError, ArgumentError, TypeError
-    invalid("decode")
   end
 
   private
@@ -87,13 +96,22 @@ class ClientRegistrationHandoffVerifier
 
   def decode_options
     {
-      algorithms: [ALGORITHM], verify_expiration: true, leeway: 0, verify_not_before: false, verify_iat: false,
-      verify_iss: true, iss: issuer, verify_aud: true, aud: audience,
+      algorithms: [ALGORITHM],
+      verify_expiration: true,
+      leeway: 0,
+      verify_not_before: false,
+      verify_iat: false,
+      verify_iss: true,
+      iss: issuer,
+      verify_aud: true,
+      aud: audience,
     }
   end
 
   def failed_claim_check(claims)
-    return "claim_set" unless claims.is_a?(Hash) && claims.keys.sort == CLAIMS.fetch(kind).sort
+    social = ClientRegistrationSocialProof::PROFILES.key?(claims["mth"])
+    expected_keys = (kind == "start" && social) ? SOCIAL_START_CLAIMS : CLAIMS.fetch(kind).sort
+    return "claim_set" unless claims.keys.sort == expected_keys
     return "aud" unless claims["aud"] == audience
     return "lifetime" unless valid_lifetime?(claims)
     return "jti" unless claims["jti"].is_a?(String) && JTI_FORMAT.match?(claims["jti"])
@@ -120,6 +138,9 @@ class ClientRegistrationHandoffVerifier
       claims["idf"].length <= MAX_IDENTIFIER_LENGTH
     return "prf" unless claims["prf"].is_a?(Integer) && claims["prf"] <= claims["iat"] + CLOCK_SKEW_LEEWAY_SECONDS
     return "bdt" unless claims["bdt"].is_a?(String) && BIRTHDATE_FORMAT.match?(claims["bdt"])
+    if ClientRegistrationSocialProof::PROFILES.key?(claims["mth"]) && !ClientRegistrationSocialProof.from_claims(claims)
+      return "social_proof"
+    end
 
     nil
   end
@@ -138,7 +159,7 @@ class ClientRegistrationHandoffVerifier
     return "cpk" unless base64url_within?(claims["cpk"], MAX_PUBLIC_KEY_BYTES)
     return "cal" unless claims["cal"].is_a?(Integer)
     return "cnt" unless claims["cnt"].is_a?(Integer) && claims["cnt"] >= 0
-    return "flags" unless %w(uv be bs).all? { |flag| [true, false].include?(claims[flag]) }
+    return "flags" unless %w(uv be bs).all? { |flag| BOOLEAN_VALUES.include?(claims[flag]) }
     return "trn" unless valid_transports?(claims["trn"])
     return "aag" unless claims["aag"].is_a?(String) && AAGUID_FORMAT.match?(claims["aag"])
 

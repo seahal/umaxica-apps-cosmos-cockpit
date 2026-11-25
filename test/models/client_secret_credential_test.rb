@@ -38,6 +38,29 @@ class ClientSecretCredentialTest < ActiveSupport::TestCase
     assert_nil second.claim_sign_in_flow_ref
   end
 
+  test "authentication consumes its Secret and records the source audit once" do
+    credential = client_secret_credentials(:one)
+    client = credential.client
+    secret = SecureRandom.base58(32)
+    now = Client.database_now
+    ClientSecretCredential.where(id: credential.id).update_all(
+      password_digest: Argon2::Password.create(secret), confirmed_at: now - 1.second,
+    )
+    operation_id = SecureRandom.uuid
+    attributes = { client:, secret:, authorization_ref: PublicId.generate, ceremony_id: 123, operation_id:,
+                   expires_at: now + 1.minute }
+
+    client.with_lock do
+      assert credential.consume_for_authentication!(**attributes)
+      assert_not credential.consume_for_authentication!(**attributes)
+    end
+
+    assert_operator credential.reload.consumed_at, :>=, now
+    assert_equal credential.consumed_at, credential.discard_at
+    assert_equal %w(secret.claimed secret.consumed secret.discarded),
+                 ClientSecretAuditOutbox.where(operation_ref: operation_id).order(:event_name).pluck(:event_name)
+  end
+
   test "name accepts 254 and 255 characters and rejects 256 missing and empty values" do
     credential = client_secret_credentials(:one)
     [254, 255].each do |length|

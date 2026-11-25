@@ -246,6 +246,22 @@ class RateLimitTest < ActionDispatch::IntegrationTest
     assert_empty offenders, "production rate_limit declarations missing explicit store:\n#{offenders.join("\n")}"
   end
 
+  test "all 26 owner API controllers declare an explicit rate limit" do
+    owner_api_files =
+      Rails.root.glob("app/controllers/base/{app,org}/api/v0/**/*.rb").select do |path|
+        path.read.include?("include ::AvatarAuthorityApiEndpoint")
+      end
+
+    assert_equal 26, owner_api_files.size
+
+    offenders =
+      owner_api_files.filter_map do |path|
+        path.relative_path_from(Rails.root).to_s if rate_limit_call_sources(path).empty?
+      end
+
+    assert_empty offenders, "owner API controllers without rate_limit declarations:\n#{offenders.join("\n")}"
+  end
+
   test "rate limit redis url has no localhost fallback" do
     config_content =
       Rails.root.glob("config/environments/*.rb").map(&:read).join("\n")

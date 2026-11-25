@@ -13,7 +13,11 @@ class Tech::Org::RootsControllerTest < ActionDispatch::IntegrationTest
     get tech_org_root_path(ri: "jp")
 
     assert_response :success
-    assert_select "h1", I18n.t("tech.org.roots.heading")
+    page = JSON.parse(css_select("script[data-page='app']").sole.text)
+
+    assert_equal "tech/org/roots/index", page.fetch("component")
+    assert_equal I18n.t("tech.org.roots.heading"), page.dig("props", "heading")
+    assert_nil page.dig("props", "chrome", "account_navigation")
     assert_select 'a[href="/sign"]', count: 0
   end
 end

@@ -57,6 +57,7 @@ require_relative "../lib/jit_security_active_record_encryption_key_provider"
 require_relative "../lib/realm_identifier_encryption_key_provider"
 require_relative "../lib/app_config_loader"
 require_relative "../lib/request_body_size_limit"
+require_relative "../lib/base_sign_response_cache_control"
 require_relative "../lib/credential_deletion_finalizer"
 require_relative "../lib/trusted_forwarded_headers"
 require_relative "../lib/umaxica/test_environment/database_safety"
@@ -142,17 +143,17 @@ module Jit
       required: Rails.env.production?,
     )
     config.action_dispatch.trusted_proxies = trusted_proxies
-    config.middleware.insert_before(
-      ActionDispatch::RemoteIp,
-      TrustedForwardedHeaders,
-      trusted_proxies: trusted_proxies,
-    )
     # Reject oversized JSON before Rails parameter parsing can read an unbounded request body.
     # Multipart and other upload content types retain their existing, separate limits.
     config.middleware.insert_after(ActionDispatch::RequestId, RequestBodySizeLimit)
     # Outside ShowExceptions so a confirmed credential deletion survives an exception response.
     config.middleware.insert_before(ActionDispatch::ShowExceptions, CredentialDeletionFinalizer)
     config.x.boot_config = AppConfigLoader.load!
+    config.middleware.insert_before(0, BaseSignResponseCacheControl, hosts: config.x.boot_config.fetch(:hosts))
+    # Strip proxy metadata before any middleware, including Host Authorization and SSL, can use it.
+    config.middleware.insert_before(0, TrustedForwardedHeaders, trusted_proxies: trusted_proxies)
+    # Apply after all Railtie additions so even middleware prepended later cannot see raw headers.
+    config.middleware.move_before(0, TrustedForwardedHeaders)
     # No processor delivery adapter is enabled until its authenticated request/receipt
     # contract is implemented. The empty registry is intentionally fail-closed: a notification
     # cannot become NOTIFIED merely because a processor key exists.

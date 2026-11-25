@@ -8,12 +8,16 @@ require "test_helper"
 # The switch is only worth having if it fails closed and if it runs before everything it is supposed
 # to protect, so both properties are asserted directly rather than inferred from a status code.
 class FqdnAvailabilityGateTest < ActionDispatch::IntegrationTest
+  self.fixture_table_names = []
+
   # Rate-limit counters are a NullStore by default in test so unrelated tests
   # cannot accumulate them; this file asserts real limiting behavior, so it
   # opts into a deterministic MemoryStore.
   rate_limit_counters!
 
   setup do
+    [ClientStatus, ClientMfaStatus, ClientVisibility].each(&:ensure_defaults!)
+    ClientSecurityMode.find_or_create_by!(id: ClientSecurityMode::NORMAL)
     @host = configured_host(:base_service)
     @slot = FqdnAvailabilityRegistry.slot_for(@host)
     @flag = FqdnAvailabilityRegistry.flag_name_for(@slot)
@@ -146,14 +150,33 @@ class FqdnAvailabilityGateTest < ActionDispatch::IntegrationTest
     increments = 0
 
     store.stub(:increment, ->(*_args, **_options) { increments += 1 }) do
-      http_headers_1 = as_user_headers(@user, host: @host)
       get(
-        base_app_identity_url(ri: "jp", host: @host), headers: http_headers_1,
+        "/api/v0/avatar/app/avatars",
+        headers: host_headers(@host).merge("Accept" => "application/json"),
       )
     end
 
     assert_response :service_unavailable
     assert_equal 0, increments, "the rate limiter must not have counted a request it never saw"
+  end
+
+  test "the owner API rate limit allows 119 and 120 requests and refuses 121" do
+    Flipper.enable(@flag)
+    Rails.configuration.x.rate_limit.fetch(:store).clear
+    headers = host_headers(@host).merge("Accept" => "application/json")
+
+    119.times { get("/api/v0/avatar/app/avatars", headers:) }
+
+    assert_response :unauthorized, "119 requests are below the limit"
+
+    get("/api/v0/avatar/app/avatars", headers:)
+
+    assert_response :unauthorized, "the 120th request is at the limit"
+
+    get("/api/v0/avatar/app/avatars", headers:)
+
+    assert_response :too_many_requests, "the 121st request exceeds the limit"
+    assert_equal "60", response.headers["Retry-After"]
   end
 
   test "a disabled FQDN never reaches the controller action" do
@@ -240,8 +263,10 @@ class FqdnAvailabilityGateTest < ActionDispatch::IntegrationTest
 
   def gated_controllers
     controllers =
-      ObjectSpace.each_object(Class).select do |klass|
-        klass < ActionController::Base && klass.include?(FqdnAvailabilityGate)
+      [ActionController::Base, ActionController::API].flat_map do |base_class|
+        base_class.descendants.select do |klass|
+          klass.include?(FqdnAvailabilityGate)
+        end
       end
 
     assert_predicate controllers, :any?, "no controller includes the gate"

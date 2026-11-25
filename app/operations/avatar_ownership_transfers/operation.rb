@@ -10,10 +10,6 @@ module AvatarOwnershipTransfers
 
     private
 
-    def validate_step_up_context!(actor:, token:, evidence:)
-      raise AccessOpDataUnavailableError
-    end
-
     def verify_step_up!(actor:, token:, evidence:)
       return if StepUpEvidenceVerifier.call(evidence:, actor:, token:)
 

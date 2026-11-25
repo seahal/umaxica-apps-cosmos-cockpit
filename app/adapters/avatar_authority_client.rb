@@ -30,7 +30,7 @@ class AvatarAuthorityClient
     @surface = surface.to_s
     @resource_type = CLIENTS.fetch(@surface).fetch(1)
     base_origin = Rails.configuration.x.boot_config.fetch(:hosts).base_for_resource_type(@resource_type)
-    @base = OutboundHttp::LocalBackChannel.url("#{base_origin}/api/v0/avatar/#{surface}")
+    @public_base = "#{base_origin}/api/v0/avatar/#{surface}"
     @rp_session = rp_session
     @persona = persona.to_s
     @selection = selection
@@ -69,11 +69,11 @@ class AvatarAuthorityClient
     return [:unauthorized, nil, nil, nil] if rp_session.blank?
 
     token = issue_authority_token
-    url = "#{base}/selected-image"
+    url = "#{public_base}/selected-image"
 
     uri = URI.parse(url)
     connection = OutboundHttp::Connection.build(
-      url: uri, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT, require_https: OutboundHttp::LocalBackChannel.require_https?(url),
+      url: uri, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT, require_https: true,
     )
     response = connection.get(
       uri, request_selection_params, { "Authorization" => "Bearer #{token}" },
@@ -89,7 +89,7 @@ class AvatarAuthorityClient
     [:unauthorized, nil, nil, nil]
   end
 
-  def dashboard_identity = request(:get, "/dashboard-identity")
+  def dashboard_identity = request(:get, "/dashboard-identity", transport_base: public_base)
 
   def switcher_context = request(:get, "/switcher")
 
@@ -123,7 +123,9 @@ class AvatarAuthorityClient
 
   private
 
-  attr_reader :base, :persona, :selection, :surface, :rp_session, :resource_type
+  attr_reader :public_base, :persona, :selection, :surface, :rp_session, :resource_type
+
+  def base = OutboundHttp::LocalBackChannel.url(public_base)
 
   def request_selection_params
     return app_selection_params if surface == "app"
@@ -146,18 +148,24 @@ class AvatarAuthorityClient
     }
   end
 
-  def request(verb, path, params = {}, idempotency_key: nil, selection_params: request_selection_params)
+  def request(verb, path, params = {}, idempotency_key: nil, selection_params: request_selection_params,
+              transport_base: base)
     return Result.new(status: :unauthorized, data: nil, errors: {}) if rp_session.blank?
 
-    url = "#{base}#{path}"
+    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    url = "#{transport_base}#{path}"
     token = issue_authority_token
 
     uri = URI.parse(url)
+    require_https = OutboundHttp::LocalBackChannel.require_https?(url)
+    headers = { "Authorization" => "Bearer #{token}", "Accept" => "application/json" }
+    if Rails.env.development? && !require_https
+      headers["Host"] = uri.host
+      uri.host = "localhost"
+    end
     connection = OutboundHttp::Connection.build(
-      url: uri, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT, require_https: OutboundHttp::LocalBackChannel.require_https?(url),
+      url: uri, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT, require_https:,
     )
-    headers = { "Authorization" => "Bearer #{token}",
-                "Accept" => "application/json", }
     headers["Idempotency-Key"] = idempotency_key if idempotency_key
     params = params.merge(selection_params)
     response =
@@ -169,14 +177,36 @@ class AvatarAuthorityClient
           headers.merge("Content-Type" => "application/x-www-form-urlencoded"),
         )
       end
+    status = STATUSES.fetch(response.status.to_i, :dependency)
     body = response.body.present? ? JSON.parse(response.body) : {}
-    return Result.new(status: :dependency, data: nil, errors: {}) unless body.is_a?(Hash)
+    return dependency_failure("invalid_response", started_at) unless body.is_a?(Hash)
 
-    Result.new(status: STATUSES.fetch(response.status.to_i, :dependency), data: body, errors: body.fetch("errors", {}))
-  rescue Faraday::Error, JSON::ParserError, URI::InvalidURIError, OutboundHttp::Connection::InsecureEndpointError
-    Result.new(status: :dependency, data: nil, errors: {})
+    log_dependency_failure("http_status", started_at, http_status: response.status.to_i) if status == :dependency
+    Result.new(status:, data: body, errors: body.fetch("errors", {}))
+  rescue Faraday::TimeoutError
+    dependency_failure("timeout", started_at)
+  rescue Faraday::ConnectionFailed
+    dependency_failure("connection_failed", started_at)
+  rescue JSON::ParserError
+    dependency_failure("invalid_response", started_at)
+  rescue Faraday::Error, URI::InvalidURIError, OutboundHttp::Connection::InsecureEndpointError
+    dependency_failure("request_failed", started_at)
   rescue BaseApiAuthorityTokenIssuer::InactiveRpSession
     Result.new(status: :unauthorized, data: nil, errors: {})
+  end
+
+  def dependency_failure(outcome, started_at)
+    log_dependency_failure(outcome, started_at)
+    Result.new(status: :dependency, data: nil, errors: {})
+  end
+
+  def log_dependency_failure(outcome, started_at, http_status: nil)
+    duration_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at) * 1000).round
+    Rails.logger.warn(
+      JitLogEvent.format(
+        "browser_rp.avatar_authority.failed", dependency: "domain-avatar", outcome:, duration_ms:, http_status:,
+      ),
+    )
   end
 
   def issue_authority_token

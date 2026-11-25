@@ -52,7 +52,12 @@ class BaseZenithIdentityResolver
     identity_binding = session.op_session_binding&.identity_binding
     validate_binding!(configuration, claims, session, identity_binding)
 
-    resolve_actor!(configuration, identity_binding.subject)
+    begin
+      resolve_actor!(configuration, identity_binding.subject, claims)
+    rescue WithdrawalRequired
+      session.revoke_for_sign_out!
+      raise
+    end
   rescue ActiveRecord::ConnectionNotEstablished, ActiveRecord::ConnectionTimeoutError => e
     raise DependencyUnavailable, "Base identity store is unavailable", cause: e
   end
@@ -107,9 +112,16 @@ class BaseZenithIdentityResolver
     refuse_identity! unless access_state.resource.disabled_at.nil?
   end
 
-  def resolve_actor!(configuration, subject)
+  def resolve_actor!(configuration, subject, claims)
     resource_type = configuration.fetch(:resource_type)
-    public_id = OidcSubject.public_id_from(subject, resource_type:)
+    subject_format =
+      if surface == :org
+        Operator::PUBLIC_ID_FORMAT
+      else
+        /\A[A-Za-z0-9_-]{#{PublicId::GENERATION_SIZE}}\z/o
+      end
+    plain_subject = subject.match?(subject_format)
+    public_id = plain_subject ? subject : OidcSubject.public_id_from(subject, resource_type:)
     refuse_identity! if public_id.blank?
 
     actor_class = configuration.fetch(:actor_class)
@@ -117,12 +129,17 @@ class BaseZenithIdentityResolver
       actor_class.uncached do
         actor = actor_class.find_by(public_id:)
         refuse_identity! unless actor
-        refuse_identity! unless secure_string_equal?(OidcSubject.for(actor, resource_type:), subject)
+        expected_subject = plain_subject ? actor.public_id : OidcSubject.for(actor, resource_type:)
+        refuse_identity! unless secure_string_equal?(expected_subject, subject)
         if actor.deactivated?
-          raise WithdrawalRequired, "Base APP identity requires withdrawal" if surface == :app
+          raise WithdrawalRequired, "Base APP identity was deactivated" if surface == :app
 
           refuse_identity!
         end
+        unless actor.access_enabled? && !actor.access_token_stale_for_administrative_lock?(claims)
+          raise LoginBlocked, "Base identity access is administratively locked or stale"
+        end
+
         closing_operator = surface == :org && actor.closing? &&
           Operator::LOGIN_BLOCKED_STATUS_IDS.exclude?(actor.status_id)
         unless actor.login_allowed? || closing_operator

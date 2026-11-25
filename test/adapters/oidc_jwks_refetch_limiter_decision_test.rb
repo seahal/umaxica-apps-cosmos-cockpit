@@ -4,6 +4,8 @@
 require "test_helper"
 
 class OidcJwksRefetchLimiterDecisionTest < ActiveSupport::TestCase
+  self.fixture_table_names = []
+
   test "refetch decisions expose their state and successful cached outcome" do
     lease = OidcJwksRefetchLimiter::Decision.new(kind: :lease, outcome: nil, kids: [])
     window = OidcJwksRefetchLimiter::Decision.new(kind: :window, outcome: "ok", kids: ["kid-1"])

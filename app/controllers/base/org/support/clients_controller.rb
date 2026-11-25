@@ -10,7 +10,6 @@ module Base
       class ClientsController < Base::Org::ApplicationController
         include ::SurfaceInertiaPage
         include ::OrgAdministrationPage
-        include ::OrgAdminRelay
 
         AUTHENTICATION_MODE = :private
         REALM = "app"
@@ -25,18 +24,12 @@ module Base
 
         public
 
-        # R5-WU12: listed and decided by the org Support owner over HTTPS.
         def index
-          result = org_admin_result!(
-            org_admin_authority.get(
-              "/support/app/accounts",
-              { q: params[:q], page: params[:page] }.compact,
-            ),
-          )
-          return unless result
-
-          query = params[:q].presence
-          data = result.data
+          authorize!(Client, to: :index?, with: SupportClientPolicy)
+          query = admin_query
+          relation = Client.order(created_at: :desc, id: :desc)
+          relation = relation.where(public_id: query) if query
+          accounts, page, more = admin_paginate(relation)
           render inertia: "base/org/support/clients/index",
                  props: {
                    title: t("base.org.admin.clients.title"),
@@ -44,7 +37,7 @@ module Base
                    context: admin_context(realm: REALM),
                    columns: [t("base.org.admin.fields.public_id"), t("base.org.admin.fields.access_state"),
                              t("base.org.admin.fields.created_at"),],
-                   rows: data.fetch("accounts").map { |row| client_row(row) },
+                   rows: accounts.map { |row| client_row(account_data(row)) },
                    empty_message: t("base.org.admin.clients.empty"),
                    search: {
                      action: base_org_support_clients_path,
@@ -55,7 +48,7 @@ module Base
                      maxlength: OrgAdministrationPage::MAX_QUERY_LENGTH,
                    },
                    pagination: admin_pagination_links(
-                     page: data.fetch("page"), more: data["next_page"].present?,
+                     page:, more:,
                      path_builder: ->(number) { base_org_support_clients_path(q: query, page: number) },
                    ),
                    actions: [],
@@ -63,11 +56,14 @@ module Base
         end
 
         def show
-          result = org_admin_result!(org_admin_authority.get("/support/app/accounts/#{ERB::Util.url_encode(params.expect(:id))}"))
-          return unless result
-
-          data = result.data
-          account = data.fetch("account")
+          client = Client.find_by!(public_id: params.expect(:id))
+          authorize!(client, to: :show?, with: SupportClientPolicy)
+          count = OrgSupportRpSessionRevocation.active_count(target: client)
+          account = account_data(client).merge("active_sessions" => count)
+          data = {
+            "can_revoke_sessions" => allowed_to?(:revoke_sessions?, client, with: SupportClientPolicy),
+            "can_create_case" => allowed_to?(:create?, AppEnforcementCase.new, with: EnforcementCasePolicy),
+          }
           render inertia: "base/org/support/clients/show",
                  props: {
                    title: t("base.org.admin.clients.show_title", public_id: account.fetch("public_id")),
@@ -75,11 +71,28 @@ module Base
                    context: admin_context(realm: REALM),
                    fields: account_fields(account),
                    actions: client_actions(account.fetch("public_id"), data),
-                   sections: [enforcement_section(data["cases"])].compact,
+                   sections: [enforcement_section(enforcement_cases(client))].compact,
                  }
         end
 
         private
+
+        def account_data(client)
+          {
+            "public_id" => client.public_id,
+            "access_state" => client.access_state,
+            "created_at" => client.created_at&.iso8601,
+          }
+        end
+
+        def enforcement_cases(client)
+          return unless allowed_to?(:index?, AppEnforcementCase.new, with: EnforcementCasePolicy)
+
+          cases = AppEnforcementCase.where(principal_public_id: client.public_id).order(created_at: :desc).limit(20)
+          cases.map do |row|
+            { "public_id" => row.public_id, "kind" => row.kind, "state" => row.state }
+          end
+        end
 
         def no_store
           response.headers["Cache-Control"] = "private, no-store"

@@ -7,6 +7,10 @@ class AvatarGroupPolicy < ApplicationPolicy
     selected_owner_permission?("avatar.group.manage")
   end
 
+  def index_organization?
+    organization_groups_allowed?(record)
+  end
+
   def show?
     same_selected_account? && owner_permission?(record, "avatar.group.manage")
   end
@@ -24,27 +28,37 @@ class AvatarGroupPolicy < ApplicationPolicy
   end
 
   relation_scope do |relation|
-    surface = group_surface
-    selection = Actor.selection
-    account_public_id = selection.account_public_id
-    collective_public_id = selection.collective_public_id
-    next relation.none unless selected_owner_permission?("avatar.group.manage")
+    next relation.none unless index?
 
+    groups_owned_by(relation, Actor.selection.collective_public_id)
+  end
+
+  relation_scope :organization do |relation, organization:|
+    next relation.none unless organization_groups_allowed?(organization)
+
+    groups_owned_by(relation, organization.public_id)
+  end
+
+  private
+
+  def organization_groups_allowed?(organization)
+    organization.is_a?(Enterprise) && group_surface == "app" && permission_for(
+      surface: "app", collective_public_id: organization.public_id, permission: "avatar.group.manage",
+    )
+  end
+
+  def groups_owned_by(relation, collective_public_id)
+    surface = group_surface
     owner_group_ids = AvatarGroupOwnershipPeriodSource.current
-      .where(
-        owner_surface: surface,
-        owner_collective_public_id: collective_public_id,
-      )
+      .where(owner_surface: surface, owner_collective_public_id: collective_public_id)
       .select(:avatar_group_id)
 
     relation.where(
       account_surface: surface,
-      account_public_id: account_public_id,
+      account_public_id: Actor.selection.account_public_id,
       id: owner_group_ids,
     )
   end
-
-  private
 
   def same_selected_account?
     surface = group_surface

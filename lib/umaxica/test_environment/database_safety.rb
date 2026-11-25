@@ -17,7 +17,7 @@ module Umaxica
       # It is never read from the environment: an exported variable must not be able to redirect
       # a destructive test preparation (user decision 2026-10-19). `db` is compose.yaml's
       # POSTGRES_DB, the administration database that is never itself a test target.
-      TEST_HOST = "primary"
+      TEST_HOST = File.expand_path("../../../tmp/pg", __dir__).freeze
       TEST_PORT = 5432
       TEST_USER = "root"
       ADMIN_DATABASE = "db"
@@ -36,6 +36,19 @@ module Umaxica
           validate_configuration!(configuration)
         end
         true
+      end
+
+      def report(configurations: nil, environment: ENV, rails_environment: Rails.env)
+        verify!(configurations:, environment:, rails_environment:)
+        effective_configurations = configurations || effective_test_configurations
+        effective_configurations.map do |configuration|
+          {
+            name: configuration.name,
+            database: configuration.database,
+            host: configuration.configuration_hash[:host],
+            port: configuration.configuration_hash[:port],
+          }
+        end
       end
 
       # Verify the database catalog before a test preparation task mutates any schema. The

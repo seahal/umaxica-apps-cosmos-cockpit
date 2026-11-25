@@ -10,11 +10,8 @@ class LayoutTitleContractTest < ActiveSupport::TestCase
   self.fixture_table_names = []
 
   CANONICAL_LAYOUTS = {
-    "app/views/layouts/base/app/application.html.erb" => "APP",
     "app/views/layouts/base/app/inertia.html.erb" => "APP",
-    "app/views/layouts/base/com/application.html.erb" => "COM",
     "app/views/layouts/base/com/inertia.html.erb" => "COM",
-    "app/views/layouts/base/org/application.html.erb" => "ORG",
     "app/views/layouts/base/org/inertia.html.erb" => "ORG",
   }.freeze
 
@@ -37,7 +34,7 @@ class LayoutTitleContractTest < ActiveSupport::TestCase
   end
 
   test "Tech operational layout keeps its distinct brand label" do
-    path = "app/views/layouts/tech/org/application.html.erb"
+    path = "app/views/layouts/tech/org/inertia.html.erb"
     contents = Rails.root.join(path).read
 
     assert_includes contents, %(site: "\#{ENV.fetch("BRAND_NAME").upcase} (TECH ORG)"),
@@ -87,8 +84,8 @@ class LayoutTitleContractTest < ActiveSupport::TestCase
   end
 
   test "canonical layout roots remain constrained to the current surfaces" do
-    assert_predicate Rails.root.join("app/views/layouts/base/app/application.html.erb"), :exist?
-    assert_predicate Rails.root.join("app/views/layouts/tech/org/application.html.erb"), :exist?
+    assert_predicate Rails.root.join("app/views/layouts/base/app/inertia.html.erb"), :exist?
+    assert_predicate Rails.root.join("app/views/layouts/tech/org/inertia.html.erb"), :exist?
 
     %w(auth visa core palm warp edit info news help docs guid).each do |removed_root|
       assert_empty Rails.root.glob("app/views/layouts/#{removed_root}/**/*")

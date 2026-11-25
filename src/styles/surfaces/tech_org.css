@@ -1,0 +1,22 @@
+/*
+ * Stylesheet for the tech/org FQDN.
+ *
+ * One trust boundary links exactly one of these files and nothing else, so a rule written for
+ * another surface cannot reach this one.
+ */
+@import "tailwindcss" source(none);
+@import "../theme.css";
+@import "../base.css";
+@import "../base_family.css";
+
+@plugin "@tailwindcss/typography";
+@plugin "@tailwindcss/forms";
+@plugin "tailwindcss-react-aria-components";
+
+@source "../../pages/tech/org";
+@source "../../layouts";
+@source "../../components";
+
+:root {
+  --ui-tint: var(--color-green-500);
+}

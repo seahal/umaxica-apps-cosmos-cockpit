@@ -16,8 +16,9 @@ class BaseOrgIdentityOwnerEndpointsTest < ActionDispatch::IntegrationTest
   test "selection and standing reject an invalid Governance bearer without disclosing actor data" do
     before = @operator.reload.attributes
     before_selections = RpBaseOrgSessionSelection.count
+    wrong_issuer_origin = Oidc::AcmeServiceOrigin.from(@host, default_scheme: "https")
     [base_org_api_v0_identity_selection_path, base_org_api_v0_identity_standing_path].each do |path|
-      assertion = OidcClientAssertionJwt.issue(client_id: "base-org-ww", token_url: "https://#{@host}#{path}")
+      assertion = OidcClientAssertionJwt.issue(client_id: "base-org-ww", issuer_origin: wrong_issuer_origin)
       get path, headers: { "X-Client-Assertion" => assertion, "Authorization" => "Bearer untrusted-input" }
 
       assert_response :unauthorized
@@ -31,7 +32,8 @@ class BaseOrgIdentityOwnerEndpointsTest < ActionDispatch::IntegrationTest
   test "missing malformed replayed and wrong-audience assertion inputs never yield owner data" do
     selection = base_org_api_v0_identity_selection_path
     standing = base_org_api_v0_identity_standing_path
-    assertion = OidcClientAssertionJwt.issue(client_id: "base-org-ww", token_url: "https://#{@host}#{selection}")
+    wrong_issuer_origin = Oidc::AcmeServiceOrigin.from(@host, default_scheme: "https")
+    assertion = OidcClientAssertionJwt.issue(client_id: "base-org-ww", issuer_origin: wrong_issuer_origin)
     [[selection, {}], [selection, { "X-Client-Assertion" => "invalid" }],
      [standing, { "X-Client-Assertion" => assertion }], [selection, { "X-Client-Assertion" => assertion }],
      [selection, { "X-Client-Assertion" => assertion }],].each do |path, headers|

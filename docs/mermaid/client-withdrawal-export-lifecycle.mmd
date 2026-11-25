@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> requested: authorized export request
+    requested --> generating: worker claims request
+    generating --> ready: commit encrypted file
+    generating --> failed: document exceeds size limit
+    requested --> withdrawn: lose eligibility
+    generating --> withdrawn: lose eligibility
+    ready --> withdrawn: lose eligibility and remove file
+    failed --> [*]
+    withdrawn --> [*]

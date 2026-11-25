@@ -34,7 +34,7 @@ module Base
 
       prepend_before_action :enforce_fqdn_availability!
 
-      layout "base/com/application"
+      layout "base/com/inertia"
 
       allow_browser versions: :modern
 

@@ -71,6 +71,39 @@ class ClientPasskeyTest < ActiveSupport::TestCase
     assert_not StepUpBootstrapEligibilityQuery.call(actor: actor)
   end
 
+  test "settings removal deletes the signed credential record with its passkey" do
+    @passkey.save!
+    @user.reload
+
+    assert_predicate @user, :mfa_status_active?
+
+    signed_record = ClientPasskeyCredentialRecord.create!(
+      client_passkey: @passkey, credential_record_jwt: "signed fixture",
+      credential_record_digest: Digest::SHA256.hexdigest("signed fixture"), version: 1,
+      created_at: ClientPasskey.database_now,
+    )
+    ClientPasskey.transaction(requires_new: true) do
+      @user.lock!
+      @passkey.lock!
+      @passkey.destroy_for_settings!(owner: @user)
+
+      assert_predicate @user, :mfa_status_unconfigured?
+      raise ActiveRecord::Rollback
+    end
+
+    assert_predicate @user.reload, :mfa_status_active?
+    assert ClientPasskey.exists?(@passkey.id)
+    assert ClientPasskeyCredentialRecord.exists?(signed_record.id)
+
+    @user.with_lock do
+      ClientPasskey.lock.find(@passkey.id).destroy_for_settings!(owner: @user)
+    end
+
+    assert_predicate @user.reload, :mfa_status_unconfigured?
+    assert_not ClientPasskey.exists?(@passkey.id)
+    assert_not ClientPasskeyCredentialRecord.exists?(signed_record.id)
+  end
+
   test "validation accepts the tenth Passkey and refuses the eleventh for one user" do
     owner = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL)
     9.times do |index|

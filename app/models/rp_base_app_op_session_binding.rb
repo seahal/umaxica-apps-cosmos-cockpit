@@ -1,7 +1,11 @@
 # typed: false
 # frozen_string_literal: true
 
+require "digest"
+
 class RpBaseAppOpSessionBinding < RpBaseAppRecord
+  include RpBaseOpSidLock
+
   self.table_name = "rp_op_session_bindings"
 
   CELL = RpCellBinding.fetch("rp_base_app")

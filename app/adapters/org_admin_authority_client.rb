@@ -54,9 +54,7 @@ class OrgAdminAuthorityClient
     token = BaseApiAuthorityTokenIssuer.issue(rp_session:, audience_resource_type: resource_type)
 
     uri = URI.parse(url)
-    connection = OutboundHttp::Connection.build(
-      url: uri, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT, require_https: OutboundHttp::LocalBackChannel.require_https?(url),
-    )
+    require_https = OutboundHttp::LocalBackChannel.require_https?(url)
     headers = {
       "Authorization" => "Bearer #{token}",
       "Accept" => "application/json",
@@ -64,6 +62,13 @@ class OrgAdminAuthorityClient
       "X-Browser-Ip" => browser_request.remote_ip.to_s,
       "X-Browser-User-Agent" => browser_request.user_agent.to_s,
     }.merge(extra_headers)
+    if Rails.env.development? && !require_https
+      headers["Host"] = uri.host
+      uri.host = "localhost"
+    end
+    connection = OutboundHttp::Connection.build(
+      url: uri, open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT, require_https:,
+    )
     response =
       if verb == :get
         connection.get(uri, params, headers)

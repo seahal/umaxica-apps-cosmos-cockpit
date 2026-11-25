@@ -77,6 +77,10 @@
   --ui-border: var(--color-zinc-300);
   --ui-control-border: var(--color-zinc-500);
   --ui-overlay-border: var(--color-zinc-700);
+  --ui-fill: rgb(24 24 27 / 6%);
+  --ui-fill-hover: rgb(24 24 27 / 12%);
+  --ui-press: rgb(24 24 27 / 4%);
+  --ui-card-shadow: none;
   --ui-error: var(--color-red-700);
   --ui-ring: var(--color-blue-600);
 
@@ -111,6 +115,10 @@
     --ui-border: var(--color-zinc-700);
     --ui-control-border: var(--color-zinc-400);
     --ui-overlay-border: var(--color-zinc-400);
+    --ui-fill: rgb(244 244 245 / 10%);
+    --ui-fill-hover: rgb(244 244 245 / 18%);
+    --ui-press: rgb(255 255 255 / 6%);
+    --ui-card-shadow: none;
     --ui-error: var(--color-red-400);
     --ui-ring: var(--color-blue-400);
 
@@ -160,6 +168,13 @@
   --color-danger: var(--ui-danger);
   --color-danger-hover: var(--ui-danger-hover);
   --color-danger-fg: var(--ui-danger-fg);
+
+  /* Neutral translucent fills for icon buttons, chips and pressed rows. */
+  --color-fill: var(--ui-fill);
+  --color-fill-hover: var(--ui-fill-hover);
+  --color-press: var(--ui-press);
+
+  --shadow-card: var(--ui-card-shadow);
 }
 
 /*

@@ -1,6 +1,7 @@
-import { createInertiaApp, router, type ResolvedComponent } from "@inertiajs/react";
+import { createInertiaApp, http, router, type ResolvedComponent } from "@inertiajs/react";
 
 import SurfaceLayout from "@/layouts/SurfaceLayout";
+import { csrfToken } from "@/lib/csrf";
 import { handleStepUpChallenge } from "@/lib/step_up_challenge";
 import { applyTheme, readThemeCookie, watchThemeCookie } from "@/lib/theme";
 
@@ -158,6 +159,23 @@ function keepDocumentThemeInStep(): void {
   void readThemeCookie().then(applyTheme);
   watchThemeCookie(applyTheme);
 }
+
+
+/**
+ * Sends the Rails CSRF token on every same-origin Inertia request.
+ *
+ * The server does not issue inertia_rails' `XSRF-TOKEN` cookie, because its fixed name cannot carry
+ * the `__Host-` prefix. The token comes from the `csrf-token` meta tag the layout renders instead.
+ */
+http.onRequest((config) => {
+  const token = csrfToken();
+  const headers = config.headers ?? {};
+  const alreadySet = Object.keys(headers).some((name) => name.toLowerCase() === "x-csrf-token");
+  if (token && !alreadySet && new URL(config.url, window.location.href).origin === window.location.origin) {
+    config.headers = { ...headers, "X-CSRF-Token": token };
+  }
+  return config;
+});
 
 /** The exact options every surface boots with. Exported so a test can name the shape it asserts. */
 export type SurfaceInertiaAppOptions = {

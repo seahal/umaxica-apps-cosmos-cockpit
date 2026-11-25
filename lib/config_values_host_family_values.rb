@@ -6,6 +6,8 @@ module ConfigValues
       :base_service,
       :base_corporate,
       :base_staff,
+      :exit_service,
+      :exit_staff,
       :visa_service,
       :visa_staff,
       :tech_staff,
@@ -45,6 +47,8 @@ class << ConfigValues::HostFamilyValues
       base_service: origin(env, base_key(env, "SERVICE"), production: production),
       base_corporate: origin(env, base_key(env, "CORPORATE"), production: production),
       base_staff: origin(env, base_key(env, "STAFF"), production: production),
+      exit_service: required_origin(env, "PUBLIC_EXIT_SERVICE_URL", production: production),
+      exit_staff: required_origin(env, "PUBLIC_EXIT_STAFF_URL", production: production),
     }
   end
 

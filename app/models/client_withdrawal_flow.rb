@@ -92,6 +92,7 @@ class ClientWithdrawalFlow < AppPrincipalRecord
     "CLOSING" => STATUS_MODEL::CLOSING,
     "DISCARDED" => STATUS_MODEL::DISCARDED,
     "RECOVERED" => STATUS_MODEL::RECOVERED,
+    "CANCELLED" => STATUS_MODEL::CANCELLED,
     "TERMINATED" => STATUS_MODEL::TERMINATED,
     "FAILED" => STATUS_MODEL::FAILED,
   }.freeze
@@ -99,10 +100,11 @@ class ClientWithdrawalFlow < AppPrincipalRecord
   STATUS_IDS = STATUSES.values.freeze
   TRANSITIONS = {
     STATUS_MODEL::NOTHING => [STATUS_MODEL::REQUESTED],
-    STATUS_MODEL::REQUESTED => [STATUS_MODEL::CLOSING, STATUS_MODEL::FAILED],
+    STATUS_MODEL::REQUESTED => [STATUS_MODEL::CLOSING, STATUS_MODEL::CANCELLED, STATUS_MODEL::FAILED],
     STATUS_MODEL::CLOSING => [STATUS_MODEL::DISCARDED, STATUS_MODEL::FAILED],
     STATUS_MODEL::DISCARDED => [STATUS_MODEL::RECOVERED, STATUS_MODEL::TERMINATED, STATUS_MODEL::FAILED],
     STATUS_MODEL::RECOVERED => [],
+    STATUS_MODEL::CANCELLED => [],
     STATUS_MODEL::TERMINATED => [],
     STATUS_MODEL::FAILED => [],
   }.freeze
@@ -112,6 +114,9 @@ class ClientWithdrawalFlow < AppPrincipalRecord
              inverse_of: :client_withdrawal_flows
   belongs_to :status,
              class_name: "ClientWithdrawalFlowStatus"
+  has_one :client_withdrawal_confirmation,
+          dependent: :restrict_with_error,
+          inverse_of: :client_withdrawal_flow
   has_many :client_withdrawal_flow_events,
            dependent: :delete_all,
            inverse_of: :client_withdrawal_flow

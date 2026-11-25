@@ -93,3 +93,24 @@ logout intent or redirect the browser when the current IdP session is absent, la
 header and with `Cache-Control: no-store`; JSON callers receive the corresponding `login_required`
 or `invalid_request` response. This preserves the boundary that an identifier does not grant
 authority and leaves the persisted session state unchanged.
+
+## Standalone RP ceremony rendering amendment (2026-11-19)
+
+Decided by the owner on 2026-11-19. The RP Sign entry, the Sign interruption page and the RP
+sign-out pages (confirmation, completion and unavailable) are server-rendered ERB documents in the
+shared `layouts/standalone_ceremony` layout. They do not use Inertia. The reason is portability:
+the same templates, layout and inline stylesheet are copied to the other Cosmos RP applications,
+and an Inertia page would also carry the React page, the surface layout and its props contract.
+Plain-text refusals (401, 403, 422 and 503 in this document and in the browser RP contract) keep
+their contract; only these three screens are HTML because each offers the user a legitimate next
+action.
+
+Sign-out previously relied on Inertia `clear_history` so that Back could not restore a signed-in
+page. The completion response, and the unavailable response after the local session was committed,
+now send `Clear-Site-Data: "cache", "storage"`: `cache` drops HTTP and back/forward cache entries,
+and `storage` drops origin storage, including the key that encrypts Inertia history state. The
+session flag `inertia_clear_history` is still set, so the next Inertia page also clears its history.
+Cookies are not listed because RP credential cookies are already cleared explicitly and preference
+cookies must survive sign-out. Browser verification that Back after sign-out does not show a
+signed-in page is part of the acceptance for this change.
+

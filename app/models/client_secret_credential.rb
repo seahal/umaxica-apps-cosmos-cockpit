@@ -182,6 +182,38 @@ class ClientSecretCredential < AppZenithRecord
     @management_revocation_write = false
   end
 
+  # The verified machine request supplies an Auth-owned ceremony ID and a public
+  # authorization transaction reference. The Client lock precedes this row lock.
+  def consume_for_authentication!(client:, secret:, authorization_ref:, ceremony_id:, operation_id:, expires_at:)
+    with_lock do
+      at = Client.database_now
+      return false unless at < expires_at && client.id == client_id && client.sign_in_allowed? &&
+        available_at?(at:) && matches_secret?(secret)
+
+      at = Client.database_now
+      return false unless at < expires_at && available_at?(at:)
+
+      @authentication_consumption_write = true
+      self.claimed_at = at
+      self.claim_operation_id = operation_id
+      self.claim_sign_in_flow_ref = authorization_ref
+      self.claim_ceremony_session_id = ceremony_id
+      self.consumed_at = at
+      self.discard_at = at
+      self.purge_eligible_at = at + ClientSecretLifetimesValue.purge_delay
+      context = ActorValuesContext.empty.with(subject: client, actor_type: :client, tld: :app, surface: :sign)
+      %w(secret.claimed secret.consumed secret.discarded).each do |event_name|
+        ClientSecretAuditOutbox.record!(
+          actor_context: context, client_ref: client.public_id, credential_ref: public_id,
+          operation_ref: operation_id, occurred_at: at, event_name:,
+        )
+      end
+      save!
+    end
+  ensure
+    @authentication_consumption_write = false
+  end
+
   def available_at?(at:)
     confirmed_at.present? && claimed_at.nil? && claim_operation_id.nil? &&
       revoked_at.nil? && accessible?(at)
@@ -208,8 +240,9 @@ class ClientSecretCredential < AppZenithRecord
     return unless persisted?
 
     attribute = name.to_s
-    if %w(claimed_at claim_operation_id claim_sign_in_flow_ref claim_ceremony_session_id consumed_at)
-        .include?(attribute)
+    if !@authentication_consumption_write &&
+        %w(claimed_at claim_operation_id claim_sign_in_flow_ref claim_ceremony_session_id consumed_at)
+            .include?(attribute)
       raise ActiveRecord::ReadonlyAttributeError, attribute
     end
     if attribute == "confirmed_at" && !@storage_confirmation_write

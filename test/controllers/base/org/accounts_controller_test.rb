@@ -50,4 +50,18 @@ class Base::Org::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert AccountPolicy.new(@bootstrap.account, user: @staff).apply(:show?)
     assert_not AccountPolicy.new(other.account, user: @staff).apply(:show?)
   end
+
+  test "accounts index and detail render in-request with no outbound HTTP connection" do
+    refuse_connection = ->(**) { raise "Governance must not call itself over HTTP" }
+
+    OutboundHttp::Connection.stub(:build, refuse_connection) do
+      get "/accounts?ri=jp", headers: @headers
+
+      assert_response :success
+
+      get "/accounts/#{@bootstrap.account.public_id}?ri=jp", headers: @headers
+
+      assert_response :success
+    end
+  end
 end

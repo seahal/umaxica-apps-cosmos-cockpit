@@ -31,7 +31,11 @@
 require "test_helper"
 
 class ClientTotpCredentialTest < ActiveSupport::TestCase
+  self.fixture_table_names = []
+
   def setup
+    [ClientStatus, ClientMfaStatus, ClientVisibility, ClientTotpCredentialStatus].each(&:ensure_defaults!)
+    ClientSecurityMode.find_or_create_by!(id: ClientSecurityMode::NORMAL)
     @user = Client.create!(
       security_mode_id: SecurityModeConfigurable::NORMAL, public_id: PublicId.generate,
       status_id: ClientStatus::NOTHING,
@@ -248,7 +252,7 @@ class ClientTotpCredentialTest < ActiveSupport::TestCase
     end
   end
 
-  test "a TOTP verification failure advances the counter and revokes at the configured limit" do
+  test "TOTP failures reach four, revoke at five, and ignore the sixth attempt" do
     credential = ClientTotpCredential.create!(
       user: @user,
       user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
@@ -257,11 +261,15 @@ class ClientTotpCredentialTest < ActiveSupport::TestCase
     )
 
     assert_equal :failed, credential.record_totp_failure!
-    assert_equal ClientTotpCredential::MAX_CONSECUTIVE_FAILURES - 1, credential.reload.otp_attempts_count
+    assert_equal 4, credential.reload.otp_attempts_count
     assert_predicate credential, :active?
 
     assert_equal :revoked, credential.record_totp_failure!
-    assert_equal ClientTotpCredential::MAX_CONSECUTIVE_FAILURES, credential.reload.otp_attempts_count
+    assert_equal 5, credential.reload.otp_attempts_count
+    assert_predicate credential, :revoked?
+
+    assert_equal :ignored, credential.record_totp_failure!
+    assert_equal 5, credential.reload.otp_attempts_count
     assert_predicate credential, :revoked?
   end
 
@@ -319,7 +327,7 @@ class ClientTotpCredentialTest < ActiveSupport::TestCase
     assert_includes record.errors[:user_identity_totp_credential_status_id], "cannot leave REVOKED"
   end
 
-  test "the database rejects failure counters outside the terminal range" do
+  test "the database rejects failure counters outside the persisted storage envelope" do
     record = ClientTotpCredential.create!(user: @user)
 
     assert_raises(ActiveRecord::StatementInvalid) do

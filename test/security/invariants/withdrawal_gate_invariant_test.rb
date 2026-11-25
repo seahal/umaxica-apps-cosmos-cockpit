@@ -62,7 +62,7 @@ module Security
         assert_equal "WITHDRAWAL_REQUIRED", response.parsed_body["error"]
       end
 
-      test "terminated resource is redirected away from protected html routes" do
+      test "terminated resource cannot reach protected HTML or resume the retired ceremony" do
         user = Client.create!(
           security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE,
           visibility_id: ClientVisibility::USER, created_at: 4.hours.ago,
@@ -77,8 +77,8 @@ module Security
             headers: headers
 
         assert_predicate user.reload, :terminated?
-        assert_response :redirect
-        assert_redirected_to new_base_app_identity_withdrawal_session_path(ri: "jp")
+        assert_response :unauthorized
+        assert_nil response.location
       end
 
       test "closing resource cannot reach withdrawal pages with an invalidated RP credential" do

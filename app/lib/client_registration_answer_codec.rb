@@ -26,8 +26,14 @@ module ClientRegistrationAnswerCodec
 
     issued_at = now.to_i
     payload = {
-      "iss" => issuer, "aud" => audience, "iat" => issued_at, "exp" => issued_at + TTL_SECONDS,
-      "jti" => SecureRandom.uuid, "cer" => ceremony_digest, "rto" => replies_to, "rsn" => reason,
+      "iss" => issuer,
+      "aud" => audience,
+      "iat" => issued_at,
+      "exp" => issued_at + TTL_SECONDS,
+      "jti" => SecureRandom.uuid,
+      "cer" => ceremony_digest,
+      "rto" => replies_to,
+      "rsn" => reason,
     }
     payload["reg"] = registration.public_id if registration
     case reason
@@ -41,11 +47,10 @@ module ClientRegistrationAnswerCodec
       payload.merge!(
         "sub" => subject, "act" => subject, "rcp" => completion.public_id, "mth" => registration.method_key,
       )
-    when "cancelled", "sign_in_instead", "ineligible", "credential_rejected", "conflict", "not_active",
-         "unavailable"
-      payload
-    else
-      raise ArgumentError, "unsupported answer reason"
+      if registration.method_key == "google" && replies_to == "start"
+        # A delayed retry must not acquire a newer epoch after account revocation.
+        payload["aep"] = ClientRegistrationAccountCreator::INITIAL_AUTHENTICATION_EPOCH
+      end
     end
     JitSecurityJwtKeyring.encode(payload, typ: TOKEN_TYPE, issuer_id: JitSecurityJwtRegistry.surface(JWT_NAMESPACE).id)
   end

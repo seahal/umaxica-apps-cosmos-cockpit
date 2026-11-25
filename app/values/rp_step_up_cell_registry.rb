@@ -2,10 +2,20 @@
 
 # Fixed Base RP cell ownership for the OP-mediated step-up flow.
 class RpStepUpCellRegistry
-  Entry = Data.define(
-    :cell, :record_class, :session_class, :binding_class, :identity_binding_class, :principal_class, :actor_class,
-    :state_class, :status_class, :transition_class, :audit_source_key, :resource_type, :callback_path,
-  )
+  Entry =
+    Data.define(
+      :cell, :record_class, :session_class, :binding_class, :identity_binding_class, :principal_class, :actor_class,
+      :state_class, :status_class, :transition_class, :audit_source_key, :resource_type, :callback_path,
+    ) do
+      public
+
+      def callback_uri
+        client = OidcClientRegistry.find!(cell.client_id)
+        client.redirect_uris_by_realm.fetch(resource_type).find do |uri|
+          URI.parse(uri).path == callback_path
+        end || raise(KeyError, "Base step-up callback URI is not registered")
+      end
+    end
 
   ENTRIES = {
     "rp_base_app" => Entry.new(

@@ -108,8 +108,8 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
     )
 
     assert_recognizes(
-      { controller: "base/app/verification/cancellations", action: "create" },
-      { path: "http://#{BASE_APP_HOST}/verification/cancellation", method: :post },
+      { controller: "base/app/verification/oidc/callbacks", action: "show" },
+      { path: "http://#{BASE_APP_HOST}/verification/oidc/callback", method: :get },
     )
 
     assert_recognizes(
@@ -145,8 +145,8 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
       { path: "https://#{BASE_APP_HOST}/oidc/closures", method: :post },
     )
     assert_recognizes(
-      { controller: "base/app/sign_outs", action: "new" },
-      { path: "https://#{BASE_APP_HOST}/sign/out/new", method: :get },
+      { controller: "base/app/sign_outs", action: "create" },
+      { path: "https://#{BASE_APP_HOST}/sign/out", method: :post },
     )
 
     assert_raises(ActionController::RoutingError) do
@@ -537,8 +537,8 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
     )
 
     assert_recognizes(
-      { controller: "base/org/verification/cancellations", action: "create" },
-      { path: "http://#{BASE_ORG_HOST}/verification/cancellation", method: :post },
+      { controller: "base/org/verification/oidc/callbacks", action: "show" },
+      { path: "http://#{BASE_ORG_HOST}/verification/oidc/callback", method: :get },
     )
 
     assert_recognizes(
@@ -568,8 +568,6 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
       ["/oidc/callback", :get] => ["base/org/oidc/callbacks", "show"],
       ["/oidc/closures", :post] => ["base/org/oidc/closures", "create"],
       ["/sign/out", :get] => ["base/org/sign_outs", "show"],
-      ["/sign/out/new", :get] => ["base/org/sign_outs", "new"],
-      ["/sign/out/edit", :get] => ["base/org/sign_outs", "edit"],
       ["/sign/out", :post] => ["base/org/sign_outs", "create"],
       ["/sign/out/completion", :get] => ["base/org/sign_outs", "show"],
     }.each do |(path, method), (controller, action)|

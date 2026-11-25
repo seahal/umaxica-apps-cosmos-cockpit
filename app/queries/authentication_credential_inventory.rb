@@ -26,15 +26,17 @@ class AuthenticationCredentialInventory
       def contact_identifier_count = contact_identifiers.count
     end
 
-  def self.call(actor, excluding: nil, reload: false)
-    new(actor, excluding: excluding, reload: reload).call
+  def self.call(actor, excluding: nil, reload: false, for_app_passkey_removal: false, app_session: nil)
+    new(actor, excluding:, reload:, for_app_passkey_removal:, app_session:).call
   end
   public_class_method :call
 
-  def initialize(actor, excluding: nil, reload: false)
+  def initialize(actor, excluding: nil, reload: false, for_app_passkey_removal: false, app_session: nil)
     @actor = actor
     @excluding = excluding
     @reload = reload
+    @for_app_passkey_removal = for_app_passkey_removal
+    @app_session = app_session
   end
 
   public
@@ -59,12 +61,13 @@ class AuthenticationCredentialInventory
     @decision_time = actor.class.database_now
     actor.reload if reload && actor.persisted?
 
+    permitted_step_up_methods = uv_step_up_methods
     Result.new(
       actor: actor,
       excluding: excluding,
-      sign_in_methods: sign_in_methods,
+      sign_in_methods: sign_in_methods(permitted_step_up_methods),
       step_up_methods: normal_step_up_methods,
-      uv_step_up_methods: uv_step_up_methods,
+      uv_step_up_methods: permitted_step_up_methods,
       contact_identifiers: contact_identifiers,
       phishing_resistant_methods: phishing_resistant_methods,
     )
@@ -82,12 +85,27 @@ class AuthenticationCredentialInventory
     )
   end
 
-  def sign_in_methods
+  def realm
+    actor.is_a?(Client) ? "app" : "org"
+  end
+
+  def sign_in_methods(permitted_step_up_methods)
+    available = BaseSignInMethodsValue.for(realm:, security_mode_id: actor.security_mode_id)
     methods = []
-    methods.concat(client_social_login_methods)
-    methods << :email_otp if contact_email_count.positive?
+    methods.concat(client_social_login_methods) unless @for_app_passkey_removal
+    email_count = contact_email_count(for_sign_in: @for_app_passkey_removal)
+    methods << :email_otp if email_count.positive?
     methods << :passkey if active_passkey_count.positive?
-    methods << :secret if active_client_secret_count.positive? && contact_identifier_count.positive?
+    if active_client_secret_count.positive? &&
+        (email_count.positive? || contact_telephone_count(for_sign_in: @for_app_passkey_removal).positive?)
+      methods << :secret
+    end
+    return methods unless @for_app_passkey_removal
+
+    methods &= available
+    if methods.empty? && permitted_step_up_methods.include?(:totp)
+      methods = BaseSignInMethodsValue.confirmed_app_social_methods(actor:, session: @app_session, now: decision_time)
+    end
     methods
   end
 
@@ -118,10 +136,31 @@ class AuthenticationCredentialInventory
   # assertion can establish the fact, but cannot protect removal of another method.
   def uv_step_up_methods
     methods = []
-    methods << :email_otp if unlocked_step_up_email_count.positive?
+    contact_step_up_allowed = !@for_app_passkey_removal || app_contact_step_up_allowed?
+    methods << :email_otp if contact_step_up_allowed && usable_step_up_email?
     methods << :passkey if uv_verified_passkey_count.positive?
-    methods << :totp if active_totp_count.positive?
-    methods
+    methods << :totp if contact_step_up_allowed && active_totp_count.positive?
+    return methods unless @for_app_passkey_removal
+
+    methods & BaseStepUpMethodPolicy.for(realm:, security_mode_id: actor.security_mode_id).keys
+  end
+
+  def usable_step_up_email?
+    return unlocked_step_up_email_count.positive? unless @for_app_passkey_removal
+
+    # The Access picker limits the verified contacts before filtering inaccessible contacts.
+    actor.client_emails.effective_binding.where(user_email_status_id: ClientEmailStatus::VERIFIED)
+      .order(:id).limit(20).any? do |contact|
+        next false if excluding_record?("ClientEmail") && contact.id == excluding.id
+
+        contact.accessible?(decision_time) &&
+          (contact.step_up_otp_locked_until.nil? || contact.step_up_otp_locked_until <= decision_time)
+      end
+  end
+
+  def app_contact_step_up_allowed?
+    actor.sign_in_allowed? && actor.security_mode_normal? &&
+      !actor.withdrawal_in_progress? && !actor.client_withdrawal_flows.active.exists?
   end
 
   def unlocked_step_up_email_count
@@ -162,10 +201,11 @@ class AuthenticationCredentialInventory
     scope.pluck(:provider).map(&:to_sym)
   end
 
-  def contact_email_count
+  def contact_email_count(for_sign_in: false)
     if actor.respond_to?(:client_emails)
+      statuses = for_sign_in ? ClientEmailStatus::VERIFIED : AuthMethodGuard::VERIFIED_EMAIL_STATUSES
       return count_scope(
-        actor.client_emails.effective_binding.where(user_email_status_id: AuthMethodGuard::VERIFIED_EMAIL_STATUSES)
+        actor.client_emails.effective_binding.where(user_email_status_id: statuses)
           .where("discard_at > ?", decision_time),
         "ClientEmail",
       )
@@ -186,11 +226,12 @@ class AuthenticationCredentialInventory
     0
   end
 
-  def contact_telephone_count
+  def contact_telephone_count(for_sign_in: false)
     if actor.respond_to?(:client_telephones)
+      statuses = for_sign_in ? ClientTelephoneStatus::VERIFIED : AuthMethodGuard::VERIFIED_TELEPHONE_STATUSES
       return count_scope(
         actor.client_telephones.effective_binding.where(
-          user_identity_telephone_status_id: AuthMethodGuard::VERIFIED_TELEPHONE_STATUSES,
+          user_identity_telephone_status_id: statuses,
         ).where("discard_at > ?", decision_time),
         "ClientTelephone",
       )
@@ -213,12 +254,7 @@ class AuthenticationCredentialInventory
 
   def active_passkey_count
     if actor.respond_to?(:client_passkeys)
-      return count_scope(
-        actor.client_passkeys.where(status_id: ClientPasskeyStatus::ACTIVE).where(
-          "discard_at > ?",
-          decision_time,
-        ), "ClientPasskey",
-      )
+      return count_scope(active_passkeys_scope, "ClientPasskey")
     end
 
     if actor.respond_to?(:staff_passkeys)
@@ -236,10 +272,11 @@ class AuthenticationCredentialInventory
   end
 
   def active_passkeys_scope
-    return actor.client_passkeys.where(status_id: ClientPasskeyStatus::ACTIVE).where(
-      "discard_at > ?",
-      decision_time,
-    ) if actor.respond_to?(:client_passkeys)
+    if actor.respond_to?(:client_passkeys)
+      scope = actor.client_passkeys.where(status_id: ClientPasskeyStatus::ACTIVE).where("discard_at > ?", decision_time)
+      return @for_app_passkey_removal ? scope.where.associated(:credential_record) : scope
+    end
+
     return actor.staff_passkeys.where(status_id: OperatorPasskeyStatus::ACTIVE) if actor.respond_to?(:staff_passkeys)
 
     nil

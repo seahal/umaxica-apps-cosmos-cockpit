@@ -32,25 +32,27 @@ class Base::Org::SignOutsControllerTest < ActionDispatch::IntegrationTest
       end
 
     assert_includes routes, ["GET", "/sign/out(.:format)", "base/org/sign_outs", "show"]
-    assert_includes routes, ["GET", "/sign/out/new(.:format)", "base/org/sign_outs", "new"]
-    assert_includes routes, ["GET", "/sign/out/edit(.:format)", "base/org/sign_outs", "edit"]
     assert_includes routes, ["POST", "/sign/out(.:format)", "base/org/sign_outs", "create"]
     assert_includes routes, ["GET", "/sign/out/completion(.:format)", "base/org/sign_outs", "show"]
     assert_includes routes, ["POST", "/oidc/closures(.:format)", "base/org/oidc/closures", "create"]
   end
 
-  test "Base Org sign-out entry redirects to its confirmation without revoking a session" do
-    get new_base_org_sign_out_url(host: @host, ri: "jp")
+  test "removed RP sign-out confirmation paths are not routable" do
+    %w(/sign/out/new /sign/out/edit).each do |path|
+      assert_raises(ActionController::RoutingError) do
+        Rails.application.routes.recognize_path("https://#{@host}#{path}", method: :get)
+      end
+    end
 
-    assert_response :see_other
-    assert_equal edit_base_org_sign_out_url(host: @host, ri: "jp"), response.location
     assert_nil @rp_session.reload.revoked_at
   end
 
   test "Base Org sign out revokes locally before Jump handoff and consumes one completion" do
     original = Base::Org::SignOutsController.allow_forgery_protection
     Base::Org::SignOutsController.allow_forgery_protection = true
-    get(edit_base_org_sign_out_url(host: @host, ri: "jp"), headers: @headers)
+    welcome_forgery_protection = Base::Org::WelcomesController.allow_forgery_protection
+    Base::Org::WelcomesController.allow_forgery_protection = true
+    get(base_org_welcome_url(host: @host, ri: "jp"), headers: @headers)
 
     assert_response :success
     csrf_token = css_select("meta[name='csrf-token']").sole["content"]
@@ -121,9 +123,9 @@ class Base::Org::SignOutsControllerTest < ActionDispatch::IntegrationTest
     )
 
     assert_response :success
-    assert_equal "base/org/sign_outs/edit", inertia_component
-    assert_equal I18n.t("sign.shared.sign_out.completed_title"), inertia_props.fetch("title")
-    assert_equal I18n.t("base.org.sign_out.completed_description"), inertia_props.fetch("description")
+    assert_select "h1", I18n.t("sign.shared.sign_out.completed_title")
+    assert_select "p.ceremony-description", I18n.t("base.org.sign_out.completed_description")
+    assert_equal '"cache", "storage"', response.headers["Clear-Site-Data"]
     assert_nil session[SignOutNotice::SIGN_OUT_NOTICE_SESSION_KEY]
 
     get(
@@ -133,6 +135,7 @@ class Base::Org::SignOutsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   ensure
+    Base::Org::WelcomesController.allow_forgery_protection = welcome_forgery_protection
     Base::Org::SignOutsController.allow_forgery_protection = original
   end
 end

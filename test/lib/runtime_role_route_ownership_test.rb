@@ -56,7 +56,7 @@ class RuntimeRoleRouteOwnershipTest < ActiveSupport::TestCase
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/oidc/callbacks")
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/oidc/closures")
     assert_equal RuntimeRole::ANY_ROLE, RuntimeRole.route_owner("base/com/preferences")
-    assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/verification/completions")
+    assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/verification/oidc/callbacks")
     assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/avatars")
     assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/actor_support")
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/actor_support")

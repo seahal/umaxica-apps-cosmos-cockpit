@@ -2,6 +2,8 @@
 # frozen_string_literal: true
 
 class RpBaseOrgOpSessionBinding < RpBaseOrgRecord
+  include RpBaseOpSidLock
+
   self.table_name = "rp_op_session_bindings"
 
   CELL = RpCellBinding.fetch("rp_base_org")

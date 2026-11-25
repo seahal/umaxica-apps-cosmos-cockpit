@@ -40,20 +40,42 @@ class OidcFirstPartyRpClientsTest < ActiveSupport::TestCase
     assert_predicate OidcRpSurfaceMap, :unique_client_ids?
   end
 
-  test "every first-party client assertion signs with the shared PS256 repository keyset" do
+  test "every first-party assertion signs only the C1 claims with the shared PS256 repository keyset" do
     OidcRpSurfaceMap.first_party_rp_client_ids.each do |client_id|
       client = OidcClientRegistry.find!(client_id)
-      token_url = "https://auth.example.invalid/oauth/token"
-      assertion = OidcClientAssertionJwt.issue(client_id:, token_url:)
+      hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+      issuer_host =
+        case client.resource_type
+        when "client" then hosts.visa_service.host
+        when "operator" then hosts.visa_staff.host
+        else raise ArgumentError, "unsupported OIDC resource type: #{client.resource_type.inspect}"
+        end
+      issuer_origin = Oidc::AcmeServiceOrigin.from_configured_host(issuer_host, default_scheme: "https")
+      issued_at = Time.utc(2026, 11, 20, 0, 0)
+      jti = "first-party-test-#{client_id}"
+      assertion = OidcClientAssertionJwt.issue(client_id:, issuer_origin:, now: issued_at, jti:)
       claims, header = JWT.decode(assertion, nil, false)
       issuer_id = "oidc_client:#{client.jwt_namespace}"
-      public_key = JitSecurityJwtRegistry.public_key_for(issuer_id, header.fetch("kid"))
-      verified_claims, = JWT.decode(assertion, public_key, true, algorithms: ["PS256"])
+      signing_kid = JitSecurityJwtKeyring.active_kid(issuer_id)
+      expected_kid = (client_id == "base-org-ww") ? "#{signing_kid}-base-org-ww" : signing_kid
+      public_key = JitSecurityJwtRegistry.public_key_for(issuer_id, signing_kid)
+      verified_claims, = JWT.decode(assertion, public_key, true, algorithms: ["PS256"], verify_expiration: false)
 
       assert_equal "PS256", header.fetch("alg"), client_id
       assert_equal OidcClientAssertionJwt::TOKEN_TYPE, header.fetch("typ"), client_id
-      assert_equal client_id, claims.fetch("iss"), client_id
-      assert_equal token_url, claims.fetch("aud"), client_id
+      assert_equal expected_kid, header.fetch("kid"), client_id
+      assert_equal(
+        {
+          "iss" => client_id,
+          "sub" => client_id,
+          "aud" => issuer_origin.origin,
+          "jti" => jti,
+          "iat" => issued_at.to_i,
+          "exp" => (issued_at + 60.seconds).to_i,
+        },
+        claims,
+        client_id,
+      )
       assert_equal claims, verified_claims, client_id
       assert_equal JitSecurityJwtRegistry.issuer("auth").jwks,
                    JitSecurityJwtRegistry.issuer(issuer_id).jwks,

@@ -1,0 +1,9 @@
+<% title = t("sign.app.settings.mfa.show.reset_title") %>
+<% content_for :ceremony_title, title %>
+<h1><%= title %></h1>
+<p class="ceremony-description"><%= t("sign.app.settings.mfa.show.reset_unavailable") %></p>
+
+<div class="ceremony-actions">
+  <%= link_to t("base.shared.identity.up_link"), base_app_identity_path(ri: params[:ri]),
+              class: "ceremony-button ceremony-button--secondary" %>
+</div>

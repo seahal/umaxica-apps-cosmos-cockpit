@@ -70,6 +70,36 @@ module Security
         assert_empty violations, violations.join("\n")
       end
 
+      test "all owner API controllers include availability and rate-limit concerns" do
+        owner_api_controllers = POLICY_ROOTS.select { |controller| controller.include?(AvatarAuthorityApiEndpoint) }
+
+        assert_equal 26, owner_api_controllers.size
+
+        missing_gate = owner_api_controllers.reject { |controller| controller.include?(FqdnAvailabilityGate) }
+        missing_rate_limit = owner_api_controllers.reject { |controller| controller.include?(RateLimit) }
+        rate_limit_source = ActionController::RateLimiting::ClassMethods.instance_method(:rate_limit).source_location.first
+        missing_rate_limit_callback =
+          owner_api_controllers.reject do |controller|
+            controller._process_action_callbacks.any? do |callback|
+              callback.kind == :before && callback.filter.is_a?(Proc) &&
+                callback.filter.source_location&.first == rate_limit_source
+            end
+          end
+
+        assert_empty missing_gate.map(&:name), "owner API controllers without FqdnAvailabilityGate"
+        assert_empty missing_rate_limit.map(&:name), "owner API controllers without RateLimit"
+        assert_empty missing_rate_limit_callback.map(&:name), "owner API controllers without a rate_limit callback"
+        tech_controller = Base::Org::Api::V0::TechCapabilityChecksController
+        tech_has_rate_limit_callback =
+          tech_controller._process_action_callbacks.any? do |callback|
+            callback.kind == :before && callback.filter.is_a?(Proc) &&
+              callback.filter.source_location&.first == rate_limit_source
+          end
+
+        assert_includes tech_controller, FqdnAvailabilityGate
+        assert tech_has_rate_limit_callback, "TechCapabilityChecksController must register its explicit rate_limit"
+      end
+
       test "every controller beneath a policy root runs no-store first and the availability gate second" do
         violations =
           POLICY_ROOTS.flat_map do |root|

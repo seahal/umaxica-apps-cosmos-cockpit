@@ -261,29 +261,6 @@ class ModelOnlyLineCoverageTest < ActiveSupport::TestCase
     assert_not ClientSecretCredential.new.available_at?(at: Client.database_now)
   end
 
-  test "withdrawal ceremony issue and expiration use the model boundary" do
-    subject = Client.new(security_mode_id: SecurityModeConfigurable::NORMAL)
-    created = Object.new
-    attributes = nil
-
-    ClientWithdrawalCeremony.stub(
-      :create!, ->(**values) {
-                  attributes = values
-                  created
-                },
-    ) do
-      assert_same created, ClientWithdrawalCeremony.issue!(subject: subject)
-    end
-    assert_same subject, attributes[:client]
-
-    ceremony = ClientWithdrawalCeremony.new(
-      status_id: WithdrawalCeremonyRecordable::STATUS_ACTIVE,
-      expires_at: 1.minute.ago,
-    )
-
-    assert_predicate ceremony, :expired?
-  end
-
   test "org preference chronicle defaults its actor to its subject" do
     preference = OrgPreference.new(id: 123)
     chronicle = OrgPreferenceChronicle.new(subject_id: 123, subject_type: "OrgPreference")
@@ -293,62 +270,5 @@ class ModelOnlyLineCoverageTest < ActiveSupport::TestCase
     end
 
     assert_same preference, chronicle.actor
-  end
-
-  test "withdrawal ceremony defaults authenticate and state changes are deterministic" do
-    Time.zone.parse("2026-07-18 08:00:00")
-    subject = Struct.new(:withdrawal_in_progress?, :terminated?).new(true, false)
-    ceremony = ClientWithdrawalCeremony.new(status_id: WithdrawalCeremonyRecordable::STATUS_ACTIVE)
-
-    ceremony.stub(:subject, subject) do
-      assert_not ceremony.valid?
-      assert_equal "status", ceremony.purpose
-      assert_operator ceremony.expires_at, :>, Time.current
-      assert_predicate ceremony.plaintext_token, :present?
-      assert ceremony.token_matches?(ceremony.plaintext_token)
-      assert_predicate ceremony, :subject_withdrawal_restricted?
-    end
-
-    updates = []
-    ceremony.stub(:update!, ->(attributes) { updates << attributes }) do
-      ceremony.consume!
-      ceremony.revoke!
-    end
-
-    assert_equal WithdrawalCeremonyRecordable::STATUS_CONSUMED, updates.first[:status_id]
-    assert_equal WithdrawalCeremonyRecordable::STATUS_REVOKED, updates.last[:status_id]
-
-    ClientWithdrawalCeremony.stub(:find_by, ceremony) do
-      ceremony.stub(:active?, true) do
-        ceremony.stub(:token_matches?, true) do
-          ceremony.stub(:subject_withdrawal_restricted?, true) do
-            assert_equal ceremony,
-                         ClientWithdrawalCeremony.authenticate(public_id: "public", token: "token")
-          end
-        end
-      end
-    end
-
-    assert_nil ClientWithdrawalCeremony.authenticate(public_id: nil, token: "token")
-    assert_nil ClientWithdrawalCeremony.digest_optional(nil)
-    assert_equal ClientWithdrawalCeremony.digest_token("ip"), ClientWithdrawalCeremony.digest_optional("ip")
-  end
-
-  test "withdrawal ceremony predicates cover expired consumed revoked and mismatched tokens" do
-    now = Time.current
-    ceremony = ClientWithdrawalCeremony.new(
-      status_id: WithdrawalCeremonyRecordable::STATUS_EXPIRED,
-      expires_at: now + 1.hour,
-      token_digest: "short",
-      consumed_at: now,
-      revoked_at: now,
-    )
-
-    assert_predicate ceremony, :expired?
-    assert_predicate ceremony, :consumed?
-    assert_predicate ceremony, :revoked?
-    assert_not ceremony.active?
-    assert_not ceremony.token_matches?(nil)
-    assert_not ceremony.token_matches?("different-length-token")
   end
 end

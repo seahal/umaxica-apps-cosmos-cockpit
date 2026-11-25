@@ -22,6 +22,10 @@ module RpCellLocalSession
     return false unless RuntimeRole.shared?(role)
     return false unless controller_path.start_with?("base/app/", "base/org/")
 
+    # Shared preference routes keep their routing role, but authenticate against their own Base cell.
+    route = controller_path.split("/", 3).last
+    return true if route == "preferences" || route == "preference" || route.start_with?("api/v0/preferences/")
+
     %w(rp-base-app-ww rp-base-org-ww).include?(RuntimeRole.route_owner(controller_path))
   end
 

@@ -34,6 +34,16 @@ development:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
 
+  client_withdrawal_export:
+    class: ClientWithdrawalExportJob
+    queue: retention
+    priority: 50
+    schedule: every minute
+  client_withdrawal_rp_revocation:
+    class: ClientWithdrawalRpRevocationJob
+    queue: retention
+    priority: 50
+    schedule: every 5 minutes
   retention_purge:
     class: RetentionPurgeJob
     queue: retention
@@ -48,6 +58,16 @@ development:
     args:
       - batch_size: 100
     schedule: every 15 minutes
+  client_registration_expiry:
+    class: ClientRegistrationExpiryJob
+    queue: retention
+    priority: 50
+    schedule: every 5 minutes
+  client_registration_purge:
+    class: ClientRegistrationPurgeJob
+    queue: retention
+    priority: 50
+    schedule: every hour
   enforcement_expiry:
     class: EnforcementExpiryJob
     queue: retention
@@ -96,6 +116,16 @@ production:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
 
+  client_withdrawal_export:
+    class: ClientWithdrawalExportJob
+    queue: retention
+    priority: 50
+    schedule: every minute
+  client_withdrawal_rp_revocation:
+    class: ClientWithdrawalRpRevocationJob
+    queue: retention
+    priority: 50
+    schedule: every 5 minutes
   retention_purge:
     class: RetentionPurgeJob
     queue: retention
@@ -110,6 +140,16 @@ production:
     args:
       - batch_size: 100
     schedule: every 15 minutes
+  client_registration_expiry:
+    class: ClientRegistrationExpiryJob
+    queue: retention
+    priority: 50
+    schedule: every 5 minutes
+  client_registration_purge:
+    class: ClientRegistrationPurgeJob
+    queue: retention
+    priority: 50
+    schedule: every hour
   enforcement_expiry:
     class: EnforcementExpiryJob
     queue: retention
