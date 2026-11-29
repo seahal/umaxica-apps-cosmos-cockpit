@@ -15,29 +15,54 @@ module Base
 
         declare_authentication_mode! :private
 
+        before_action :authorize_email_inventory!, only: :index
+        step_up only: :index, scope: "settings_email"
+        step_up only: %i(show edit update destroy), scope: "settings_email", at: :action
+        step_up only: %i(new create), scope: "settings_email_add", bootstrap: true, at: :action
+
         public
 
         def index
-          authorize!(ClientEmail, to: :index?)
           emails = current_client.client_emails.order(created_at: :asc)
           render inertia: true, props: emails_index_props(emails)
+        end
+
+        def show
+          email = current_client.client_emails.find_by!(public_id: params.expect(:id))
+          authorize!(email, to: :update?)
+          return if require_declared_step_up! == false
+
+          row = serialize_email(email)
+          render inertia: "base/app/identity/credential_detail", props: {
+            title: t("base.app.credential_lists.email.title"),
+            back_link: { label: t("actions.back"), href: base_app_identity_emails_path(ri: params[:ri]) },
+            fields: [
+              { term: t("activerecord.attributes.user_email.address"), description: row.fetch(:cells).first },
+              { term: t("base.app.credential_lists.status"), description: row.fetch(:cells).last },
+            ],
+            edit_link: { label: t("actions.edit"), href: row.fetch(:href) },
+          }
+        end
+
+        def new
+          authorize!(ClientEmail, to: :create?)
+          first_method_resource_addition(kind: "email", back_path: base_app_identity_emails_path(ri: params[:ri]))
         end
 
         def edit
           email = current_client.client_emails.find_by!(public_id: params.expect(:id))
           authorize!(email, to: :edit?)
-          return if require_step_up!(scope: "settings_email") == false
+          return if require_declared_step_up! == false
 
           render_email_preferences(email)
         end
 
+        def create = new
+
         def update
           email = current_client.client_emails.find_by!(public_id: params.expect(:id))
           authorize!(email, to: :update?)
-          unless current_step_up_evidence
-            return redirect_to(edit_base_app_identity_email_path(email.public_id, ri: params[:ri]), status: :see_other)
-          end
-          return if require_step_up!(scope: "settings_email") == false
+          return if require_declared_step_up! == false
 
           preferences = params.expect(email: %i(promotional notifiable))
           unless preferences.values.all? { |value| [true, false, "1", "0"].include?(value) }
@@ -60,7 +85,17 @@ module Base
           render_email_preferences(email, status: :unprocessable_content)
         end
 
+        def destroy
+          email = current_client.client_emails.find_by!(public_id: params.expect(:id))
+          authorize!(email, to: :destroy?)
+          return if require_declared_step_up! == false
+
+          render_credential_unavailable(base_app_identity_emails_path(ri: params[:ri]), status: :unprocessable_content)
+        end
+
         private
+
+        def authorize_email_inventory! = authorize!(ClientEmail, to: :index?)
 
         def render_email_preferences(email, status: :ok)
           render inertia: "base/app/identity/emails/preferences", status:, props: {
@@ -82,33 +117,42 @@ module Base
         end
 
         def emails_index_props(emails)
-          {
-            title: "Emails",
+          props = {
+            title: t("base.app.credential_lists.email.title"),
+            description: t("base.app.credential_lists.email.description"),
+            back_link: { label: t("base.shared.identity.up_link"), href: base_app_identity_path(ri: params[:ri]) },
+            columns: [
+              t("activerecord.attributes.user_email.address"),
+              t("base.app.credential_lists.status"),
+            ],
             empty_message: t("views.sign.app.settings.emails.index.empty"),
-            back_link: {
-              label: t("sign.app.settings.show.back"),
-              href: base_app_identity_path(ri: params[:ri]),
-            },
-            table_headings: {
-              address: t("activerecord.attributes.user_email.address"),
-              status: "Status",
-            },
-            emails: emails.map { |email| serialize_email(email) },
+            rows: emails.map { |email| serialize_email(email) },
           }
+
+          if current_client.security_mode_id == SecurityModeConfigurable::NORMAL &&
+              StepUpBootstrapEligibilityQuery.for_app_session?(
+                actor: current_client, session: browser_rp_access_state.rp_session,
+              )
+            props[:add_link] = {
+              label: t("base.app.credential_lists.email.add"),
+              href: new_base_app_identity_first_enrollment_admission_path(kind: "email", ri: params[:ri]),
+            }
+          else
+            props[:add_unavailable_message] = t("base.app.credential_lists.email.add_unavailable")
+          end
+          props
         end
 
         def serialize_email(email)
           verified = [ClientEmailStatus::VERIFIED, ClientEmailStatus::VERIFIED_WITH_SIGN_UP]
             .include?(email.user_email_status_id)
-          {
-            public_id: email.public_id,
-            edit_link: {
-              label: t("actions.edit"), href: edit_base_app_identity_email_path(email.public_id, ri: params[:ri]),
-            },
-            address: email.address,
-            status_label: verified ?
-              t("views.sign.app.settings.emails.index.verified") : t("views.sign.app.settings.emails.index.unverified"),
-          }
+          status =
+            verified ?
+                       t("views.sign.app.settings.emails.index.verified") :
+                       t("views.sign.app.settings.emails.index.unverified")
+          { key: email.public_id,
+            href: edit_base_app_identity_email_path(email.public_id, ri: params[:ri]),
+            cells: [email.address.to_s, status], }
         end
       end
     end

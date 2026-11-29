@@ -12,8 +12,7 @@ class AppWithdrawalStepUpEnforcerTest < ActionDispatch::IntegrationTest
     original = actor.attributes
 
     assert_no_difference "AppIdentityAuthenticationEvent.count" do
-      patch base_app_identity_withdrawal_url(ri: "jp", host:),
-            params: { ack_deactivate_today: "1" }, headers: headers
+      post start_base_app_identity_withdrawal_url(ri: "jp", host:), headers: headers
     end
 
     assert_response :unauthorized
@@ -31,7 +30,7 @@ class AppWithdrawalStepUpEnforcerTest < ActionDispatch::IntegrationTest
     headers["HTTP_COOKIE"] = headers.fetch("Cookie")
     original = actor.attributes
 
-    patch base_app_identity_withdrawal_url(ri: "jp", host:), params: { ack_deactivate_today: "1" }, headers: headers
+    post start_base_app_identity_withdrawal_url(ri: "jp", host:), headers: headers
 
     assert_response :unauthorized
     assert_nil response.location

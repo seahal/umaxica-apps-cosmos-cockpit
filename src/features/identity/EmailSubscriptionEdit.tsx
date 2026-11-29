@@ -2,7 +2,8 @@
 import Button from "@/components/ui/Button";
 import Checkbox from "@/components/ui/Checkbox";
 import ErrorList from "@/components/ui/ErrorList";
-import Page, { type PageUpLink } from "@/components/ui/Page";
+import type { PageUpLink } from "@/components/ui/Page";
+import CredentialFormLayout from "@/features/identity/CredentialFormLayout";
 import { csrfToken } from "@/lib/csrf";
 
 export type EmailSubscriptionEditProps = {
@@ -32,10 +33,9 @@ export default function EmailSubscriptionEdit({
   error_messages: errorMessages,
 }: EmailSubscriptionEditProps) {
   return (
-    <Page
+    <CredentialFormLayout
       title={title}
       description={address}
-      width="narrow"
       up={upLink}
       upVisit="inertia"
     >
@@ -94,6 +94,6 @@ export default function EmailSubscriptionEdit({
       ) : (
         <p className="text-base text-fg-muted">{lockedMessage}</p>
       )}
-    </Page>
+    </CredentialFormLayout>
   );
 }

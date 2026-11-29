@@ -15,6 +15,11 @@ module Base
             include ActionPolicy::Controller
             include ::ActorSupport
             include ::AvatarAuthorityApiEndpoint
+            include ::VerificationStepUpGuard
+
+            step_up only: :create, scope: "avatar_transfer_request", at: :action
+            step_up only: :accept, scope: "avatar_transfer_accept", at: :action
+            step_up only: :cancel, scope: "avatar_transfer_cancel", at: :action
 
             ensure_fqdn_gate_first!
             prepend_before_action :apply_default_no_store
@@ -37,6 +42,7 @@ module Base
             rescue_from ActionPolicy::Unauthorized, with: :render_forbidden
             rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
             rescue_from ActionController::ParameterMissing, with: :render_bad_request
+            rescue_from AccessOpDataUnavailableError, with: :render_owner_authority_unavailable
 
             public
 
@@ -44,7 +50,7 @@ module Base
               authorize!(::AvatarOwnershipTransfer, to: :create?)
               ensure_registry_admission_available! if registry_request?
               transfer =
-                with_owner_step_up("avatar_transfer_request") do |step_up_evidence|
+                with_owner_step_up(declared_step_up_scope) do |step_up_evidence|
                   if registry_request?
                     AvatarOwnershipTransfers::RegistryRequestOperation.call(
                       actor: avatar_actor,
@@ -84,7 +90,7 @@ module Base
               authorize!(transfer, to: :accept?) unless registry_transfer?
               ensure_registry_admission_available! if registry_transfer?
               accepted =
-                with_owner_step_up("avatar_transfer_accept") do |step_up_evidence|
+                with_owner_step_up(declared_step_up_scope) do |step_up_evidence|
                   if registry_transfer?
                     AvatarOwnershipTransfers::RegistryAcceptOperation.call(
                       actor: avatar_actor,
@@ -120,7 +126,7 @@ module Base
               authorize!(transfer, to: :cancel?) unless registry_transfer?
               ensure_registry_admission_available! if registry_transfer?
               cancelled =
-                with_owner_step_up("avatar_transfer_cancel") do |step_up_evidence|
+                with_owner_step_up(declared_step_up_scope) do |step_up_evidence|
                   if registry_transfer?
                     AvatarOwnershipTransfers::RegistryCancelOperation.call(
                       actor: avatar_actor,
@@ -151,6 +157,8 @@ module Base
             end
 
             private
+
+            def render_owner_authority_unavailable = render_problem(:service_unavailable)
 
             def find_transfer!
               ::AvatarOwnershipTransfer.find_by(public_id: params.expect(:ref)) || raise(ActiveRecord::RecordNotFound)

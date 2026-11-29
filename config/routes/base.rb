@@ -9,23 +9,23 @@ scope(module: :base, as: :base) do
            "base.app.localhost",].compact,
   ) do
     scope(module: :app, as: :app) do
-      root "roots#index"
       scope path: "sign", as: :sign do
         get "", to: "sign/entries#show", as: :show
         post "", to: "sign/entries#create", as: :create
         resource :interruption, only: :show, module: :sign
+        resource :cancellation, only: :show, module: :sign
       end
       namespace :oidc do
         resource :callback, only: :show
         resources :closures, only: :create
       end
-      get "ceremony_bindings/:binding_ref/confirmation", to: "registration/starts#show",
-                                                         constraints: ->(request) {
-                                                           request.query_parameters.key?("s")
-                                                         },
-                                                         as: :ceremony_binding_confirmation
-      get "ceremony_bindings/:binding_ref/confirmation", to: "registration/cancellations#show"
-      post "ceremony_bindings/:binding_ref/confirmation", to: "registration/email_credentials#create"
+      get "ceremony/:binding_ref/confirmation", to: "registration/starts#show",
+                                                constraints: ->(request) {
+                                                  request.query_parameters.key?("s")
+                                                },
+                                                as: :ceremony_confirmation
+      get "ceremony/:binding_ref/confirmation", to: "registration/cancellations#show"
+      post "ceremony/:binding_ref/confirmation", to: "registration/email_credentials#create"
       scope path: :sign do
         resource :termination, path: "out", controller: :sign_outs, as: :sign_out,
                                only: %i(show create)
@@ -38,9 +38,7 @@ scope(module: :base, as: :base) do
         resource :avatar_image, only: :show, controller: :dashboard_avatar_images
       end
       resource :selector, only: %i(show update)
-      resource :switcher, only: %i(show update)
       resources :billings, only: :index
-      resources :secrets, only: %i(index show new create edit update destroy)
       resources :secret_issuances, only: %i(show update destroy) do
         post :reattempt, on: :member
         resource :presentation, only: :create, controller: :secret_presentations
@@ -191,8 +189,15 @@ scope(module: :base, as: :base) do
       end
 
       resource :identity, only: :show
-      resource :other_sessions, path: "sessions/other", controller: "identity/session_inventories", only: :destroy
-      resources :sessions, only: :index, controller: "identity/session_inventories" do
+      scope path: :identity, as: :identity do
+        resource :switcher, only: %i(show update)
+      end
+      scope path: :identity do
+        resources :secrets, only: %i(index show new create edit update destroy)
+      end
+      resources :sessions, only: :index
+      resource :other_sessions, path: "sessions/other", controller: "identity/sessions", only: :destroy
+      resources :sessions, only: [], controller: "identity/sessions" do
         delete :sign_out, on: :member, action: :destroy_one
       end
 
@@ -203,20 +208,28 @@ scope(module: :base, as: :base) do
         end
 
         resource :standing, only: :show
+        resources :sessions, only: :index
         resources :social, only: %i(show edit destroy), constraints: { id: /google|apple/ }
         namespace :social do
           resource :start, only: :create
           resource :preparation, only: %i(show create)
           resource :completion, only: %i(show create)
         end
-        resource :passkey_enrollment, only: %i(new create) do
-          get :completion, action: :show_completion
-          post :completion, action: :complete
+        scope path: "first_enrollments/:kind", module: :first_enrollments, as: :first_enrollment,
+              constraints: { kind: /email|totp/ } do
+          resource :admission, only: %i(new create)
+          resource :completion, only: %i(show create)
         end
-        resources :passkeys, only: %i(index show edit update destroy)
-        resources :totps, only: %i(index show edit update)
-        resources :emails, only: %i(index edit update)
-        resources :telephones, only: :index
+        namespace :passkey do
+          resource :enrollment, only: %i(new create)
+          namespace :enrollment do
+            resource :completion, only: %i(show create)
+          end
+        end
+        resources :passkeys
+        resources :totps
+        resources :emails
+        resources :telephones
 
         resource :birthdate, only: :show
 
@@ -241,7 +254,6 @@ scope(module: :base, as: :base) do
            ENV["PUBLIC_BASE_CORPORATE_URL"], "base.com.localhost",].compact,
   ) do
     scope(module: :com, as: :com) do
-      root "roots#index"
       resource :preference, only: :show
 
       namespace :preference do
@@ -312,11 +324,11 @@ scope(module: :base, as: :base) do
            "base.org.localhost",].compact,
   ) do
     scope(module: :org, as: :org) do
-      root "roots#index"
       scope path: "sign", as: :sign do
         get "", to: "sign/entries#show", as: :show
         post "", to: "sign/entries#create", as: :create
         resource :interruption, only: :show, module: :sign
+        resource :cancellation, only: :show, module: :sign
       end
       namespace :oidc do
         resource :callback, only: :show

@@ -16,10 +16,10 @@ class CredentialSecurityRoutesInvariantTest < ActiveSupport::TestCase
     assert_empty offenders.map { |path| path.delete_prefix("#{Rails.root.join}") }
   end
 
-  test "base app generic identity secret management route is absent" do
+  test "base app former top-level secret management route is absent" do
     assert_raises(ActionController::RoutingError) do
       Rails.application.routes.recognize_path(
-        "https://#{ENV.fetch("PUBLIC_BASE_SERVICE_URL")}/identity/secrets",
+        "https://#{ENV.fetch("PUBLIC_BASE_SERVICE_URL")}/secrets",
         method: :get,
       )
     end

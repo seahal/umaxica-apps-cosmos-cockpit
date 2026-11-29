@@ -50,13 +50,45 @@ it("offers the provider-specific link form when Governance enables it", () => {
       provider={{ name: "Apple", status_label: "Not linked" }}
       up_link={{ label: "Back", href: "/identity" }}
       unlink={null}
-      link={{ provider: "apple", label: "Link account", action: "/identity/social/start" }}
+      link={{
+        provider: "apple",
+        label: "Link account",
+        action: "/identity/social/start",
+        available: true,
+        unavailable_reason: null,
+      }}
     />,
   );
 
   expect(screen.getByRole("button", { name: "Link account" }).getAttribute("type")).toBe("submit");
   expect(container.querySelector("form")?.getAttribute("action")).toBe("/identity/social/start");
   expect(container.querySelector<HTMLInputElement>('input[name="provider"]')?.value).toBe("apple");
+});
+
+it("shows the unavailable link reason and no form when Governance disables linking", () => {
+  const reason = "Linking is currently unavailable.";
+  const { container } = render(
+    <SocialIdentityShow
+      provider={{ name: "Apple", status_label: "Not linked" }}
+      up_link={{ label: "Back", href: "/identity" }}
+      unlink={null}
+      link={{
+        provider: "apple",
+        label: "Link account",
+        action: "/identity/social/start",
+        available: false,
+        unavailable_reason: reason,
+      }}
+    />,
+  );
+
+  expect(
+    screen
+      .getByRole("button", { name: "Link account", description: reason })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(screen.getByText(reason)).toBeTruthy();
+  expect(container.querySelector("form")).toBeNull();
 });
 
 it("shows a link failure inline on the provider page", () => {

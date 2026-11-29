@@ -175,6 +175,8 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", I18n.t("sign.shared.sign_out.completed_title")
     assert_select "form", false
+    assert_select "a[href=?]", base_app_sign_show_path(ri: "jp"),
+                  text: I18n.t("layouts.shared.account_navigation.sign_up_or_in"), count: 1
     assert_equal '"cache", "storage"', response.headers["Clear-Site-Data"]
     assert_nil session[SignOutNotice::SIGN_OUT_NOTICE_SESSION_KEY]
 

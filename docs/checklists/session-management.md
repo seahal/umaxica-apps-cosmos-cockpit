@@ -22,7 +22,8 @@ Applies to session establishment, pending sign-in and revocation on every suppor
   without a Visa session-status check, then returns 303 with `Cache-Control: no-store` and
   `Referrer-Policy: no-referrer`. The browser receives only the RP's own session cookie. Base
   sign-out starts from a CSRF-protected header POST. Visa provides the confirmation. The completion
-  remains on Base under the
+  remains on Base. After successful sign-out, Base App links to its shared sign-up and sign-in entry
+  with the same region. The completion follows the
   [bounded sign-out ADR](../../adr/first-party-sign-out-op-commit-and-backchannel-logout-for-separated-rp-stores.md).
 - SESSION-9: Each Base RP `POST /oidc/closures` endpoint has no browser-session or CSRF dependency.
   It accepts only a verified Visa PS256 Logout Token for that cell's fixed client, commits its
@@ -38,7 +39,10 @@ Applies to session establishment, pending sign-in and revocation on every suppor
 - SESSION-11: Base App and Base Org obtain PAR, token, JWKS and end-session URLs from the configured
   Visa issuer's OpenID Provider discovery document. Require an exact issuer match and HTTPS
   endpoints on the configured origin. Cache a validated document for up to five minutes. Reject
-  operations that need discovery if no valid cached or current document is available.
+  operations that need discovery if no valid cached or current document is available. Base App and
+  Base Org verify Visa tokens only with PS256 keys. An otherwise valid Visa JWKS may include public
+  keys for other algorithms, but only PS256 keys are cached for verification. A JWKS without a PS256
+  key or with private key material is invalid.
 - SESSION-12: Base stores a Visa refresh credential only when the code exchange includes a valid
   refresh token and lifetime together. Encrypt it in the owning RP database and commit it with the
   RP session. Remove it when revoked or expired. An arriving request at or after its existing
@@ -48,20 +52,27 @@ Applies to session establishment, pending sign-in and revocation on every suppor
   credentials, outages, and client-authentication failures grant no extension. `session_status`
   remains for logout outcomes.
 
-- SESSION-13: A Base App Client with a REQUESTED withdrawal preparation remains eligible for
-  normal sign-in under the same account, proof, and authentication epoch checks.
-- SESSION-14: Base App discloses confirmed withdrawal only on the browser callback after
-  validating the attempt, verified Visa token, and current authentication epoch. A deactivated
-  Client's protected requests fail and revoke the presented Base App session and refresh
-  credential. The browser clears RP credentials without redirecting to the retired ceremony.
+- SESSION-13: A Base App Client with a REQUESTED withdrawal preparation remains eligible for normal
+  sign-in under the same account, proof, and authentication epoch checks.
+- SESSION-14: Base App discloses confirmed withdrawal only on the browser callback after validating
+  the attempt, verified Visa token, and current authentication epoch. A deactivated Client's
+  protected requests fail and revoke the presented Base App session and refresh credential. The
+  browser clears RP credentials without redirecting to the retired ceremony.
 - SESSION-15: For Base App and Base Org, a confirmed Visa stop expires the original RP's access,
   refresh and session cookies and clears origin storage when no newer RP session cookie is present.
   A delayed return that sees a different session cookie preserves that newer session and omits
   cookie and browser-storage cleanup.
-- SESSION-16: Base App and Base Org return HTTP 503 with the same plain-text retry message when
-  an observed Access dependency failure blocks the start of OIDC sign-in, step-up verification or
-  the Visa logout handoff.
+- SESSION-16: Base App and Base Org return HTTP 503 with the same plain-text retry message when an
+  observed Access dependency failure blocks the start of OIDC sign-in, step-up verification or the
+  Visa logout handoff.
 
 Sources: [root-login boundary](../../adr/root-login-establishment-boundary.md),
 [session issuance rule](../../.agents/harnesses/rules/project/session-issuance.mdc). Implementation
 paths and test inventory remain in those sources; this list records no test result.
+
+## Base App Step-Up
+
+- Ending other sessions requires current Step-Up evidence for one-session and all-session actions.
+  The current-session list remains accessible with the signed-in session.
+- Verification uses a validated return destination. Cancelling does not start a ceremony, and a
+  refused session mutation requires a new submission after verification.

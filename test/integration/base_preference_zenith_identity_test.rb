@@ -28,6 +28,7 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
     as_rp_cell("base-app-ww") do
       [
         base_app_sessions_path(ri: "jp"),
+        base_app_identity_sessions_path(ri: "jp"),
         base_app_identity_mfa_challenge_path(ri: "jp"),
         base_app_identity_mfa_reset_path(ri: "jp"),
       ].each do |path|
@@ -68,7 +69,6 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
                    provider_links.map { |link| URI.parse(link.fetch("href")).path }
 
       account_security_paths = [
-        base_app_sessions_path(ri: "jp"),
         base_app_identity_mfa_challenge_path(ri: "jp"),
         base_app_identity_mfa_reset_path(ri: "jp"),
       ]
@@ -93,6 +93,16 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
       )
 
       get base_app_sessions_path(ri: "jp")
+
+      assert_response :success
+      assert_equal [
+        base_app_identity_sessions_path(ri: "jp"),
+        base_app_identity_activities_path(ri: "jp"),
+        base_app_identity_standing_path(ri: "jp"),
+        base_app_dashboard_path(ri: "jp"),
+      ], css_select("main a").pluck("href")
+      assert_select "main form", count: 0
+      get base_app_identity_sessions_path(ri: "jp")
 
       assert_response :success
       assert_includes response.headers.fetch("Cache-Control"), "no-store"
@@ -316,7 +326,7 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
       current.update!(visa_status_valid_until: now + 300.seconds)
       cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = current.public_id
       path = base_app_other_sessions_path(ri: "jp")
-      list_path = base_app_sessions_path(ri: "jp")
+      list_path = base_app_identity_sessions_path(ri: "jp")
       purpose = RpBaseAppSession::SIGN_OUT_REFERENCE_PURPOSE
       selected_path = sign_out_base_app_session_path(selected.signed_id(purpose:), ri: "jp")
       current_path = sign_out_base_app_session_path(current.signed_id(purpose:), ri: "jp")
@@ -328,17 +338,27 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
       assert_select "form[action=?]", current_path, count: 0
       assert_not_includes response.body, selected.public_id
 
-      delete selected_path
+      [selected_path, path].each do |protected_path|
+        delete protected_path, headers: { "Sec-Fetch-Mode" => "cors", "Sec-Fetch-Dest" => "empty" }
 
-      assert_redirected_to base_app_verification_path(ri: "jp", return_target: base_app_sessions_path)
+        assert_response :unauthorized
+        assert_equal "session_revoke_all", response.headers["X-Step-Up-Scope"]
+        delete protected_path, headers: { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+
+        assert_redirected_to base_app_verification_path(
+          ri: "jp", scope: "session_revoke_all",
+          return_target: base_app_identity_sessions_path, cancel_target: base_app_identity_sessions_path,
+        )
+      end
       assert_nil selected.reload.revoked_at
+      assert_nil other.reload.revoked_at
 
       state = RpStepUpState.create!(
         public_id: SecureRandom.alphanumeric(21), rp_session: current,
         state_digest: SecureRandom.hex(32), browser_binding_digest: SecureRandom.hex(32),
         nonce_digest: SecureRandom.hex(32), pkce_challenge: SecureRandom.urlsafe_base64(32),
         pkce_verifier_ciphertext: "ciphertext:v1:test-value",
-        issuer:, realm: "APP", client_id: cell.client_id, return_target: base_app_sessions_path,
+        issuer:, realm: "APP", client_id: cell.client_id, return_target: base_app_identity_sessions_path,
         initiating_generation: current.installed_generation,
         state_id: RpStepUpStateStatus::PENDING, expires_at: now + 15.minutes,
       )

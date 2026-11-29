@@ -11,7 +11,9 @@ class Base::App::SecretsController < Base::App::ApplicationController
 
   declare_authentication_mode! :private
 
-  step_up only: %i(new create edit update destroy), scope: "settings_secret_credential"
+  before_action :authorize_secret_inventory!, only: :index
+  step_up only: %i(index show new create edit update destroy), scope: "settings_secret_view"
+  before_action :render_unavailable_secret_management, only: %i(new create edit update destroy)
   before_action :load_secret, only: %i(show edit update destroy)
   rate_limit to: 5, within: 1.minute, by: -> { current_client.id },
              scope: "base_app_secret", name: "issuance", store: rate_limit_store,
@@ -29,20 +31,31 @@ class Base::App::SecretsController < Base::App::ApplicationController
   public
 
   def index
-    authorize!(ClientSecretCredential, to: :index?)
     render inertia: "base/app/secrets/index", props: {
-      title: t("base.app.secrets.title"),
-      count: ClientSecretCapacityQuery.call(client: current_client, at: Client.database_now).active_count,
-      secrets: current_client.client_secret_credentials.order(:created_at, :id).map { |secret|
-        { id: secret.public_id, name: secret.name, href: base_app_secret_path(secret.public_id) }
+      title: t("base.app.credential_lists.secret.title"),
+      description: t("base.app.credential_lists.secret.description"),
+      back_link: { label: t("base.shared.identity.up_link"), href: base_app_identity_path(ri: params[:ri]) },
+      add_unavailable_message: t("base.app.secrets.management_unavailable"),
+      columns: [t("base.app.credential_lists.secret.name")],
+      rows: current_client.client_secret_credentials.order(:created_at, :id).map { |secret|
+        {
+          key: secret.public_id,
+          href: base_app_secret_path(secret.public_id, ri: params[:ri]),
+          cells: [secret.name.to_s],
+        }
       },
-      add: { label: t("base.app.secrets.add"), href: new_base_app_secret_path },
+      empty_message: t("base.app.credential_lists.secret.empty"),
     }
   end
 
   def show
     authorize!(@secret, to: :show?)
-    render_secret_detail
+    render inertia: "base/app/identity/credential_detail", props: {
+      title: t("base.app.credential_lists.secret.title"),
+      back_link: { label: t("actions.back"), href: base_app_secrets_path(ri: params[:ri]) },
+      fields: [{ term: t("base.app.credential_lists.secret.name"), description: @secret.name.to_s }],
+      notice: t("base.app.secrets.management_unavailable"),
+    }
   end
 
   def new
@@ -99,6 +112,18 @@ class Base::App::SecretsController < Base::App::ApplicationController
   end
 
   private
+
+  def authorize_secret_inventory! = authorize!(ClientSecretCredential, to: :index?)
+
+  def render_unavailable_secret_management
+    return unless browser_rp_access_state.rp_session.is_a?(RpBaseAppSession)
+
+    render inertia: "base/app/identity/credential_form", status: :service_unavailable, props: {
+      title: t("base.app.credential_lists.secret.title"),
+      back_link: { label: t("actions.back"), href: base_app_secrets_path(ri: params[:ri]) },
+      unavailable_message: t("base.app.secrets.management_unavailable"),
+    }
+  end
 
   def step_up_requirement(scope:, **options)
     if scope == "settings_secret_credential" && %w(edit update destroy).include?(action_name)

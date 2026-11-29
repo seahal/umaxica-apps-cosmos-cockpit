@@ -56,11 +56,11 @@ module Base
               JitLogEvent.format("base.client_authentication_proof.unavailable", reason: "counter_unavailable"),
             )
             render_unavailable
-          rescue ActiveRecord::ActiveRecordError => e
+          rescue Net::SMTPError, Timeout::Error, SocketError, IOError, ActiveRecord::ActiveRecordError => e
             Rails.logger.error(
               JitLogEvent.format("base.client_authentication_proof.unavailable", error_class: e.class.name),
             )
-            render json: { error: "temporarily_unavailable" }, status: :service_unavailable
+            render_unavailable
           end
 
           private

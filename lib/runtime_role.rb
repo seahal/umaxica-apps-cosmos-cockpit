@@ -77,6 +77,7 @@ module RuntimeRole
 
   # Governance serves public verification metadata through its local RP boundary.
   BASE_METADATA_PREFIXES = %w(well_known).freeze
+  BASE_APP_RP_PATHS = %w(api/v0/client_authentication_proofs sessions).freeze
 
   # Authenticated Base app and org controllers use their own RP session boundaries.
   BASE_RP_PREFIXES = %w(
@@ -117,7 +118,7 @@ module RuntimeRole
 
   def base_route_owner(realm, rest)
     return ANY_ROLE if realm == "com" && rest == "roots"
-    if realm == "app" && (rest.start_with?("registration/") || rest == "api/v0/client_authentication_proofs")
+    if realm == "app" && (rest.start_with?("registration/") || BASE_APP_RP_PATHS.include?(rest))
       return "rp-base-app-ww"
     end
 

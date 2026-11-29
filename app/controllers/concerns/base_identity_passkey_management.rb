@@ -21,7 +21,7 @@ module BaseIdentityPasskeyManagement
   def edit
     passkey = passkey_relation.find_by!(passkey_reference_attribute => params.expect(:id))
     authorize!(passkey, to: :edit?)
-    return if require_step_up!(scope: "settings_passkey") == false
+    return if require_passkey_management_step_up! == false
 
     render_passkey_name(passkey)
   end
@@ -31,6 +31,8 @@ module BaseIdentityPasskeyManagement
     relation = passkey_relation(actor)
     passkey = relation.find_by!(passkey_reference_attribute => params.expect(:id))
     authorize!(passkey, to: :update?, context: { user: actor })
+    return if actor.is_a?(Client) && require_passkey_management_step_up! == false
+
     evidence = passkey_step_up_evidence(actor)
     unless evidence
       return redirect_to(edit_passkey_path(passkey), status: :see_other)
@@ -67,6 +69,8 @@ module BaseIdentityPasskeyManagement
   end
 
   private
+
+  def require_passkey_management_step_up! = require_step_up!(scope: "settings_passkey")
 
   def passkey_index_props
     {

@@ -3,10 +3,14 @@
 Status: accepted (owner, 2026-11-20). Author: Claude Code. Codex implements; Claude Code does not
 implement this change. Units 4 and 5 are blocked until the Access prerequisite of Q-1 is delivered.
 
+Base App session replacement and purpose display are covered by the
+[approved Base App step-up follow-up](../base-app-step-up-session-rotation/spec.md). That follow-up
+supersedes this document's same-session and no-refresh clauses for Base App only.
+
 ## Relationship to existing records
 
-- Successor of [OP-mediated step-up](../op-mediated-step-up/spec.md) for Base App and Base Org.
-  Its acceptance criteria (AC-1 to AC-22) remain the behavioral target unless this spec states a
+- Successor of [OP-mediated step-up](../op-mediated-step-up/spec.md) for Base App and Base Org. Its
+  acceptance criteria (AC-1 to AC-22) remain the behavioral target unless this spec states a
   replacement. Its implementation units assumed a local Visa and Auth, an Access Token held by the
   browser, and the pre-split token client; those assumptions no longer hold.
 - Applies [Governance In-Request Authorization](../../adr/governance-in-request-authorization.md):
@@ -24,8 +28,8 @@ implement this change. Units 4 and 5 are blocked until the Access prerequisite o
 
 Let a signed-in Base App client or Base Org operator re-authenticate at Auth before a sensitive
 operation, and let Governance authorize that operation from the resulting evidence, so that the
-step-up protected operations listed in `app/values/step_up_scope_catalog.rb` can succeed again.
-None of them has been confirmed working since the Cosmos split.
+step-up protected operations listed in `app/values/step_up_scope_catalog.rb` can succeed again. None
+of them has been confirmed working since the Cosmos split.
 
 ## Observed current state (2026-11-20, HEAD `53ddd6f4c` with local changes)
 
@@ -61,11 +65,12 @@ Missing or wrong:
   (`../umaxica-apps-cosmos-access/app/values/oidc_authorization_request_metadata_value.rb:9`).
 - `StepUpEvidenceResolver` reads the sign-in payload (`access_state.payload`, built from
   `rp_session_authentication_evidences`). That table stores only sign-in evidence and its
-  `authentication_context` check allows only `normal`, so the resolver can never see a step-up event.
+  `authentication_context` check allows only `normal`, so the resolver can never see a step-up
+  event.
 - `StepUpEvidenceVerifier.call` always raises (`app/adapters/step_up_evidence_verifier.rb:23-25`);
   it is the write-boundary recheck of `AvatarOwnershipTransfers::Operation`.
-- `available_step_up_methods` blank makes the start raise `AccessOpDataUnavailableError`; the
-  method inventory is computed from Governance credential records.
+- `available_step_up_methods` blank makes the start raise `AccessOpDataUnavailableError`; the method
+  inventory is computed from Governance credential records.
 
 Access side (`../umaxica-apps-cosmos-access`, `dadbae987`, read-only observation):
 
@@ -80,8 +85,8 @@ Access side (`../umaxica-apps-cosmos-access`, `dadbae987`, read-only observation
 ## Decisions proposed for acceptance
 
 - D-1 Transport: step-up reuses the Base FAPI transport. The start pushes a PAR request through
-  `BaseFapiVisaClient#push` with `prompt=login` and the step-up `claims`, then redirects the
-  browser to the returned authorization URL. The callback redeems the code through
+  `BaseFapiVisaClient#push` with `prompt=login` and the step-up `claims`, then redirects the browser
+  to the returned authorization URL. The callback redeems the code through
   `BaseFapiVisaClient#redeem` with the same DPoP sender key and verifies the ID Token as sign-in
   does. No plain authorization URL is built.
 - D-2 Class: the only accepted class is `https://visa.umaxica.app/acr/reauthentication`, compared
@@ -100,11 +105,11 @@ Access side (`../umaxica-apps-cosmos-access`, `dadbae987`, read-only observation
   changes nothing else.
 - D-4a Single purpose (owner, 2026-11-20): step-up only produces step-up evidence. It never rotates,
   stores or replaces the refresh credential, never changes `visa_status_valid_until`, the OP session
-  binding or the sign-in evidence. The step-up redemption returns no refresh token
-  (Access spec `specs/base-step-up-op-support/spec.md`, R-5); the redemption parser accepts that for
-  step-up only and refuses a step-up response that contains one. The returned access token is
-  discarded without storage or logging. Base App and Base Org are delivered together. This supersedes predecessor AC-7 and AC-14
-  (rotation at step-up) for Base.
+  binding or the sign-in evidence. The step-up redemption returns no refresh token (Access spec
+  `specs/base-step-up-op-support/spec.md`, R-5); the redemption parser accepts that for step-up only
+  and refuses a step-up response that contains one. The returned access token is discarded without
+  storage or logging. Base App and Base Org are delivered together. This supersedes predecessor AC-7
+  and AC-14 (rotation at step-up) for Base.
 - D-5 Reading evidence: `StepUpEvidenceResolver` reads `rp_session_step_up_evidences` of the current
   RP session from the writer and applies `StepUpEvidenceValue`. `StepUpEvidenceVerifier` performs
   the same check at write boundaries against the session passed in, instead of raising.
@@ -139,12 +144,12 @@ Access side (`../umaxica-apps-cosmos-access`, `dadbae987`, read-only observation
 - Q-1 Decided (owner, 2026-11-20): Access accepts the step-up `claims` on PAR; that change is done
   in the Access repository as this spec's prerequisite. Still to fix there: the ID Token content
   below, refresh behavior consistent with D-4a, and the `amr` table of D-8 (Access spec R-3, R-5).
-  Original question: Access prerequisite: Access must accept the step-up `claims` (or an equivalent expectation)
-  on PAR for `base-app-ww` and `base-org-ww`, issue the class and the re-authentication `auth_time`
-  and `amr` in the ID Token returned by the FAPI redemption, and state whether it rotates the
-  refresh token. Who owns that change, and is it tracked in the Access repository?
-- Q-1a Resolved (owner, 2026-11-20): step-up conforms to the published standards instead of a
-  custom mechanism. RFC 9470 (OAuth 2.0 Step Up Authentication Challenge Protocol) defines the 401
+  Original question: Access prerequisite: Access must accept the step-up `claims` (or an equivalent
+  expectation) on PAR for `base-app-ww` and `base-org-ww`, issue the class and the re-authentication
+  `auth_time` and `amr` in the ID Token returned by the FAPI redemption, and state whether it
+  rotates the refresh token. Who owns that change, and is it tracked in the Access repository?
+- Q-1a Resolved (owner, 2026-11-20): step-up conforms to the published standards instead of a custom
+  mechanism. RFC 9470 (OAuth 2.0 Step Up Authentication Challenge Protocol) defines the 401
   challenge; OpenID Connect Core 1.0 defines re-authentication through a new authorization request
   (`prompt=login`, essential `acr` and `auth_time` through `claims`) answered by a new ID Token;
   FAPI 2.0 Security Profile requires PAR for every authorization request of a FAPI client, and
@@ -155,8 +160,8 @@ Access side (`../umaxica-apps-cosmos-access`, `dadbae987`, read-only observation
 - Q-3 Resolved by D-6.
 - Q-4 Resolved (owner, 2026-11-20): one step-up stays valid for every protected operation of the
   same RP session while `auth_time <= now < auth_time + 300`. This is the time-window model of OIDC
-  `max_age` and RFC 9470; NIST SP 800-63B-4 sets session reauthentication timeouts (AAL2: overall
-  at most 24 hours, inactivity at most 1 hour) and leaves per-operation reauthentication to risk
+  `max_age` and RFC 9470; NIST SP 800-63B-4 sets session reauthentication timeouts (AAL2: overall at
+  most 24 hours, inactivity at most 1 hour) and leaves per-operation reauthentication to risk
   policy, so 300 seconds is a stricter local choice within it. Binding evidence to one operation
   would need a transaction authorization mechanism outside step-up and is not adopted.
 - Q-5 Resolved by D-8 (shared Security Mode table; no per-operation transport).
@@ -168,16 +173,16 @@ Predecessor criteria apply with these replacements. IDs are local to this spec.
 - AC-1: From a signed-in Base App session, `POST /verification` with a valid same-RP return target
   sends one PAR request to Visa with `prompt=login` and the step-up `claims`, persists one pending
   state, and redirects the browser to Visa. Base Org behaves the same on its own cell and host.
-- AC-2: A callback with a valid code for that pending state installs step-up evidence on the same
-  RP session and redirects with 303 to the stored return target. A second callback with the same
-  state installs nothing and returns the terminal-conflict response.
+- AC-2: A callback with a valid code for that pending state installs step-up evidence on the same RP
+  session and redirects with 303 to the stored return target. A second callback with the same state
+  installs nothing and returns the terminal-conflict response.
 - AC-3: After AC-2, two different protected operations of the session pass `require_step_up!`
   without another ceremony while `now < auth_time + 300`; at `auth_time + 300` and after, they get
   the 401 challenge. Boundary instants `auth_time - 1`, `auth_time`, `auth_time + 299`,
   `auth_time + 300` and `auth_time + 301` are tested.
 - AC-4: Sign-in evidence alone, however recent, never satisfies `require_step_up!`.
-- AC-5: Evidence of one RP session is refused for another session of the same client, for the
-  other surface and after logout, Back-Channel Logout or session revocation.
+- AC-5: Evidence of one RP session is refused for another session of the same client, for the other
+  surface and after logout, Back-Channel Logout or session revocation.
 - AC-6: The callback refuses, without installing, each of: unknown, expired or non-pending state;
   browser binding mismatch; issuer mismatch; OP error response; missing code; PKCE or DPoP failure
   at redemption; ID Token with another class, a missing or future `auth_time`, a stale `auth_time`,
@@ -186,17 +191,17 @@ Predecessor criteria apply with these replacements. IDs are local to this spec.
 - AC-7: A Visa transport failure during PAR or redemption leaves the session unchanged, records the
   state as refused or indeterminate per the predecessor contract, and returns the dependency
   response; it never grants step-up.
-- AC-8: The only accepted class is `https://visa.umaxica.app/acr/reauthentication`; a request,
-  token or challenge containing `urn:umaxica:base:step-up` no longer exists in the source tree.
+- AC-8: The only accepted class is `https://visa.umaxica.app/acr/reauthentication`; a request, token
+  or challenge containing `urn:umaxica:base:step-up` no longer exists in the source tree.
 - AC-9: `StepUpEvidenceVerifier` accepts valid installed evidence at the write boundary of
   `AvatarOwnershipTransfers::Operation` and refuses missing, expired or foreign evidence.
-- AC-10: Org Emergency (Standby) sessions are refused at the start and never receive evidence.
-  A normal App session established with Secret may start step-up using a previously registered
-  method permitted by the current Security Mode and the applicable operation policy. Secret
-  sign-in evidence alone never satisfies step-up. This follows the accepted
+- AC-10: Org Emergency (Standby) sessions are refused at the start and never receive evidence. A
+  normal App session established with Secret may start step-up using a previously registered method
+  permitted by the current Security Mode and the applicable operation policy. Secret sign-in
+  evidence alone never satisfies step-up. This follows the accepted
   [Base Secret contract](../../adr/base-secret-core-contract-precedence.md).
-- AC-12: After a successful step-up, the session's refresh credential, `visa_status_valid_until`,
-  OP session binding and sign-in evidence are byte-for-byte unchanged (D-4a).
+- AC-12: After a successful step-up, the session's refresh credential, `visa_status_valid_until`, OP
+  session binding and sign-in evidence are byte-for-byte unchanged (D-4a).
 - AC-13: An OIDC error response with a valid `state` (cancellation at Auth or Visa) moves the
   pending state to cancelled, installs nothing and redirects with 303 to the stored return target.
   An error response with an unknown or terminal `state` is refused without a redirect to any stored
@@ -222,11 +227,11 @@ Predecessor criteria apply with these replacements. IDs are local to this spec.
 
 ## Implementation units (after acceptance)
 
-1. Baseline: run the current tests of verification, step-up resolver, start issuer, state
-   transition writer, audit outbox and the protected-operation controllers; record the failing set.
+1. Baseline: run the current tests of verification, step-up resolver, start issuer, state transition
+   writer, audit outbox and the protected-operation controllers; record the failing set.
 2. Class (D-2): replace the constant and every test expectation; update the challenge header.
-3. Persistence (D-3): additive migration per cell for `rp_session_step_up_evidences`, model,
-   schema dump, constraint tests at the public boundary.
+3. Persistence (D-3): additive migration per cell for `rp_session_step_up_evidences`, model, schema
+   dump, constraint tests at the public boundary.
 4. Start (D-1): move `RpStepUpStartIssuer` to PAR through `BaseFapiVisaClient`, keeping its locks,
    pending state and audit; keep or replace the encrypted verifier according to the sender-key
    design of sign-in.

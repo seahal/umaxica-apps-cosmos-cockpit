@@ -9,15 +9,15 @@ class BaseAppEmailH1IngressTest < ActionDispatch::IntegrationTest
 
     FeatureFlags.stub(:enabled?, true) do
       BaseAppEmailH1Message.stub(:new, ->(**) { flunk("rejected H1 reached cryptographic verification") }) do
-        get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=signed-only"
+        get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=signed-only"
 
         assert_response :bad_request
 
-        get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=one&h=two&s=signature"
+        get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=one&h=two&s=signature"
 
         assert_response :bad_request
 
-        get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=ciphertext&s=signature",
+        get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=ciphertext&s=signature",
             headers: { "Sec-Purpose" => "prefetch" }
 
         assert_response :bad_request
@@ -35,12 +35,12 @@ class BaseAppEmailH1IngressTest < ActionDispatch::IntegrationTest
     )
 
     JumpRtReturnVerifier.stub(:call, result) do
-      get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture&s=signature&rt=mock-return",
+      get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture&s=signature&rt=mock-return",
           headers: { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
     end
 
     assert_response :see_other
-    assert_equal "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture&s=signature",
+    assert_equal "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture&s=signature",
                  URI(response.location).request_uri
   end
 end

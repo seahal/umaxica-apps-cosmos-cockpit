@@ -32,6 +32,7 @@ module Base
         [
           identity_profile_section,
           identity_security_section,
+          identity_sessions_section,
           identity_external_services_section,
           identity_account_section,
         ]
@@ -54,7 +55,7 @@ module Base
           items: [
             identity_hub_link(:passkey, base_app_identity_passkeys_path(ri: params[:ri])),
             identity_hub_link(:totp, base_app_identity_totps_path(ri: params[:ri])),
-            identity_hub_link(:sessions, base_app_sessions_path(ri: params[:ri])),
+            identity_hub_link(:secrets, base_app_secrets_path(ri: params[:ri])),
             {
               label: t("base.app.identity.mfa_challenge"),
               href: base_app_identity_mfa_challenge_path(ri: params[:ri]),
@@ -63,8 +64,18 @@ module Base
               label: t("sign.app.settings.mfa.show.reset_title"),
               href: base_app_identity_mfa_reset_path(ri: params[:ri]),
             },
-            identity_hub_link(:activities, base_app_identity_activities_path(ri: params[:ri])),
-            identity_hub_link(:standing, base_app_identity_standing_path(ri: params[:ri])),
+          ],
+        }
+      end
+
+      def identity_sessions_section
+        {
+          heading: t("base.shared.identity.links.sessions"),
+          items: [
+            {
+              label: t("base.app.identity.sessions.inventory"),
+              href: base_app_identity_sessions_path(ri: params[:ri]),
+            },
           ],
         }
       end

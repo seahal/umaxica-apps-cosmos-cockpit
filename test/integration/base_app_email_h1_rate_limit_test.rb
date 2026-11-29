@@ -35,7 +35,7 @@ class BaseAppEmailH1RateLimitTest < ActionDispatch::IntegrationTest
       with_rate_limit_counters(Counter.new(:ip, &answer)) do
         BaseAppEmailH1Message.stub(:new, ->(**) { flunk("failed IP counter reached H1 verification") }) do
           assert_refused_without_writes(:service_unavailable) do
-            get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=envelope&s=signature",
+            get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=envelope&s=signature",
                 headers: NAVIGATION
           end
         end
@@ -92,7 +92,7 @@ class BaseAppEmailH1RateLimitTest < ActionDispatch::IntegrationTest
       "bdt" => "1990-01-01",
     }
     envelope = VerifiedEnvelope.new(claims:)
-    path = "/ceremony_bindings/#{ceremony.byteslice(0, 22)}/confirmation?h=envelope&s=signature"
+    path = "/ceremony/#{ceremony.byteslice(0, 22)}/confirmation?h=envelope&s=signature"
     FeatureFlags.stub(:enabled?, true) do
       BaseAppEmailH1Message.stub(:new, envelope) { yield path }
     end

@@ -21,7 +21,9 @@ module Base
         authorize!(current_client, to: :show?)
         return render_selector_json if request.format.json?
         # Post-login HTML revisits belong on Switcher. Selector is the pre-access ceremony.
-        return redirect_to(base_app_switcher_path(ri: params[:ri])) if selector_session&.selected_actor_context?
+        if selector_session&.selected_actor_context?
+          return redirect_to(base_app_identity_switcher_path(ri: params[:ri]))
+        end
 
         result = prepare_selector
         return redirect_to(base_app_dashboard_path(ri: params[:ri])) if result.fetch(:status).to_s == "selected"
@@ -65,7 +67,7 @@ module Base
       private
 
       def redirect_selected_session_to_switcher
-        switcher_path = base_app_switcher_path(ri: params[:ri])
+        switcher_path = base_app_identity_switcher_path(ri: params[:ri])
         respond_to do |format|
           format.json do
             render json: { status: "already_selected", next: switcher_path }, status: :conflict

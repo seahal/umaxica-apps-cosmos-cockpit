@@ -72,6 +72,8 @@ gem "image_processing", require: false
 gem "aws-sdk-sns", require: false
 # AWS S3 client for explicit object-storage integration tasks.
 gem "aws-sdk-s3", require: false
+# AWS KMS client for asymmetric signing and decryption.
+gem "aws-sdk-kms", require: false
 # HTML metadata helpers.
 gem "meta-tags"
 # OpenTelemetry SDK.

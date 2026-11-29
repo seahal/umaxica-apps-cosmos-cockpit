@@ -2,19 +2,25 @@
 # frozen_string_literal: true
 
 module StepUpScopeCatalog
+  APP_MFA_CHALLENGE_PATH = "/identity/mfa/challenge"
+
   APP = {
     "session_revoke_all" =>
       %r{\A(?:/sign/settings/sessions|/settings/sessions|/sessions|/identity/sessions)(?:\z|[/?#])},
     "withdrawal" => %r{\A(?:/settings/withdrawal|/identity/withdrawal)(?:\z|[/?#])},
     "settings_email" => %r{\A(?:/settings/emails|/identity/emails)(?:\z|[/?#])},
+    "settings_email_add" => %r{\A/identity/(?:emails|first_enrollments/email)(?:\z|[/?#])},
     "settings_telephone" => %r{\A(?:/settings/telephones|/identity/telephones)(?:\z|[/?#])},
     "settings_passkey" => %r{\A(?:/identity/passkeys|/secret_issuances)(?:\z|[/?#])},
+    "settings_passkey_add" => %r{\A/identity/passkey(?:s|/enrollment)(?:\z|[/?#])},
     "settings_mfa" => %r{\A/identity/mfa/challenge(?:\z|[?#])},
-    "settings_secret_credential" => %r{\A(?:/secrets|/secret_issuances)(?:\z|[/?#])},
+    "settings_secret_credential" => %r{\A(?:/identity/secrets|/secret_issuances)(?:\z|[/?#])},
+    "settings_secret_view" => %r{\A/identity/secrets(?:\z|[/?#])},
     "settings_birthdate" => %r{\A(?:/settings/birthdate|/identity/birthdate)(?:\z|[?#])},
     "settings_social_link" => %r{\A/identity/social/(?:google|apple)(?:\z|[?#])},
     "settings_social_unlink" => %r{\A/identity/social/(?:google|apple)(?:\z|[?#])},
     "settings_totp" => %r{\A/identity/totps(?:\z|[/?#])},
+    "settings_totp_add" => %r{\A/identity/(?:totps|first_enrollments/totp)(?:\z|[/?#])},
     "avatar_transfer_request" => %r{\A/avatar_ownership_transfers(?:\z|[?#])},
     "avatar_transfer_accept" => %r{\A/avatar_ownership_transfers/[^/?#]+/accept(?:\z|[?#])},
     "avatar_transfer_cancel" => %r{\A/avatar_ownership_transfers/[^/?#]+/cancel(?:\z|[?#])},

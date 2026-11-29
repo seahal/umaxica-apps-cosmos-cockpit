@@ -14,10 +14,11 @@ class Base::App::Identity::WithdrawalsControllerTest < ActionDispatch::Integrati
     host! @host
     @client = clients(:one)
     @headers = as_user_headers(@client, host: @host)
+    @document_headers = @headers.merge("Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document")
   end
 
   test "new requires fresh evidence before showing the withdrawal entry" do
-    get new_base_app_identity_withdrawal_url(ri: "jp", host: @host), headers: @headers
+    get new_base_app_identity_withdrawal_url(ri: "jp", host: @host), headers: @document_headers
 
     assert_response :redirect
     assert_equal "/verification", URI.parse(response.location).path
@@ -32,38 +33,38 @@ class Base::App::Identity::WithdrawalsControllerTest < ActionDispatch::Integrati
   end
 
   test "acknowledging the schedule does not bypass fresh evidence" do
-    get new_base_app_identity_withdrawal_url(ri: "jp", host: @host, ack_schedule_purge: "1"), headers: @headers
+    get new_base_app_identity_withdrawal_url(ri: "jp", host: @host, ack_schedule_purge: "1"), headers: @document_headers
 
     assert_response :redirect
     assert_equal "/verification", URI.parse(response.location).path
     assert_not ClientWithdrawalFlow.exists?(client_id: @client.id)
   end
 
-  test "update without acknowledging the purge schedule leaves the client active" do
-    patch base_app_identity_withdrawal_url(ri: "jp", host: @host),
-          params: { ack_schedule_purge: "0" }, headers: @headers
+  test "starting without acknowledging the purge schedule leaves the client active" do
+    post start_base_app_identity_withdrawal_url(ri: "jp", host: @host),
+         params: { ack_schedule_purge: "0" }, headers: @headers
 
     assert_response :unauthorized
     assert_not ClientWithdrawalFlow.exists?(client_id: @client.id)
   end
 
-  test "update with the purge acknowledgement still requires fresh evidence" do
-    patch base_app_identity_withdrawal_url(ri: "jp", host: @host),
-          params: { ack_schedule_purge: "1" }, headers: @headers
+  test "starting with the purge acknowledgement still requires fresh evidence" do
+    post start_base_app_identity_withdrawal_url(ri: "jp", host: @host),
+         params: { ack_schedule_purge: "1" }, headers: @headers
 
     assert_response :unauthorized
     assert_not ClientWithdrawalFlow.exists?(client_id: @client.id)
   end
 
   test "withdrawal refuses unsupported step-up evidence and leaves the client active" do
-    get new_base_app_identity_withdrawal_url(ri: "jp", host: @host), headers: @headers
+    get new_base_app_identity_withdrawal_url(ri: "jp", host: @host), headers: @document_headers
 
     assert_response :redirect
     assert_equal "/verification", URI.parse(response.location).path
     assert_not ClientWithdrawalFlow.exists?(client_id: @client.id)
 
-    patch base_app_identity_withdrawal_url(ri: "jp", host: @host),
-          params: { ack_schedule_purge: "1" }, headers: @headers
+    post start_base_app_identity_withdrawal_url(ri: "jp", host: @host),
+         params: { ack_schedule_purge: "1" }, headers: @headers
 
     assert_response :unauthorized
     assert_not ClientWithdrawalFlow.exists?(client_id: @client.id)

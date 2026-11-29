@@ -23,7 +23,31 @@ class RpCallbackCommitterTest < ActiveSupport::TestCase
 
     assert_equal "urn:umaxica:base:normal", evidence.acr
     assert_equal ["pwd"], evidence.amr
+    assert_equal AuthenticationContextValue::NORMAL_KEY, evidence.authentication_context
     assert_equal 1, RpBaseAppConsumedIdTokenJti.count
+  end
+
+  test "Base App cannot persist standby evidence through the model or a direct update" do
+    result = commit(subject: "standby-contract-subject", sid: "standby-contract-sid")
+    evidence = RpBaseAppSessionAuthenticationEvidence.find_by!(rp_session_id: result.session.id)
+
+    evidence.authentication_context = AuthenticationContextValue::STANDBY_KEY
+
+    assert_not evidence.valid?
+    assert evidence.errors.of_kind?(:authentication_context, :inclusion)
+    error =
+      assert_raises(ActiveRecord::StatementInvalid) do
+        RpBaseAppRecord.transaction(requires_new: true) do
+          RpBaseAppSessionAuthenticationEvidence.where(id: evidence.id).update_all(
+            authentication_context: AuthenticationContextValue::STANDBY_KEY,
+          )
+        end
+      end
+
+    assert_instance_of PG::CheckViolation, error.cause
+    assert_equal "chk_rp_session_authentication_evidence_context",
+                 error.cause.result.error_field(PG::Result::PG_DIAG_CONSTRAINT_NAME)
+    assert_equal AuthenticationContextValue::NORMAL_KEY, evidence.reload.authentication_context
   end
 
   test "a repeated callback is refused without creating another local session" do

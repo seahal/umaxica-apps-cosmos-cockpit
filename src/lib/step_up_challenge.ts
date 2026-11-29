@@ -7,12 +7,19 @@ export type StepUpChallengeResponse = {
 };
 
 function authenticateHeader(headers: StepUpChallengeResponse["headers"]): string | null {
+  return responseHeader(headers, "WWW-Authenticate");
+}
+
+function responseHeader(
+  headers: StepUpChallengeResponse["headers"],
+  headerName: string,
+): string | null {
   if (headers instanceof Headers) {
-    return headers.get("WWW-Authenticate");
+    return headers.get(headerName);
   }
 
   const header = Object.entries(headers).find(
-    ([name]) => name.toLowerCase() === "www-authenticate",
+    ([name]) => name.toLowerCase() === headerName.toLowerCase(),
   );
   return header?.[1] ?? null;
 }
@@ -29,6 +36,11 @@ export function handleStepUpChallenge(response: StepUpChallengeResponse): boolea
   const current = new URL(window.location.href);
   const entry = new URL(STEP_UP_ENTRY_PATH, current.origin);
   entry.searchParams.set("return_target", current.pathname);
+  entry.searchParams.set("cancel_target", current.pathname);
+  const scope = responseHeader(response.headers, "X-Step-Up-Scope");
+  if (scope) {
+    entry.searchParams.set("scope", scope);
+  }
 
   const region = current.searchParams.get("ri");
   if (region !== null) {

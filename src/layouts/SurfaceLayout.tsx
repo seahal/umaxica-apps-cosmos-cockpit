@@ -79,12 +79,16 @@ export default function SurfaceLayout({ children }: { children: ReactNode }) {
             className={`${SHELL} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5`}
           >
             <p className="flex flex-wrap items-center gap-x-2 text-base font-bold tracking-tight text-fg">
-              <a
-                href={chrome.brand.href}
-                className="no-underline hover:opacity-80"
-              >
-                {chrome.brand.name}
-              </a>
+              {chrome.brand.href ? (
+                <a
+                  href={chrome.brand.href}
+                  className="no-underline hover:opacity-80"
+                >
+                  {chrome.brand.name}
+                </a>
+              ) : (
+                <span>{chrome.brand.name}</span>
+              )}
               {chrome.family_label ? (
                 <span className="font-medium text-fg-muted">{chrome.family_label}</span>
               ) : null}

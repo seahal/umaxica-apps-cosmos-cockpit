@@ -4,9 +4,11 @@
 module Base
   module App
     module Identity
-      class SessionInventoriesController < BaseController
+      class SessionsController < BaseController
         AUTHENTICATION_MODE = :private
         declare_authentication_mode! :private
+
+        step_up only: %i(destroy destroy_one), scope: "session_revoke_all", at: :action
 
         public
 
@@ -35,24 +37,22 @@ module Base
 
         def revoke_sessions(target_ref: nil)
           authorize!(current_client, to: :update?)
-          return if reject_step_up_for_authentication_context!
-
-          evidence = current_step_up_evidence
-          unless evidence
-            return redirect_to(
-              base_app_verification_path(ri: params[:ri], return_target: base_app_sessions_path(ri: nil)),
-              status: :see_other,
-            )
-          end
+          return if require_declared_step_up! == false
 
           BaseAppOtherSessionsRevoker.call(
-            actor: current_client, current_session: browser_rp_access_state.rp_session, evidence:, target_ref:,
+            actor: current_client, current_session: browser_rp_access_state.rp_session,
+            evidence: current_step_up_evidence, target_ref:,
           )
-          redirect_to(base_app_sessions_path(ri: params[:ri]), status: :see_other)
+          redirect_to(base_app_identity_sessions_path(ri: params[:ri]), status: :see_other)
         rescue BaseAppOtherSessionsRevoker::Denied
           head :forbidden
         rescue ActiveRecord::RecordNotFound
           head :not_found
+        end
+
+        def step_up_navigation_targets
+          location = base_app_identity_sessions_path(ri: nil)
+          { return_target: location, cancel_target: location }
         end
       end
     end

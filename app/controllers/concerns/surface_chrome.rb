@@ -73,9 +73,7 @@ module SurfaceChrome
     surface = chrome_configuration.fetch(:surface)
     href =
       case [family, surface]
-      when %w(base app) then base_app_root_path
-      when %w(base com) then base_com_root_path
-      when %w(base org) then base_org_root_path
+      when %w(base app), %w(base com), %w(base org) then nil
       when %w(tech org) then tech_org_root_path
       else raise ArgumentError, "unsupported chrome surface: #{family}/#{surface}"
       end

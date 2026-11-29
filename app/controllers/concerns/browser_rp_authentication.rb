@@ -16,6 +16,7 @@ module BrowserRpAuthentication
   AUTHENTICATION_REQUIRED_REASONS = {
     missing: "access_credential_missing",
     invalid: "access_credential_invalid",
+    superseded: "session_replaced_by_step_up",
     withdrawal_required: "withdrawal_required",
   }.freeze
   private_constant :AUTHENTICATION_REQUIRED_REASONS
@@ -309,6 +310,8 @@ module BrowserRpAuthentication
       else
         authenticate_rp_cell_request(access_token:)
       end
+    # A stale tab's refused response can arrive after the new cookie has been installed.
+    request.session_options[:skip] = true if result.status == :superseded
     return AccessState.new(
       status: result.status, resource: nil, rp_session: nil, payload: nil,
       security_context: nil,

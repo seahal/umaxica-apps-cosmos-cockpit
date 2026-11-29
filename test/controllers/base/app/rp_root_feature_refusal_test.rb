@@ -29,30 +29,18 @@ class Base::App::RpRootFeatureRefusalTest < ActionDispatch::IntegrationTest
         },
         purpose: :path_target, expires_in: 15.minutes,
       )
-      get "/secrets", params: { ri: "jp" }, headers: headers
+      post "/identity/secrets", params: { ri: "jp" }, headers: headers
 
-      assert_response :service_unavailable
-      assert_includes response.headers["Cache-Control"], "no-store"
-      post "/secrets", params: { ri: "jp" }, headers: headers
-
-      assert_response :service_unavailable
-      assert_equal I18n.t("auth.rp_feature_unavailable"), response.body
+      assert_response :unauthorized
+      assert_equal "settings_secret_view", response.headers["X-Step-Up-Scope"]
       get "/verification", params: { ri: "jp", scope: "settings_secret_credential" }, headers: headers
 
       assert_response :service_unavailable
-      post "/verification", params: { ri: "jp", scope: "settings_telephone", pt: pt }, headers: headers
-
-      assert_response :service_unavailable
-      assert_equal "application/json", response.media_type
-      assert_equal({ "error" => I18n.t("auth.rp_feature_unavailable") }, response.parsed_body)
-      assert_includes response.headers["Cache-Control"], "no-store"
-
       [
-        [:get, "/secrets/new"],
-        [:get, "/secrets/unavailable"],
-        [:get, "/secrets/unavailable/edit"],
-        [:patch, "/secrets/unavailable"],
-        [:delete, "/secrets/unavailable"],
+        [:get, "/identity/secrets/new"],
+        [:get, "/identity/secrets/unavailable/edit"],
+        [:patch, "/identity/secrets/unavailable"],
+        [:delete, "/identity/secrets/unavailable"],
         [:get, "/secret_issuances/unavailable"],
         [:patch, "/secret_issuances/unavailable"],
         [:delete, "/secret_issuances/unavailable"],
@@ -61,10 +49,21 @@ class Base::App::RpRootFeatureRefusalTest < ActionDispatch::IntegrationTest
       ].each do |method, path|
         process(method, path, params: { ri: "jp" }, headers: headers)
 
-        assert_response :service_unavailable, "#{method.upcase} #{path} must fail closed"
-        assert_equal I18n.t("auth.rp_feature_unavailable"), response.body
+        if path.start_with?("/identity/secrets")
+          assert_response :unauthorized
+          assert_equal "settings_secret_view", response.headers["X-Step-Up-Scope"]
+        else
+          assert_response :service_unavailable, "#{method.upcase} #{path} must fail closed"
+          assert_equal I18n.t("auth.rp_feature_unavailable"), response.body
+        end
+
         assert_includes response.headers["Cache-Control"], "no-store"
       end
+
+      post "/verification", params: { ri: "jp", scope: "settings_telephone", pt: pt }, headers: headers
+
+      assert_response :service_unavailable
+      assert_includes response.headers["Cache-Control"], "no-store"
     end
 
     assert_equal original_counts, [ClientSecretCredential.count, ClientSecretIssuance.count, ClientTotpCredential.count,

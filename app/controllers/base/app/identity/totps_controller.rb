@@ -16,6 +16,8 @@ module Base
         declare_authentication_mode! :private
 
         step_up only: :show, scope: "settings_totp"
+        step_up only: %i(edit update destroy), scope: "settings_totp", at: :action
+        step_up only: %i(new create), scope: "settings_totp_add", bootstrap: true, at: :action
 
         public
 
@@ -33,21 +35,25 @@ module Base
           render inertia: true, props: show_page_props
         end
 
+        def new
+          authorize!(ClientTotpCredential, to: :create?)
+          first_method_resource_addition(kind: "totp", back_path: base_app_identity_totps_path(ri: params[:ri]))
+        end
+
         def edit
           find_totp
           authorize!(@totp, to: :edit?)
-          return if require_step_up!(scope: "settings_totp") == false
+          return if require_declared_step_up! == false
 
           render_totp_name
         end
 
+        def create = new
+
         def update
           find_totp
           authorize!(@totp, to: :update?)
-          unless current_step_up_evidence
-            return redirect_to(edit_base_app_identity_totp_path(@totp.public_id, ri: params[:ri]), status: :see_other)
-          end
-          return if require_step_up!(scope: "settings_totp") == false
+          return if require_declared_step_up! == false
 
           title = params.expect(credential: [:name]).fetch(:name) { raise ActionController::ParameterMissing, :name }
           return render_totp_name(status: :unprocessable_content) unless title.is_a?(String) && title.length <= 32
@@ -64,6 +70,14 @@ module Base
           return render_totp_name(status: :unprocessable_content) unless updated
 
           redirect_to(base_app_identity_totp_path(@totp.public_id, ri: params[:ri]), status: :see_other)
+        end
+
+        def destroy
+          find_totp
+          authorize!(@totp, to: :destroy?)
+          return if require_declared_step_up! == false
+
+          render_credential_unavailable(base_app_identity_totps_path(ri: params[:ri]), status: :unprocessable_content)
         end
 
         private
@@ -101,27 +115,38 @@ module Base
         end
 
         def index_page_props
-          {
+          props = {
             title: t("base.shared.identity.totps.title"),
             description: t("base.shared.identity.totps.description"),
             back_link: { label: t("base.shared.identity.up_link"), href: base_app_identity_path(ri: params[:ri]) },
-            columns: {
-              title: t("activerecord.attributes.user_totp_credential.title"),
-              last_otp_at: t("activerecord.attributes.user_totp_credential.last_otp_at"),
-              status: t("base.shared.identity.totps.status_label"),
-            },
+            columns: [
+              t("activerecord.attributes.user_totp_credential.title"),
+              t("activerecord.attributes.user_totp_credential.last_otp_at"),
+              t("base.shared.identity.totps.status_label"),
+            ],
             empty_message: t("messages.no_totp_found"),
-            totps: @totps.map { |totp| serialize_totp(totp) },
+            rows: @totps.map { |totp| serialize_totp(totp) },
           }
+
+          if current_client.security_mode_id == SecurityModeConfigurable::NORMAL &&
+              StepUpBootstrapEligibilityQuery.for_app_session?(
+                actor: current_client, session: browser_rp_access_state.rp_session,
+              )
+            props[:add_link] = {
+              label: t("base.app.credential_lists.totp.add"),
+              href: new_base_app_identity_first_enrollment_admission_path(kind: "totp", ri: params[:ri]),
+            }
+          else
+            props[:add_unavailable_message] = t("base.app.credential_lists.totp.add_unavailable")
+          end
+          props
         end
 
         def serialize_totp(totp)
           {
-            public_id: totp.public_id,
-            title: totp.title.presence || "-",
-            last_otp_at: formatted_last_otp_at(totp),
-            status: totp_status_label(totp),
-            show_href: base_app_identity_totp_path(totp.public_id, ri: params[:ri]),
+            key: totp.public_id,
+            href: base_app_identity_totp_path(totp.public_id, ri: params[:ri]),
+            cells: [totp.title.presence || "-", formatted_last_otp_at(totp), totp_status_label(totp)],
           }
         end
 

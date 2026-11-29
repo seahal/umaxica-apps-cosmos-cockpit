@@ -7,6 +7,133 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
   include OutboundHttpStub
   include RpCellSessionHelper
 
+  test "app MFA challenge success signs out the initiating browser session" do
+    entry, issuer, rp_session, claims, = prepare_http_flow("app")
+    refresh = RpBaseAppSessionRefreshToken.create!(
+      rp_session:, refresh_token: "existing-rp-refresh-fixture", refresh_expires_at: 1.hour.from_now,
+    )
+    fields = {}
+    stubs = visa_http_stubs(issuer, claims, fields, cancel: false, timeout: false)
+
+    as_rp_cell(entry.cell.client_id) do
+      stub_outbound_http(stubs) do
+        assert_http_start(fields, "/identity/mfa/challenge")
+        get(
+          "/verification/oidc/callback",
+          params: { ri: "jp", code: "c" * 43, iss: issuer, state: fields.fetch("state") },
+        )
+
+        assert_response :see_other
+        assert_equal "/sign", URI(response.location).path
+        assert_nil cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE].presence
+        follow_redirect!
+
+        assert_response :ok
+        assert_select 'meta[name="base-app-session-change"][content="signed_out"]'
+      end
+    end
+    stubs.verify_stubbed_calls
+
+    assert_predicate rp_session.reload.revoked_at, :present?
+    assert_not RpBaseAppSessionRefreshToken.exists?(refresh.id)
+  end
+
+  test "app MFA challenge cancellation preserves the initiating browser session" do
+    entry, issuer, rp_session, claims, = prepare_http_flow("app")
+    fields = {}
+    stubs = visa_http_stubs(issuer, claims, fields, cancel: true, timeout: false)
+
+    as_rp_cell(entry.cell.client_id) do
+      stub_outbound_http(stubs) do
+        return_target = "/identity/mfa/challenge"
+
+        assert_http_start(fields, return_target)
+        get(
+          "/verification/oidc/callback",
+          params: { ri: "jp", error: "access_denied", iss: issuer, state: fields.fetch("state") },
+        )
+
+        assert_response :see_other
+        assert_equal return_target, URI(response.location).path
+        assert_equal rp_session.public_id, cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE]
+      end
+    end
+    stubs.verify_stubbed_calls
+
+    assert_nil rp_session.reload.revoked_at
+    assert_not RpBaseAppSessionStepUpEvidence.exists?(rp_session:)
+  end
+
+  %w(login_required invalid_grant invalid_id_token).each do |failure|
+    test "app MFA challenge preserves the old session after #{failure}" do
+      entry, issuer, rp_session, claims, = prepare_http_flow("app")
+      refresh = RpBaseAppSessionRefreshToken.create!(
+        rp_session:, refresh_token: "existing-rp-refresh-fixture", refresh_expires_at: 1.hour.from_now,
+      )
+      fields = {}
+      stubs = mfa_failure_stubs(issuer, claims, fields, failure)
+
+      as_rp_cell(entry.cell.client_id) do
+        stub_outbound_http(stubs) do
+          assert_http_start(fields, "/identity/mfa/challenge")
+          params = { ri: "jp", iss: issuer, state: fields.fetch("state") }
+          outcome = (failure == "login_required") ? { error: failure } : { code: "c" * 43 }
+          get("/verification/oidc/callback", params: params.merge(outcome))
+
+          assert_response((failure == "login_required") ? :unauthorized : :conflict)
+          assert_equal rp_session.public_id, cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE]
+        end
+      end
+      stubs.verify_stubbed_calls
+
+      assert_nil rp_session.reload.revoked_at
+      assert_equal "existing-rp-refresh-fixture", refresh.reload.refresh_token
+      assert_not RpBaseAppSessionStepUpEvidence.exists?(rp_session:)
+    end
+  end
+
+  test "normal App step-up refuses a missing replacement credential and preserves the active session" do
+    entry, issuer, rp_session, claims, return_target = prepare_http_flow("app")
+    refresh = RpBaseAppSessionRefreshToken.create!(
+      rp_session:, refresh_token: "existing-rp-refresh-fixture", refresh_expires_at: 1.hour.from_now,
+    )
+    fields = {}
+    stubs = visa_http_stubs(issuer, claims, fields, cancel: false, timeout: false, issue_refresh: false)
+
+    as_rp_cell(entry.cell.client_id) do
+      stub_outbound_http(stubs) do
+        assert_http_start(fields, return_target)
+        get(
+          "/verification/oidc/callback",
+          params: { ri: "jp", code: "c" * 43, iss: issuer, state: fields.fetch("state") },
+        )
+
+        assert_response :conflict
+        assert_equal rp_session.public_id, cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE]
+      end
+    end
+    stubs.verify_stubbed_calls
+
+    assert_nil rp_session.reload.revoked_at
+    assert_equal "existing-rp-refresh-fixture", refresh.reload.refresh_token
+    assert_not RpBaseAppSessionStepUpEvidence.exists?(rp_session:)
+  end
+
+  test "rotation only carries an existing Secret issuance bound to the verified target" do
+    issuance = PublicId.generate
+    result = exchange_step_up(realm: "app", return_target: "/secret_issuances/#{issuance}")
+    replacement, original = result.values_at(:session, :original_session)
+
+    assert_not_equal original.public_id, replacement.public_id
+    assert replacement.continues_secret_issuance?(issuance_ref: issuance, browser_session_ref: original.public_id)
+    assert_not replacement.continues_secret_issuance?(
+      issuance_ref: PublicId.generate, browser_session_ref: original.public_id,
+    )
+    assert_not replacement.continues_secret_issuance?(
+      issuance_ref: issuance, browser_session_ref: PublicId.generate,
+    )
+  end
+
   { "app" => RpBaseAppSessionStepUpEvidence, "org" => RpBaseOrgSessionStepUpEvidence }.each do |realm, evidence_model|
     test "#{realm} callback verifies and installs Visa step-up evidence once" do
       result = exchange_step_up(realm:)
@@ -17,7 +144,15 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
       assert_equal claims.fetch(:acr), evidence.acr
       assert_equal claims.fetch(:auth_time), evidence.auth_time
       assert_equal Digest::SHA256.hexdigest(claims.fetch(:jti)), evidence.id_token_jti_digest
-      assert_equal result.fetch(:session_attributes), rp_session.reload.attributes
+      original = result.fetch(:original_session)
+      if realm == "app"
+        assert_predicate original.reload.revoked_at, :present?
+        assert_not_equal original.public_id, rp_session.public_id
+        assert_equal original.op_session_binding_id, rp_session.op_session_binding_id
+        assert_equal claims.fetch(:auth_time), RpBaseAppSessionAuthenticationEvidence.find_by!(rp_session:).auth_time
+      else
+        assert_equal result.fetch(:session_attributes), rp_session.reload.attributes
+      end
     end
 
     test "#{realm} installed evidence is usable only within the five-minute window" do
@@ -260,6 +395,15 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
           assert_response :conflict
           assert_nil response.location
 
+          if realm == "app"
+            assert_replaced_app_session(entry, rp_session, refresh, claims)
+            assert_stale_app_cookie_refused(rp_session, return_target)
+            get(return_target, params: { ri: "jp" })
+
+            assert_response :ok
+            assert_select 'meta[name="base-app-session-change"][content="rotated"]'
+          end
+
           configure_browser_session(realm, other_session)
           get(return_target, params: { ri: "jp" })
 
@@ -269,9 +413,20 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
       end
       stubs.verify_stubbed_calls
 
+      if realm == "app"
+        replacement = entry.session_class.find_by!(
+          op_session_binding_id: rp_session.op_session_binding_id, revoked_at: nil,
+        )
+        new_refresh = refresh_model.find_by!(rp_session: replacement)
+
+        assert_refresh_after_step_up(entry, replacement, issuer, new_refresh)
+        next
+      end
+
       state = entry.state_class.find_by!(rp_session:)
-      outbox = (realm == "app") ? RpStepUpAuditOutbox : RpBaseOrgStepUpAuditOutbox
-      replay = outbox.where(context_ref: state.public_id, event_type: "step_up.attempt_rejected").sole
+      replay = RpBaseOrgStepUpAuditOutbox.where(
+        context_ref: state.public_id, event_type: "step_up.attempt_rejected",
+      ).sole
 
       assert_equal "duplicate_callback", replay.reason_code
       assert_equal claims.fetch(:auth_time), evidence_model.where(rp_session:).sole.auth_time
@@ -611,7 +766,10 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
           )
 
           assert_response :see_other
-          assert_equal [method], RpBaseAppSessionStepUpEvidence.find_by!(rp_session: session).amr
+          replacement = RpBaseAppSession.find_by!(public_id: cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE])
+
+          assert_predicate session.reload.revoked_at, :present?
+          assert_equal [method], RpBaseAppSessionStepUpEvidence.find_by!(rp_session: replacement).amr
         end
       end
       stubs.verify_stubbed_calls
@@ -668,6 +826,35 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
   def session_sign_in_attributes(session)
     loaded = session.class.includes(:authentication_evidence).find(session.id)
     loaded.authentication_evidence.attributes
+  end
+
+  def assert_replaced_app_session(entry, old_session, old_refresh, claims)
+    cookie = cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE]
+    replacement = entry.session_class.find_by!(public_id: cookie)
+
+    assert_not_equal old_session.public_id, cookie
+    assert_predicate old_session.reload.revoked_at, :present?
+    assert_not RpBaseAppSessionRefreshToken.exists?(old_refresh.id)
+    assert_equal old_session.op_session_binding_id, replacement.op_session_binding_id
+    assert_equal old_session.absolute_expires_at, replacement.absolute_expires_at
+    assert_equal "new-rp-refresh-fixture", RpBaseAppSessionRefreshToken.find_by!(rp_session: replacement).refresh_token
+    assert_equal claims.fetch(:auth_time), RpBaseAppSessionStepUpEvidence.find_by!(rp_session: replacement).auth_time
+    assert_equal :superseded, BaseRpSessionAuthenticator.call(
+      cell: entry.cell, local_session_id: old_session.public_id, issuer: claims.fetch(:iss),
+    ).status
+  end
+
+  def assert_stale_app_cookie_refused(old_session, return_target)
+    stale = open_session
+    stale.host!(request.host)
+    stale.https!
+    stale.cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = old_session.public_id
+    stale.get(return_target, params: { ri: "jp" })
+
+    assert_equal 303, stale.response.status
+    assert_equal "/sign", URI(stale.response.location).path
+    assert_not_includes Array(stale.response.headers["Set-Cookie"]).join,
+                        "#{OidcRpBrowserCredentialContract::SESSION_COOKIE}="
   end
 
   def assert_refresh_after_step_up(entry, session, issuer, refresh)
@@ -792,7 +979,7 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
   end
 
   def exchange_step_up(realm:, logout: nil, advanced: false, cancel: false, timeout: false, expire_pending: false,
-                       claim_overrides: {}, issuer: nil, omit_claim: nil)
+                       claim_overrides: {}, issuer: nil, omit_claim: nil, return_target: "/identity")
     cell = RpCellBinding.fetch("rp_base_#{realm}")
     entry = RpStepUpCellRegistry.fetch(cell)
     actor = create_actor(realm, advanced:)
@@ -820,7 +1007,7 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     target =
       stub_outbound_http(stubs) do
         RpStepUpStartIssuer.call(
-          cell:, access_state:, actor:, browser_binding: browser_nonce, return_target: "/identity",
+          cell:, access_state:, actor:, browser_binding: browser_nonce, return_target: return_target,
         )
         callback = { cell:, rp_session:, state: fields.fetch("state"), issuer:, browser_nonce:, actor: }
         callback.merge!(cancel ? { code: nil, error: "access_denied" } : { code: "c" * 43, error: nil })
@@ -841,7 +1028,19 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
         return_target
       end
     stubs.verify_stubbed_calls
-    { session: rp_session, session_attributes: snapshot, claims:, target:, actor:, access_state: }
+    step_up_result(entry, rp_session, snapshot, target, claims, actor, access_state)
+  end
+
+  def step_up_result(entry, original_session, snapshot, target, claims, actor, access_state)
+    session = original_session
+    if target.is_a?(RpStepUpEvidenceInstaller::Rotation)
+      session = target.session
+      target = target.return_target
+      access_state = build_access_state(
+        entry, session, issuer: claims.fetch(:iss), subject: claims.fetch(:sub), sid: claims.fetch(:sid),
+      )
+    end
+    { session:, original_session:, session_attributes: snapshot, claims:, target:, actor:, access_state: }
   end
 
   def clear_visa_discovery_and_keys(issuer)
@@ -954,7 +1153,17 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     claims
   end
 
-  def visa_http_stubs(issuer, claims, fields, cancel:, timeout:, omit_claim: nil, &during_exchange)
+  def mfa_failure_stubs(issuer, claims, fields, failure)
+    if failure == "invalid_id_token"
+      return visa_http_stubs(issuer, claims.merge(acr: "urn:wrong-acr"), fields, cancel: false, timeout: false)
+    end
+
+    stubs = visa_http_stubs(issuer, claims, fields, cancel: true, timeout: false)
+    stubs.post("#{issuer}/oauth/token") { [400, {}, JSON.generate(error: failure)] } if failure == "invalid_grant"
+    stubs
+  end
+
+  def visa_http_stubs(issuer, claims, fields, cancel:, timeout:, omit_claim: nil, issue_refresh: true, &during_exchange)
     key = OpenSSL::PKey::RSA.generate(3072)
     jwk = JitSecurityJwtJwk.export_public(key, kid: "step-up-test")
     Faraday::Adapter::Test::Stubs.new do |stub|
@@ -979,7 +1188,11 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
         payload = { nonce: fields.fetch("nonce"), **claims }
         payload.delete(omit_claim)
         token = JWT.encode(payload, key, "PS256", { typ: "id-token+jwt", kid: "step-up-test" })
-        json_response(id_token: token, token_type: "DPoP", access_token: "unused")
+        response = { id_token: token, token_type: "DPoP", access_token: "unused" }
+        if issue_refresh && claims.fetch(:aud).include?(RpBaseAppSession::CLIENT_ID)
+          response.merge!(refresh_token: "new-rp-refresh-fixture", refresh_token_expires_in: 1800)
+        end
+        json_response(**response)
       end
       stub.get("#{issuer}/.well-known/jwks.json") { json_response(keys: [jwk]) } unless timeout || omit_claim == :iss
     end

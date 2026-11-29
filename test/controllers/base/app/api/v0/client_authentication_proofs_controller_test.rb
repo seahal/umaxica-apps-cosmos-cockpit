@@ -17,6 +17,14 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
     end
   end
 
+  class FailingSmtpDelivery
+    def code = self
+
+    def deliver_now
+      raise Net::SMTPFatalError, "Sensitive SMTP response"
+    end
+  end
+
   setup do
     @original_forgery_protection = ActionController::Base.allow_forgery_protection
     ActionController::Base.allow_forgery_protection = true
@@ -127,6 +135,49 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
       post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
 
       assert_response :bad_request
+    end
+  end
+
+  test "signed first-method operations bind admission and proof to a method and ceremony" do
+    client = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    session = seed_rp_browser_session(
+      client: OidcClientRegistry.find!("base-app-ww"), actor: client, sid: SecureRandom.uuid,
+      absolute_expires_at: 1.hour.from_now,
+    )
+    references =
+      %w(email totp).index_with do |method|
+        RpFirstMethodEnrollment.issue(
+          actor: client, session:, method:,
+          browser_binding: SecureRandom.urlsafe_base64(32),
+        )
+      end
+
+    OidcOpJwksClient.stub(:for_jwks_uri, FakeJwksClient.new(@key.public_key)) do
+      references.each do |method, reference|
+        binding = { "attempt_ref" => reference, "cer" => SecureRandom.hex(32) }
+        token = request_token(operation: "first_method_admission", attributes: binding.merge("method" => method))
+        post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
+
+        assert_response :ok
+        assert_equal client.public_id, decode_response_claims.fetch("sub")
+        candidate =
+          if method == "email"
+            { "email" => "verified@example.test" }
+          else
+            { "totp_seed" => ROTP::Base32.random_base32, "totp_at" => Time.current.to_i.div(30) * 30 }
+          end
+        attributes = binding.merge(candidate, "sub" => client.public_id)
+        operation = "first_#{method}_candidate"
+        token = request_token(operation:, attributes: attributes.merge("cer" => SecureRandom.hex(32)))
+        post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
+
+        assert_response :bad_request
+        token = request_token(operation:, attributes:)
+        post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
+
+        assert_response :ok
+        assert_match(/\A[0-9a-f]{64}\z/, decode_response_claims.fetch("result_ref"))
+      end
     end
   end
 
@@ -246,7 +297,7 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
     assert_equal "not_active", decode_response_claims.fetch("result")
   end
 
-  test "step-up account status signs the current App mode and epoch" do
+  test "step-up account status signs the mode, epoch, and available methods for a passkey-only App client" do
     client, = active_client_with_passkey
     token = request_token(operation: "step_up_account_status", attributes: { "sub" => client.public_id })
     OidcOpJwksClient.stub(:for_jwks_uri, FakeJwksClient.new(@key.public_key)) do
@@ -258,15 +309,37 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
 
     assert_equal ["verified", client.public_id, client.security_mode_id, client.authentication_epoch],
                  claims.values_at("result", "sub", "security_mode_id", "authentication_epoch")
+    assert_equal %w(passkey), claims.fetch("available_methods")
   end
 
-  test "step-up email only delivers to the selected verified contact and enforces the resend window" do
+  test "step-up account status signs available verified email and active TOTP for an App client" do
     client, = active_client_with_passkey
-    ClientEmailStatus.ensure_defaults!
-    contact = ClientEmail.create!(
-      user: client, address: "recipient-#{SecureRandom.hex(5)}@example.test",
-      user_email_status_id: ClientEmailStatus::VERIFIED, binding_finalized_at: Client.database_now,
+    client.with_lock do
+      FirstEmailCredentialWriter.call!(
+        actor: client, email: "recipient-#{SecureRandom.hex(5)}@example.test", operation_ref: PublicId.generate,
+      )
+    end
+    ClientTotpCredential.create_for_user!(
+      user: client, user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
     )
+    token = request_token(operation: "step_up_account_status", attributes: { "sub" => client.public_id })
+    OidcOpJwksClient.stub(:for_jwks_uri, FakeJwksClient.new(@key.public_key)) do
+      post(@path, params: { request_jwt: token }, as: :json, headers: machine_headers)
+    end
+
+    assert_response :ok
+    assert_equal %w(passkey email_otp totp), decode_response_claims.fetch("available_methods")
+  end
+
+  test "a first verified email is a usable step-up method and receives one code within the resend window" do
+    client = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    address = "recipient-#{SecureRandom.hex(5)}@example.test"
+    contact =
+      client.with_lock do
+        FirstEmailCredentialWriter.call!(actor: client, email: address, operation_ref: PublicId.generate)
+      end
+
+    assert_equal [:email_otp], StepUpAvailableMethods.call(client.reload, ticket: nil)
     attributes = {
       "sub" => client.public_id,
       "contact_ref" => contact.public_id,
@@ -275,6 +348,11 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
     }
 
     OidcOpJwksClient.stub(:for_jwks_uri, FakeJwksClient.new(@key.public_key)) do
+      lookup = request_token(operation: "step_up_email_choices", attributes: { "sub" => client.public_id })
+      post(@path, params: { request_jwt: lookup }, as: :json, headers: machine_headers)
+
+      assert_response :ok
+      assert_equal [[contact.public_id, "r•••@example.test"]], decode_response_claims.fetch("choices")
       assert_difference("ActionMailer::Base.deliveries.count", 1) do
         %w(delivered not_active).each do |status|
           token = request_token(operation: "step_up_email_deliver", attributes:)
@@ -288,6 +366,43 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
 
     assert_equal [contact.address], ActionMailer::Base.deliveries.last.to
     assert_includes ActionMailer::Base.deliveries.last.body.decoded, "123456"
+  end
+
+  test "step-up email returns 503 and logs only the error class when SMTP fails" do
+    client = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    contact =
+      client.with_lock do
+        FirstEmailCredentialWriter.call!(
+          actor: client, email: "recipient-#{SecureRandom.hex(5)}@example.test", operation_ref: PublicId.generate,
+        )
+      end
+    attributes = {
+      "sub" => client.public_id,
+      "contact_ref" => contact.public_id,
+      "transaction_ref" => PublicId.generate,
+      "otp_code" => "123456",
+    }
+    token = request_token(operation: "step_up_email_deliver", attributes:)
+    errors = []
+
+    OidcOpJwksClient.stub(:for_jwks_uri, FakeJwksClient.new(@key.public_key)) do
+      Email::App::StepUpMailer.stub(:with, FailingSmtpDelivery.new) do
+        Rails.logger.stub(:error, ->(event) { errors << event }) do
+          post(@path, params: { request_jwt: token }, as: :json, headers: machine_headers)
+        end
+      end
+
+      assert_response :service_unavailable
+      assert_equal({ "error" => "temporarily_unavailable" }, response.parsed_body)
+      assert_equal [
+        JitLogEvent.format("base.client_authentication_proof.unavailable", error_class: "Net::SMTPFatalError"),
+      ], errors
+
+      post(@path, params: { request_jwt: token }, as: :json, headers: machine_headers)
+
+      assert_response :ok
+      assert_equal "not_active", decode_response_claims.fetch("result")
+    end
   end
 
   test "step-up TOTP verifies an owned authenticator only once per time step" do
@@ -341,6 +456,7 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
     assert_equal ["verified", operator.public_id, operator.security_mode_id],
                  claims.values_at("result", "sub", "security_mode_id")
     assert_not claims.key?("authentication_epoch")
+    assert_not claims.key?("available_methods")
   end
 
   test "routes the Org issuer to the Org receipt store on the existing URL" do

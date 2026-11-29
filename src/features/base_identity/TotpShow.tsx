@@ -1,4 +1,4 @@
-import Page from "@/components/ui/Page";
+import CredentialDetail from "@/features/base_identity/CredentialDetail";
 
 type Props = {
   title: string;
@@ -16,31 +16,17 @@ export default function TotpShow({
   totp,
 }: Props) {
   return (
-    <Page
+    <CredentialDetail
       title={title}
       description={description}
-      up={backLink}
-      width="narrow"
-    >
-      <dl className="flex flex-col gap-2 text-base">
-        <div className="flex flex-wrap gap-2">
-          <dt className="font-medium">Reference</dt>
-          <dd>{totp.public_id}</dd>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <dt className="font-medium">Name</dt>
-          <dd>{totp.title ?? "-"}</dd>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <dt className="font-medium">Status</dt>
-          <dd>{totp.status}</dd>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <dt className="font-medium">Last used</dt>
-          <dd>{totp.last_otp_at}</dd>
-        </div>
-      </dl>
-      {editLink ? <a href={editLink.href}>{editLink.label}</a> : null}
-    </Page>
+      back_link={backLink}
+      {...(editLink === undefined ? {} : { edit_link: editLink })}
+      fields={[
+        { term: "Reference", description: totp.public_id },
+        { term: "Name", description: totp.title ?? "-" },
+        { term: "Status", description: totp.status },
+        { term: "Last used", description: totp.last_otp_at },
+      ]}
+    />
   );
 }

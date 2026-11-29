@@ -9,7 +9,8 @@ module Base
 
         AUTHENTICATION_MODE = :open
         declare_authentication_mode! :open
-        helper_method :interruption_sign_path, :interruption_top_path, :interruption_target_link_uri
+        helper_method :interruption_sign_path, :interruption_cancellation_path, :interruption_top_path,
+                      :interruption_target_link_uri
       end
     end
   end

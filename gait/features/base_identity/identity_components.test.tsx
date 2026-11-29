@@ -8,9 +8,8 @@ vi.mock("@inertiajs/react", () => ({
 }));
 
 const { default: PasskeyShow } = await import("@/features/base_identity/PasskeyShow");
-const { default: PasskeysIndex } = await import("@/features/base_identity/PasskeysIndex");
+const { default: CredentialListPage } = await import("@/features/base_identity/CredentialListPage");
 const { default: TotpShow } = await import("@/features/base_identity/TotpShow");
-const { default: TotpsIndex } = await import("@/features/base_identity/TotpsIndex");
 
 const backLink = { label: "Back", href: "/identity" };
 
@@ -55,40 +54,6 @@ describe("Base passkey identity screens", () => {
     expect(markup).toContain("2026-11-10");
     expect(markup).toContain("Created</dt><dd>-</dd>");
   });
-
-  it("lists passkeys and reports an empty inventory", () => {
-    const populated = renderToStaticMarkup(
-      <PasskeysIndex
-        title="Passkeys"
-        description="Registered credentials"
-        back_link={backLink}
-        empty_message="No passkeys."
-        passkeys={[
-          {
-            public_id: "pky_one",
-            description: "Work laptop",
-            created_at: "2026-11-01",
-            last_used_at: "2026-11-10",
-            show_href: "/identity/passkeys/pky_one",
-          },
-        ]}
-      />,
-    );
-    const empty = renderToStaticMarkup(
-      <PasskeysIndex
-        title="Passkeys"
-        description="Registered credentials"
-        back_link={backLink}
-        empty_message="No passkeys."
-        passkeys={[]}
-      />,
-    );
-
-    expect(populated).toContain('href="/identity/passkeys/pky_one"');
-    expect(populated).toContain("Work laptop");
-    expect(populated).not.toContain("No passkeys.");
-    expect(empty).toContain("No passkeys.");
-  });
 });
 
 describe("Base TOTP identity screens", () => {
@@ -107,40 +72,54 @@ describe("Base TOTP identity screens", () => {
     expect(markup).toContain("Active");
     expect(markup).toContain(">-</dd>");
   });
+});
 
-  it("lists TOTP credentials and reports an empty inventory", () => {
-    const populated = renderToStaticMarkup(
-      <TotpsIndex
-        title="Authenticators"
-        description="Registered authenticators"
-        back_link={backLink}
-        columns={{ title: "Name", last_otp_at: "Last used", status: "Status" }}
-        empty_message="No authenticators."
-        totps={[
-          {
-            public_id: "tot_one",
-            title: "Phone",
-            last_otp_at: "2026-11-11",
-            status: "Active",
-            show_href: "/identity/totps/tot_one",
-          },
+describe("Base credential list", () => {
+  const common = {
+    title: "Credentials",
+    description: "Registered credentials",
+    back_link: backLink,
+    columns: ["Name", "Status"],
+    empty_message: "No credentials.",
+  };
+
+  it("puts the back link and add action before the linked records table", () => {
+    const markup = renderToStaticMarkup(
+      <CredentialListPage
+        {...common}
+        add_link={{ label: "Add a passkey", href: "/identity/passkey/enrollment/new" }}
+        rows={[
+          { key: "first", href: "/identity/passkeys/first", cells: ["Laptop", "Active"] },
+          { key: "second", href: null, cells: ["Phone", "Active"] },
         ]}
       />,
     );
-    const empty = renderToStaticMarkup(
-      <TotpsIndex
-        title="Authenticators"
-        description="Registered authenticators"
-        back_link={backLink}
-        columns={{ title: "Name", last_otp_at: "Last used", status: "Status" }}
-        empty_message="No authenticators."
-        totps={[]}
+
+    const back = markup.indexOf('href="/identity"');
+    const add = markup.indexOf('href="/identity/passkey/enrollment/new"');
+    const table = markup.indexOf("<table");
+
+    expect(back).toBeGreaterThanOrEqual(0);
+    expect(add).toBeGreaterThan(back);
+    expect(table).toBeGreaterThan(add);
+    expect(markup).toContain('<th scope="col">Name</th>');
+    expect(markup).toContain('href="/identity/passkeys/first"');
+    expect(markup).toContain("<td>Phone</td>");
+    expect(markup).not.toContain(common.empty_message);
+  });
+
+  it("places the unavailable notice before a full-width empty row", () => {
+    const markup = renderToStaticMarkup(
+      <CredentialListPage
+        {...common}
+        add_unavailable_message="Adding a credential is unavailable."
+        rows={[]}
       />,
     );
 
-    expect(populated).toContain('href="/identity/totps/tot_one"');
-    expect(populated).toContain("Phone");
-    expect(populated).toContain("2026-11-11");
-    expect(empty).toContain("No authenticators.");
+    const notice = markup.indexOf("Adding a credential is unavailable.");
+    expect(notice).toBeGreaterThanOrEqual(0);
+    expect(markup.indexOf("<table")).toBeGreaterThan(notice);
+    expect(markup).toContain('<td colSpan="2">No credentials.</td>');
   });
 });

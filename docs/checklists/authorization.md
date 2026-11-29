@@ -28,8 +28,17 @@ These are required behaviors; their presence is not evidence of execution.
   issuance and acceptance refuse without creating principals, memberships or consuming invitations.
   Existing-user participation requires its own authenticated contract. See
   [legacy org invitation admission hold](../architecture/persona-organization-authority.md#legacy-org-invitation-admission-hold).
-- AUTHZ-8: Base App and Base Org redirect authorized document navigations that need step-up to
-  the same-host verification entry with the original request path. The entry GET performs no
-  writes. Scripted requests and service worker re-fetches receive the plain-text RFC 9470
-  challenge. Resource lookup and authorization precede the step-up response. See the accepted
+- AUTHZ-8: Base App and Base Org redirect authorized document navigations that need step-up to the
+  same-host verification entry with the original request path. The entry GET performs no writes.
+  Scripted requests and service worker re-fetches receive the plain-text RFC 9470 challenge.
+  Resource lookup and authorization precede the step-up response. See the accepted
   [OP-mediated step-up spec](../../specs/op-mediated-step-up/spec.md).
+
+- AUTHZ-9: Base App permits a Normal client to enroll a first passkey, email or TOTP only from an
+  eligible session without credential history. The credential writer rechecks eligibility under the
+  client lock. Once one method commits, another pending first enrollment cannot add a second method.
+  See the [first-method specification](../../specs/base-app-first-step-up-method/spec.md).
+- AUTHZ-10: The App credential authority includes available credential methods in its signed step-up
+  account status. Access intersects those methods with its ceremony policy, and credential
+  operations recheck current ownership and eligibility. Step-up email transport failures return HTTP
+  503 with `temporarily_unavailable` and log only the error class.

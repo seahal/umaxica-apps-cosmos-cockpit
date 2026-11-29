@@ -32,18 +32,23 @@ behavior. The app Avatar create decision remains unchanged.
 ## Base app resource links
 
 The Base app dashboard links directly to `/preference`; the separate Identity link remains the
-signed-in identity hub. Preference is available even after the Cookie banner is dismissed.
+signed-in identity hub. Preference is available even after the Cookie banner is dismissed. The
+dashboard menu links to the context switcher at `/identity/switcher`.
+
+The Base app dashboard links to the Sessions hub at `/sessions` immediately above Identity. The hub
+links to the active session inventory at `/identity/sessions`, activity, and account standing. The
+Identity hub also links directly to the inventory from its Sessions section.
 
 Resource lists link to their implemented GET children. Avatars exposes New, Show, and Edit, with
 parent links back to the list or detail. The telephone list exposes `/identity/telephones/new` and
-retains the existing verification-registration entry. Session inventory links device names to the
-canonical `/sessions/:id` detail independently of DELETE revocation controls. Groups renders its
+retains the existing verification-registration entry. The session inventory shows active sessions
+for the signed-in account and offers revocation controls for other sessions. Groups renders its
 authorized entries and follows their existing JSON detail endpoints with ordinary document links.
 
 Organization detail exposes the membership index, new entry, and policy-authorized membership show
 and edit links, keeping those entries within three links from Dashboard. The membership pages are
-navigation shells around the existing incomplete management endpoints; they show that management
-is unavailable and do not introduce mutation forms. Existing JSON index/show responses remain
+navigation shells around the existing incomplete management endpoints; they show that management is
+unavailable and do not introduce mutation forms. Existing JSON index/show responses remain
 unchanged. Membership links are filtered by the same policy used at their destination.
 
 These additions apply to Base app only. Shared React components render additional links only when

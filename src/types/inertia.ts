@@ -45,7 +45,7 @@ export type SurfaceChrome = {
   family_label: string | null;
   surface: string;
   locale?: string;
-  brand: { name: string; href: string };
+  brand: { name: string; href: string | null };
   banner: ChromeBanner | null;
   footer_navigation: ChromeLink[] | null;
   /** Absent on the operational surfaces, which have no preference authority to link to. */

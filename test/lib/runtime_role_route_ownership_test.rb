@@ -70,6 +70,13 @@ class RuntimeRoleRouteOwnershipTest < ActiveSupport::TestCase
     end
   end
 
+  test "the sessions hub and inventory belong to the Base app RP" do
+    assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/sessions")
+    assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/identity/sessions")
+    assert_not RuntimeRole.serves?("base/app/sessions", "rp-base-org-ww")
+    assert_raises(RuntimeRole::UnownedRoute) { RuntimeRole.route_owner("base/org/sessions") }
+  end
+
   test "retained RP surfaces map to their own cell" do
     assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/roots")
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/roots")

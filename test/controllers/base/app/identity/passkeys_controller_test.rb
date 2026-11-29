@@ -31,7 +31,7 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
 
     assert_response :success
     assert_equal new_base_app_identity_passkey_enrollment_path(ri: "jp"), inertia_props.dig("add_link", "href")
-    assert_equal [@passkey.public_id], inertia_props.fetch("passkeys").pluck("public_id")
+    assert_equal [@passkey.public_id], inertia_props.fetch("rows").pluck("key")
   end
 
   test "passkey details refuse without locally supported step-up evidence" do
@@ -90,8 +90,8 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
     end
   end
 
-  test "enrollment explains when the account has no verification method" do
-    without_credentials = Client.create!(
+  test "enrollment offers bootstrap registration to an account that never held a verification method" do
+    first_contact = Client.create!(
       security_mode_id: SecurityModeConfigurable::NORMAL,
       status_id: ClientStatus::ACTIVE,
       visibility_id: ClientVisibility::USER,
@@ -99,11 +99,38 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
     path = new_base_app_identity_passkey_enrollment_path(ri: "jp")
     RuntimeRole.stub(:current, "rp-base-app-ww") do
       RuntimeRole.stub(:rp_browser_admission_open?, true) do
-        get path, headers: as_user_headers(without_credentials, host: @host)
+        get path, headers: as_user_headers(first_contact, host: @host)
       end
     end
 
-    notice = I18n.t("base.shared.identity.passkeys.enrollment_step_up_unavailable", locale: :ja)
+    notice = I18n.t("auth.step_up.recovery_required", locale: :ja)
+
+    assert_response :success
+    assert_equal "/identity/passkey/enrollment/new?ri=jp", path
+    assert_select "form[action=?]", "/identity/passkey/enrollment?ri=jp"
+    assert_not_includes response.body, notice
+  end
+
+  test "enrollment refuses bootstrap when only an unusable credential remains in history" do
+    lapsed = Client.create!(
+      security_mode_id: SecurityModeConfigurable::NORMAL,
+      status_id: ClientStatus::ACTIVE,
+      visibility_id: ClientVisibility::USER,
+    )
+    ClientTotpCredential.create_for_user!(
+      user: lapsed,
+      user_identity_totp_credential_status_id: ClientTotpCredentialStatus::REVOKED,
+      title: "Revoked authenticator",
+      private_key: ROTP::Base32.random_base32,
+    )
+    path = new_base_app_identity_passkey_enrollment_path(ri: "jp")
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        get path, headers: as_user_headers(lapsed, host: @host)
+      end
+    end
+
+    notice = I18n.t("auth.step_up.recovery_required", locale: :ja)
 
     assert_response :unprocessable_content
     assert_select "[role=alert]", text: notice
@@ -125,12 +152,14 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
       end
     end
 
-    verification_path = base_app_verification_path(return_target: URI.parse(path).path, ri: "jp")
+    verification_path = base_app_verification_path(
+      return_target: URI.parse(path).path, ri: "jp", scope: "settings_passkey_add",
+    )
 
     assert_redirected_to verification_path, status: :see_other
   end
 
-  test "passkey deletion without step-up returns to the protected detail without deleting" do
+  test "passkey deletion without step-up challenges without deleting" do
     path = base_app_identity_passkey_path(@passkey.public_id, ri: "jp")
     RuntimeRole.stub(:current, "rp-base-app-ww") do
       RuntimeRole.stub(:rp_browser_admission_open?, true) do
@@ -140,7 +169,8 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
       end
     end
 
-    assert_redirected_to path, status: :see_other
+    assert_response :unauthorized
+    assert_equal "settings_passkey", response.headers["X-Step-Up-Scope"]
   end
 
   test "another App client's passkey is not found on detail or mutation routes" do
@@ -172,7 +202,7 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
     assert_not ClientPasskeyAuditOutbox.exists?(external_id: passkey.external_id)
   end
 
-  test "enrollment form POST without step-up returns a JSON navigation destination" do
+  test "enrollment form POST without step-up challenges without creating an attempt" do
     RuntimeRole.stub(:current, "rp-base-app-ww") do
       RuntimeRole.stub(:rp_browser_admission_open?, true) do
         assert_no_difference "RpPasskeyEnrollment.count" do
@@ -182,15 +212,46 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
       end
     end
 
-    assert_response :ok
-    assert_equal new_base_app_identity_passkey_enrollment_url(ri: "jp", host: @host),
-                 response.parsed_body.fetch("location")
+    assert_response :unauthorized
+    assert_equal "settings_passkey_add", response.headers["X-Step-Up-Scope"]
     assert_equal "no-referrer", response.headers["Referrer-Policy"]
+  end
+
+  test "enrollment completion GET after a cancelled registration returns to the passkey list" do
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        assert_no_difference ["ClientPasskey.count", "ClientPasskeyAuditOutbox.count"] do
+          get base_app_identity_passkey_enrollment_completion_path(ri: "jp"),
+              params: { error: "access_denied" }, headers: @headers
+        end
+      end
+    end
+
+    assert_response :see_other
+    assert_redirected_to base_app_identity_passkeys_path(ri: "jp")
+    assert_equal "private, no-store", response.headers["Cache-Control"]
+  end
+
+  test "enrollment completion GET rejects an unknown error code and a missing result reference" do
+    RuntimeRole.stub(:current, "rp-base-app-ww") do
+      RuntimeRole.stub(:rp_browser_admission_open?, true) do
+        get base_app_identity_passkey_enrollment_completion_path(ri: "jp"),
+            params: { error: "server_error" }, headers: @headers
+
+        assert_response :bad_request
+
+        get base_app_identity_passkey_enrollment_completion_path(ri: "jp"), headers: @headers
+
+        assert_response :bad_request
+      end
+    end
   end
 
   test "enrollment completion GET renders a POST form without registering a passkey" do
     reference = SecureRandom.hex(32)
-    path = completion_base_app_identity_passkey_enrollment_path(ri: "jp")
+    path = base_app_identity_passkey_enrollment_completion_path(ri: "jp")
+
+    assert_equal "/identity/passkey/enrollment/completion?ri=jp", path
     RuntimeRole.stub(:current, "rp-base-app-ww") do
       RuntimeRole.stub(:rp_browser_admission_open?, true) do
         assert_no_difference ["ClientPasskey.count", "ClientPasskeyAuditOutbox.count"] do
@@ -226,7 +287,7 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
     RuntimeRole.stub(:current, "rp-base-app-ww") do
       RuntimeRole.stub(:rp_browser_admission_open?, true) do
         assert_no_difference ["ClientPasskey.count", "ClientPasskeyAuditOutbox.count"] do
-          post completion_base_app_identity_passkey_enrollment_path(ri: "jp"),
+          post base_app_identity_passkey_enrollment_completion_path(ri: "jp"),
                params: { result_ref: reference }, headers: @headers
         end
       end

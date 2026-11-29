@@ -1072,6 +1072,7 @@ DEPENDENCIES
   active_record_doctor (>= 2.1)
   annotaterb
   argon2 (~> 2.3)
+  aws-sdk-kms
   aws-sdk-s3
   aws-sdk-sns
   blazer

@@ -3,13 +3,16 @@
 require "digest"
 
 class RpStepUpEvidenceInstaller
+  Rotation = Data.define(:session, :return_target)
+
   class << self
     public
 
-    def call(cell:, actor:, verification:, writer:)
+    def call(cell:, actor:, exchange:, writer:)
       entry = RpStepUpCellRegistry.fetch(cell)
       status = entry.status_class
-      return_target = nil
+      destination = nil
+      verification = exchange.verification
       result =
         writer.call do |state, session, binding, now|
           next unless state.state_id == status::DISPATCHING
@@ -17,15 +20,15 @@ class RpStepUpEvidenceInstaller
           claims = verification.payload if verification.success?
           live_actor = current_actor(entry, actor) if claims
           if valid_session?(entry, state, session, binding, now) &&
-              valid_claims?(entry, binding, live_actor, claims, now)
-            install!(entry, state, session, claims)
-            return_target = state.return_target
+              valid_claims?(entry, binding, live_actor, claims, now) &&
+              valid_rotation_credentials?(entry, state, exchange.refresh_credential, claims, now)
+            destination = complete!(entry, state, session, binding, claims, exchange.refresh_credential, now)
             decision(status::INSTALLED, "completed", "step_up.installed", :installed)
           else
             decision(status::REFUSED, "op_error", "step_up.refused", :refused)
           end
         end
-      return_target if result.outcome == :installed
+      destination if result.outcome == :installed
     end
 
     private
@@ -76,6 +79,61 @@ class RpStepUpEvidenceInstaller
     def methods_allowed?(entry, actor, methods)
       BaseStepUpMethodPolicy.allows_evidence?(
         realm: entry.cell.realm, security_mode_id: actor.security_mode_id, amr: methods,
+      )
+    end
+
+    def valid_rotation_credentials?(entry, state, credential, claims, now)
+      return true unless entry.cell.realm == "app" && state.return_target != StepUpScopeCatalog::APP_MFA_CHALLENGE_PATH
+
+      credential && credential.expires_at > now && claims.fetch("exp") > now.to_i
+    end
+
+    def complete!(entry, state, session, binding, claims, credential, now)
+      if entry.cell.realm == "app" && state.return_target != StepUpScopeCatalog::APP_MFA_CHALLENGE_PATH
+        replacement = rotate_app_session!(session, binding, claims, credential, now)
+        install!(entry, state, replacement, claims)
+        return Rotation.new(session: replacement, return_target: state.return_target)
+      end
+
+      install!(entry, state, session, claims)
+      return state.return_target unless entry.cell.realm == "app"
+
+      session.revoke_with_refresh_credential!(now:)
+      :signed_out
+    end
+
+    def rotate_app_session!(session, binding, claims, credential, now)
+      # The state writer holds the binding and session locks through commit.
+      session.revoke_with_refresh_credential!(now:)
+      replacement = RpBaseAppSession.create!(
+        op_session_binding: binding, absolute_expires_at: session.absolute_expires_at,
+        installed_generation: 0, logout_id_token_hint: session.logout_id_token_hint,
+        visa_status_valid_until: [
+          session.absolute_expires_at, credential.expires_at, Time.at(claims.fetch("exp")).utc,
+          now + SecurityTokenLifetimes::AUTH_ACCESS_JWT_TTL,
+        ].min,
+      )
+      RpBaseAppSessionRefreshToken.create!(
+        rp_session: replacement, refresh_token: credential.token, refresh_expires_at: credential.expires_at,
+      )
+      RpBaseAppSessionAuthenticationEvidence.create!(
+        rp_session: replacement, **claims.slice("acr", "amr", "auth_time").symbolize_keys,
+        id_token_jti_digest: Digest::SHA256.hexdigest(claims.fetch("jti")),
+        authentication_context: AuthenticationContextValue::NORMAL_KEY,
+      )
+      copy_actor_selection!(session, replacement)
+      replacement
+    end
+
+    def copy_actor_selection!(previous, replacement)
+      selection = RpBaseAppSessionSelection.find_by(rp_session: previous)
+      return unless selection
+
+      RpBaseAppSessionSelection.create!(
+        rp_session: replacement,
+        **selection.attributes.symbolize_keys.slice(
+          :account_public_id, :organization_public_id, :organization_unit_public_id, :avatar_public_id, :selected_at,
+        ),
       )
     end
 

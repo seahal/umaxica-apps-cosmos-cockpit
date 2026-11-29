@@ -186,6 +186,10 @@ class OidcOpJwksClient
 
   def fetch_document
     raw = fetcher.call
+    if raw.is_a?(String) && raw.bytesize > MAXIMUM_RESPONSE_BYTES
+      raise InvalidDocument, "OP JWKS response is too large"
+    end
+
     parsed = raw.is_a?(String) ? JSON.parse(raw) : raw
     normalize_document(parsed)
   end
@@ -195,13 +199,17 @@ class OidcOpJwksClient
     raise InvalidDocument, "JWKS document keys must be an array" unless document["keys"].is_a?(Array)
 
     entries = document.fetch("keys")
-    raise InvalidDocument, "JWKS document has too many keys" if entries.empty? || entries.size > MAXIMUM_KEYS
+    raise InvalidDocument, "JWKS document has too many keys" if entries.size > MAXIMUM_KEYS
 
     normalized =
-      entries.map do |entry|
+      entries.filter_map do |entry|
         normalized_entry = normalize_entry(entry)
+        next unless normalized_entry
+
         [normalized_entry.fetch("kid"), JitSecurityJwtJwk.import_public_key(normalized_entry)]
       end
+    raise InvalidDocument, "JWKS document has no PS256 keys" if normalized.empty?
+
     kids = normalized.map(&:first)
     kids.uniq!
     raise InvalidDocument, "JWKS document contains duplicate kids" unless kids.size == normalized.size
@@ -215,6 +223,11 @@ class OidcOpJwksClient
     raise InvalidDocument, "JWKS entry must be an object" unless entry.is_a?(Hash)
 
     normalized = entry.transform_keys(&:to_s)
+    if JitSecurityJwtJwk::PRIVATE_FIELDS.any? { |field| normalized.key?(field) }
+      raise InvalidDocument, "JWKS entry contains private key material"
+    end
+    return unless normalized["alg"] == JitSecurityJwtJwk::ALGORITHM
+
     kid = normalize_kid(normalized["kid"])
     raise InvalidDocument, "JWKS entry has an invalid kid" unless kid
 
@@ -237,7 +250,6 @@ class OidcOpJwksClient
     )
     response = connection.get(url)
     raise FetchError, "OP JWKS request failed" unless response.success?
-    raise FetchError, "OP JWKS response is too large" if response.body.to_s.bytesize > MAXIMUM_RESPONSE_BYTES
 
     response.body
   rescue JSON::ParserError, URI::InvalidURIError, TypeError, *OutboundHttp::Connection::NETWORK_ERRORS => e

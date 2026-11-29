@@ -184,3 +184,10 @@ deletion, secret rotation or production authority.
   [`X7Q4`](../../evidence/2026-10-12-p11a-integrated-matrix-X7Q4.md). Planned gaps stay explicit. No
   application dynamic access or legal policy compliance is certified by the document alone; unknown
   legal conditions cannot authorize deletion.
+
+## Base App contact views
+
+- Email and telephone index, detail and edit requests require current Step-Up evidence. Responses
+  that require verification contain no contact values.
+- First-method enrollment uses the existing eligibility query and ceremony. An unavailable contact
+  operation exposes no submission form.

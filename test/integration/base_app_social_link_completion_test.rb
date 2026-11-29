@@ -33,7 +33,7 @@ class BaseAppSocialLinkCompletionTest < ActionDispatch::IntegrationTest
       address: "#{actor.public_id}@example.com", user_email_status_id: ClientEmailStatus::VERIFIED,
       binding_finalized_at: AppZenithRecord.database_now,
     )
-    get(edit_base_app_identity_social_path("google", ri: "jp"))
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(edit_base_app_identity_social_path("google", ri: "jp")) }
 
     assert_response :ok
     token = css_select('meta[name="csrf-token"]').sole["content"]
@@ -51,7 +51,7 @@ class BaseAppSocialLinkCompletionTest < ActionDispatch::IntegrationTest
     assert_candidate_refused(actor, pre_unlink_attempt, origin_headers, subject: google.subject)
     assert_not ClientExternalIdentity.where(client_id: actor.id, provider: "google").effective_binding.exists?
     assert_predicate RpBaseAppSession.find(@attempt.rp_session_id), :active?
-    get(base_app_identity_social_path("apple", ri: "jp"))
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(base_app_identity_social_path("apple", ri: "jp")) }
 
     assert_response :ok
     replacement = confirm_for(actor, "google")
@@ -131,7 +131,7 @@ class BaseAppSocialLinkCompletionTest < ActionDispatch::IntegrationTest
     new_cookie = Rack::Utils.parse_cookies_header(new_headers.fetch("Cookie")).fetch(cookie_name)
     replacement = RpBaseAppSession.find_by!(public_id: new_cookie)
     cookies[cookie_name] = new_cookie
-    get(base_app_identity_social_path("google", ri: "jp"))
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(base_app_identity_social_path("google", ri: "jp")) }
 
     assert_response :ok
     assert_not_equal attempt.rp_session_id, replacement.id
@@ -172,7 +172,7 @@ class BaseAppSocialLinkCompletionTest < ActionDispatch::IntegrationTest
     )
 
     assert_redirected_to provider_path
-    follow_redirect!
+    StepUpEvidenceResolver.stub(:call, Object.new) { follow_redirect! }
 
     assert_response :ok
 
@@ -234,7 +234,7 @@ class BaseAppSocialLinkCompletionTest < ActionDispatch::IntegrationTest
       end
     end
     assert_redirected_to base_app_identity_social_path(attempt.provider, ri: "jp")
-    follow_redirect!
+    StepUpEvidenceResolver.stub(:call, Object.new) { follow_redirect! }
 
     assert_equal "refused", attempt.reload.state
     assert_equal I18n.t("base.shared.identity.social_identities.link_refused"), inertia_props.fetch("link_error")
@@ -278,7 +278,7 @@ class BaseAppSocialLinkCompletionTest < ActionDispatch::IntegrationTest
   end
 
   def start_for(provider, provider_path)
-    get(provider_path)
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(provider_path) }
 
     assert_response :ok
     token = css_select('meta[name="csrf-token"]').sole["content"]

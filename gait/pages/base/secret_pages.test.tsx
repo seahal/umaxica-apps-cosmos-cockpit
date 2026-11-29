@@ -10,21 +10,27 @@ it("lists only server-provided credentials and their destinations", () => {
   render(
     <SecretIndex
       title="Secrets"
-      count={1}
-      secrets={[{ id: "one", name: "Laptop", href: "/secrets/one" }]}
-      add={{ href: "/secrets/new", label: "Add" }}
+      description="Registered secrets"
+      back_link={{ label: "Back", href: "/identity" }}
+      columns={["Name"]}
+      rows={[{ key: "one", href: "/identity/secrets/one", cells: ["Laptop"] }]}
+      empty_message="No secrets."
+      add_unavailable_message="Secret changes are currently unavailable."
     />,
   );
-  expect(screen.getByRole("link", { name: "Laptop" }).getAttribute("href")).toBe("/secrets/one");
-  expect(screen.getByRole("link", { name: "Add" }).getAttribute("href")).toBe("/secrets/new");
-  expect(screen.getByText("1")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Laptop" }).getAttribute("href")).toBe(
+    "/identity/secrets/one",
+  );
+  expect(screen.getByText("Secret changes are currently unavailable.")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Add" })).toBeNull();
+  expect(screen.getByRole("columnheader", { name: "Name" })).toBeTruthy();
 });
 
 it("posts the issuance operation and CSRF token", () => {
   const { container } = render(
     <SecretNew
       title="New secret"
-      action="/secrets"
+      action="/identity/secrets"
       authenticity_token="csrf"
       operation_id="operation"
       submit="Create"
@@ -32,12 +38,26 @@ it("posts the issuance operation and CSRF token", () => {
   );
   const form = container.querySelector("form")!;
   expect(form.method).toBe("post");
-  expect(form.getAttribute("action")).toBe("/secrets");
+  expect(form.getAttribute("action")).toBe("/identity/secrets");
   expect(Object.fromEntries(new FormData(form))).toEqual({
     authenticity_token: "csrf",
     operation_id: "operation",
   });
   expect(screen.getByRole("button", { name: "Create" }).getAttribute("type")).toBe("submit");
+});
+
+it("shows the secret name without mutation forms in read-only mode", () => {
+  const { container } = render(
+    <SecretShow
+      title="Secret"
+      name="Laptop"
+      id="one"
+      management_notice="Secret changes are currently unavailable."
+    />,
+  );
+  expect(screen.getByText("Laptop")).toBeTruthy();
+  expect(screen.getByText("Secret changes are currently unavailable.")).toBeTruthy();
+  expect(container.querySelector("form")).toBeNull();
 });
 
 it("keeps rename and revocation in separate document forms", () => {
@@ -46,7 +66,7 @@ it("keeps rename and revocation in separate document forms", () => {
       title="Secret"
       name="Laptop"
       id="one"
-      action="/secrets/one"
+      action="/identity/secrets/one"
       authenticity_token="csrf"
       rename="Rename"
       revoke="Revoke"
@@ -63,8 +83,8 @@ it("keeps rename and revocation in separate document forms", () => {
     authenticity_token: "csrf",
     _method: "delete",
   });
-  expect(rename!.getAttribute("action")).toBe("/secrets/one");
-  expect(revoke!.getAttribute("action")).toBe("/secrets/one");
+  expect(rename!.getAttribute("action")).toBe("/identity/secrets/one");
+  expect(revoke!.getAttribute("action")).toBe("/identity/secrets/one");
   expect(screen.getByLabelText("Rename").getAttribute("maxlength")).toBe("255");
 });
 

@@ -1096,8 +1096,8 @@ ja:
     session_expired: セッションの有効期限が切れました。もう一度ログインしてください。
     step_up:
       login_required:
-        title: サインインし直してください
-        description: 追加認証には再サインインが必要です。いったんログアウトし、サインインし直してから、元の操作をもう一度お試しください。
+        title: サインイン状態を確認できませんでした
+        description: 認証基盤のサインイン状態が切れたか、現在のセッションと一致しないため、追加認証を続けられません。いったんログアウトし、サインインし直してから、元の操作をもう一度お試しください。
       canceled: 認証をキャンセル
       challenge:
         description: リクエストは完了していません。再試行する前に本人確認をしてください。
@@ -1108,6 +1108,10 @@ ja:
         ログインし直してください。
       invalid_request: 無効な認証リクエストです。
       method_unavailable: 選択した認証方法は利用できません。
+      register_first_email: メールアドレスを登録
+      register_first_totp: 認証アプリを登録
+      recovery_required: 本人確認に使える方法がありません。アカウントを利用できるようにするには、サポートにお問い合わせください。
+      no_available_methods: 本人確認に利用できる認証方法が登録されていません。確認済みメールアドレス、パスキー、または認証アプリを登録してからもう一度お試しください。
       required: 続行するには本人確認が必要です。再認証してください。
       session_expired: 認証が必要です。
       verification_required: 認証が必要です。
@@ -1119,14 +1123,33 @@ ja:
       を設定してください。
   base:
     app:
+      credential_lists:
+        operation_title: 認証情報の管理
+        operation_unavailable: 現在、この操作はご利用いただけません。
+        status: 状態
+        email:
+          title: メールアドレス
+          description: 登録済みのメールアドレスと確認状況を表示します。
+          add: メールアドレスを追加
+          add_unavailable: 現在、メールアドレスを追加できません。
+        totp:
+          add: 認証アプリを追加
+          add_unavailable: 現在、認証アプリを追加できません。
+        telephone:
+          title: 電話番号
+          description: 登録済みの電話番号と確認状況を表示します。
+          add_unavailable: 現在、電話番号を追加できません。
+        secret:
+          title: シークレット
+          description: 登録済みのシークレットの名前を表示します。
+          name: 名前
+          empty: 登録済みのシークレットはありません。
       registration:
         refused: 登録リクエストを確認できません。最初からやり直してください。
         unavailable: 現在、登録を利用できません。しばらくしてからお試しください。
         no_longer_valid: この登録リクエストは失効しました。最初からやり直してください。
       sign_out:
-        completed_description:
-          このブラウザーからはログアウトしました。Visa
-          はほかのセッションの状態を確認できませんでした。
+        completed_description: このブラウザーでのログアウトは予約されました。ほかのサービスのセッションは順次無効になります。
         unavailable_after_local_description:
           このブラウザーからはログアウトしましたが、Visa
           による確認は完了していません。ほかのセッションが有効な場合があります。
@@ -1158,7 +1181,7 @@ ja:
         mfa_mode_advanced: "セキュリティモード：高度"
         mfa_mode_change_unavailable: セキュリティモードの切り替えは現在利用できません。
         mfa_mode_normal: "セキュリティモード：通常"
-        mfa_verified: "このセッションでは追加認証が完了しています。"
+        mfa_success_sign_out: "追加認証に成功すると、このサイトからログアウトします。"
         rp_sessions_description: "このアカウントでサインイン中の Base App セッションを表示します。"
         emails:
           registrations:
@@ -1190,6 +1213,7 @@ ja:
           index:
             empty_message: 有効なセッションはありません。
             revoke_confirm: このセッションを失効させますか？
+          inventory: セッション一覧
           show:
             page_title: セッション
         telephones:
@@ -1333,6 +1357,7 @@ ja:
       secrets:
         add: Secretを1個追加
         capacity_conflict: Secretの上限に達しているか、別の発行操作が進行中です。
+        management_unavailable: 現在、シークレットの発行・名前変更・無効化はご利用いただけません。
         confirm: 提示されたSecretを保存しました
         distribution_omitted:
           有効な Secret が上限の20個あるため、今回は新しい Secret を配布していません。保存済みの
@@ -1508,9 +1533,7 @@ ja:
         message: 開発者向けアクセスとサポートの入口です。
     org:
       sign_out:
-        completed_description:
-          このブラウザーからはログアウトしました。Visa
-          はほかのセッションの状態を確認できませんでした。
+        completed_description: このブラウザーでのログアウトは予約されました。ほかのサービスのセッションは順次無効になります。
         unavailable_after_local_description:
           このブラウザーからはログアウトしましたが、Visa
           による確認は完了していません。ほかのセッションが有効な場合があります。
@@ -1935,7 +1958,7 @@ ja:
           enrollment_step_up_unavailable: パスキーの追加には本人確認が必要です。この操作に使える本人確認方法が現在ありません。
           enrollment_capacity_reached: パスキーを追加できる枠がありません。
           enrollment_complete_title: パスキーの追加を完了
-          remove_blocked: アカウントに必要なサインイン方法と本人確認方法を維持するため、このパスキーは削除できません。
+          remove_blocked: このパスキーを削除するには、先にサインインと本人確認に使える別の方法を追加してください。
           remove_confirmation: このパスキーを削除しますか？
           title: パスキー
         social_identities:
@@ -1943,12 +1966,14 @@ ja:
           link_prepare_title: "%{provider} の連携を続ける"
           link_refused: アカウントを連携できませんでした。
           link_submit: アカウントを連携する
+          link_unavailable: 現在、アカウントを連携できません。アカウントの状態は変更されていません。
           linked: 連携済み
           provider_revoked: 連携先で取り消し済み
           title: 連携済みアカウント
           unlink: 連携を解除
           unlink_blocked: 別のサインイン方法または本人確認方法が必要なため、この連携は解除できません。
-          unlink_confirmation: "%{provider} の連携を解除すると、この方法ではサインインできなくなります。"
+          unlink_confirmation:
+            "%{provider} の連携を解除すると、この方法ではサインインできなくなります。"
           unlink_title: "%{provider} の連携を解除"
           unlink_unavailable: 現在、連携を解除できません。連携状態は変更されていません。
           unlinked: 未連携
@@ -2442,9 +2467,12 @@ ja:
       restart_title: ログインをやり直す
       submit: ログインへ進む
       title: ログイン
+    cancellation:
+      body: ログインをキャンセルしました。
     interruption:
       body: ログインは完了していません。もう一度お試しいただけます。
       back: 元のページへ戻る
+      cancel: キャンセル
       sign_in: もう一度ログインする
       title: ログインできませんでした
       top: トップページ
@@ -3135,6 +3163,74 @@ ja:
             totp: 認証アプリ（TOTP）
           submit: 続行
           title: 検証
+        purpose:
+          email_list:
+            title: "メールアドレスの表示"
+            description: "登録済みのメールアドレスを表示するには、本人確認が必要です。"
+          email_add:
+            title: "メールアドレスの追加"
+            description: "メールアドレスを追加するには、本人確認が必要です。"
+          telephone:
+            title: "電話番号の確認"
+            description: "登録済みの電話番号を確認するには、本人確認が必要です。"
+          secret_view:
+            title: "シークレットの表示"
+            description: "登録済みのシークレットを表示するには、本人確認が必要です。"
+          totp_add:
+            title: "認証アプリの追加"
+            description: "認証アプリを追加するには、本人確認が必要です。"
+          avatar_transfer_request:
+            title: "アバターの譲渡を依頼"
+            description: "アバターの譲渡を依頼するには、本人確認が必要です。"
+          avatar_transfer_accept:
+            title: "アバターの譲渡を承認"
+            description: "アバターを受け取るには、本人確認が必要です。"
+          avatar_transfer_cancel:
+            title: "アバターの譲渡を取り消す"
+            description: "譲渡の依頼を取り消すには、本人確認が必要です。"
+          oidc_authorization:
+            title: "アプリへのログイン"
+            description: "アプリにログインするには、本人確認が必要です。"
+          birthdate:
+            description: "生年月日を表示するには、本人確認が必要です。"
+            title: "生年月日の表示"
+          email:
+            description: "メールの通知設定を変更するには、本人確認が必要です。"
+            title: "メール設定の変更"
+          generic:
+            description: "続行すると、追加の本人確認を開始します。"
+            title: "本人確認"
+          mfa:
+            description: "追加認証で本人確認を行います。成功すると、現在のセッションからログアウトします。"
+            title: "MFA チャレンジ"
+          passkey_enrollment:
+            description: "パスキーを追加するには、本人確認が必要です。"
+            title: "パスキーの追加"
+          passkey_management:
+            description: "このパスキーを管理するには、本人確認が必要です。"
+            title: "パスキーの管理"
+          secret_issuance:
+            description: "このシークレット発行を管理するには、本人確認が必要です。"
+            title: "シークレット発行の管理"
+          secret_management:
+            description: "シークレットを管理するには、本人確認が必要です。"
+            title: "シークレットの管理"
+          sessions:
+            description: "他のセッションをログアウトさせるには、本人確認が必要です。"
+            title: "他のセッションのログアウト"
+          social_link:
+            description: "Google または Apple のアカウントを連携するには、本人確認が必要です。"
+            title: "ソーシャルアカウントの連携"
+          social_unlink:
+            description:
+              "Google または Apple のアカウントとの連携を解除するには、本人確認が必要です。"
+            title: "ソーシャルアカウントの連携解除"
+          totp:
+            description: "この認証アプリを表示または管理するには、本人確認が必要です。"
+            title: "認証アプリの管理"
+          withdrawal:
+            description: "退会手続きを続けるには、本人確認が必要です。"
+            title: "退会手続き"
         step_up_refused: 追加認証を完了できませんでした。認証を求めたページに戻り、もう一度開始してください。
         success:
           complete: 検証が完了しました
@@ -3377,7 +3473,7 @@ ja:
         button: ログアウトします
         cleanup_incomplete_description: ログアウトしました。このサービスのログイン情報の削除を完了できませんでしたが、次に利用したときに削除されます。
         completed_description: ログアウトしました。ほかのサービスのセッションは無効になっています。開いたままの画面は、次に通信したときにログインを求めます。
-        completed_title: ログアウトしました
+        completed_title: ログアウトは予約されました
         confirm_description: 一度ログアウトすると、再度ログインが必要になります。
         forbidden_description: 禁止された振る舞いです
         home_link: ホームへ戻る

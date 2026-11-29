@@ -7,5 +7,10 @@
       <%= f.submit form.fetch(:submit), class: "ceremony-button ceremony-button--danger" %>
     <% end %>
   <% end %>
-  <a class="ceremony-button ceremony-button--secondary" href="<%= home_link.fetch(:href) %>"><%= home_link.fetch(:label) %></a>
+  <% if sign_entry_link %>
+    <%= link_to sign_entry_link.fetch(:label), sign_entry_link.fetch(:href), class: "ceremony-button" %>
+  <% end %>
+  <% if retry_link %>
+    <a class="ceremony-button ceremony-button--secondary" href="<%= retry_link.fetch(:href) %>"><%= retry_link.fetch(:label) %></a>
+  <% end %>
 </div>

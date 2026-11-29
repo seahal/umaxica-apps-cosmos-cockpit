@@ -34,8 +34,6 @@ class UnknownHostRootTest < ActionDispatch::IntegrationTest
 
   test "claiming root for unknown hosts does not take it from the surfaces that own one" do
     {
-      ENV.fetch("PRIVATE_BASE_SERVICE_URL", "base.app.localhost") => "base/app/roots",
-      ENV.fetch("PRIVATE_BASE_STAFF_URL", "base.org.localhost") => "base/org/roots",
       ENV.fetch("PUBLIC_TECH_STAFF_URL", "tech.org.localhost") => "tech/org/roots",
     }.each do |host, controller|
       recognized = Rails.application.routes.recognize_path("http://#{host}/", method: :get)

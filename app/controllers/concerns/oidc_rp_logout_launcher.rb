@@ -192,7 +192,7 @@ module OidcRpLogoutLauncher
         title: t("sign.shared.sign_out.indeterminate_title"),
         description: t("sign.shared.sign_out.indeterminate_description"),
         form: nil,
-        home_link: { label: t("pwa.offline.retry"), href: "#{rp_sign_out_completion_path}?#{query}" },
+        retry_link: { label: t("pwa.offline.retry"), href: "#{rp_sign_out_completion_path}?#{query}" },
       },
       status: :service_unavailable,
     )

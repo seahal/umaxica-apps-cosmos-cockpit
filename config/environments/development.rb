@@ -247,6 +247,31 @@ Rails.application.configure do
     read_timeout: 10,
   }
 
+  case ENV["GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP"]
+  when nil
+    # Step-up uses the development SES settings unless explicitly configured.
+  when "1"
+    sender_key = "GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP_FROM"
+    sender = ENV.fetch(sender_key)
+    raise ArgumentError, "#{sender_key} must not be blank" if sender.blank?
+
+    config.x.development_step_up_smtp_from = sender
+    keys = {
+      address: "GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP_HOST",
+      user_name: "GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP_USERNAME",
+      password: "GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP_PASSWORD",
+    }
+    config.x.development_step_up_smtp =
+      keys.transform_values do |key|
+        value = ENV.fetch(key)
+        raise ArgumentError, "#{key} must not be blank" if value.blank?
+
+        value
+      end
+  else
+    raise ArgumentError, "GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP must be unset or 1"
+  end
+
   # Serve Vite's auto-built files from public/vite-dev when the Vite dev server
   # is not the active asset host for a request.
   config.public_file_server.enabled = true

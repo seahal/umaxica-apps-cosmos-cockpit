@@ -3,17 +3,24 @@
 class Base::App::SecretPresentationsController < Base::App::ApplicationController
   AUTHENTICATION_MODE = :private
   declare_authentication_mode! :private
+  step_up only: :create, scope: "settings_secret_credential", at: :action
 
   public
 
   def create
     authorize!(ClientSecretCredential, to: :create?)
     @issuance = ClientSecretIssuance.find_by!(
-      public_id: params.expect(:secret_issuance_id), client_id: current_client.id,
-      browser_session_ref: current_session_token.public_id, sign_up_flow_ref: nil,
+      public_id: params.expect(:secret_issuance_id), client_id: current_client.id, sign_up_flow_ref: nil,
     )
-    require_step_up!(scope: (@issuance.origin == "manual") ? "settings_secret_credential" : "settings_passkey")
-    return if performed?
+    unless current_session_token.continues_secret_issuance?(
+      issuance_ref: @issuance.public_id, browser_session_ref: @issuance.browser_session_ref,
+    )
+      raise ActiveRecord::RecordNotFound
+    end
+
+    return if require_declared_step_up!(
+      scope: (@issuance.origin == "manual") ? "settings_secret_credential" : "settings_passkey",
+    ) == false
 
     context = ActorValuesContext.empty.with(subject: current_client, actor_type: :client, tld: :app, surface: :base)
     ClientSecretPresentationIssuer.prepare!(

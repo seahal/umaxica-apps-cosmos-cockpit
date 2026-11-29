@@ -11,7 +11,7 @@ class BaseAppEmailH3IngressTest < ActionDispatch::IntegrationTest
 
     BaseAppEmailH3Message.stub(:new, -> { flunk("retired browser request reached H3 verification") }) do
       assert_no_difference ["Client.count", "ClientPasskey.count", "BaseAppEmailH3Completion.count"] do
-        post "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation", params: fields, headers: headers
+        post "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation", params: fields, headers: headers
       end
     end
 
@@ -30,7 +30,7 @@ class BaseAppEmailH3IngressTest < ActionDispatch::IntegrationTest
     auth_key = OpenSSL::PKey::RSA.generate(2048)
     ceremony = SecureRandom.urlsafe_base64(32)
     fields = encrypted_email_proof(ceremony, recipient_key.public_key, auth_key)
-    path = "/ceremony_bindings/#{ceremony.byteslice(0, 22)}/confirmation"
+    path = "/ceremony/#{ceremony.byteslice(0, 22)}/confirmation"
     lookup = OidcOpJwksClient::Lookup.new(status: :found, key: auth_key.public_key, reason: nil)
     jwks = Minitest::Mock.new
     2.times { jwks.expect(:lookup, lookup, ["fixture-auth-key"]) }
@@ -103,7 +103,7 @@ class BaseAppEmailH3IngressTest < ActionDispatch::IntegrationTest
       mth: "google", idf: subject, piss: "https://accounts.google.com", paud: "fixture.apps.googleusercontent.com",
     }
     fields = encrypted_email_proof(ceremony, recipient_key.public_key, auth_key, **google_claims)
-    path = "/ceremony_bindings/#{ceremony.byteslice(0, 22)}/confirmation"
+    path = "/ceremony/#{ceremony.byteslice(0, 22)}/confirmation"
     lookup = OidcOpJwksClient::Lookup.new(status: :found, key: auth_key.public_key, reason: nil)
     jwks = Minitest::Mock.new
     2.times { jwks.expect(:lookup, lookup, ["fixture-auth-key"]) }

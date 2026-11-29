@@ -6,28 +6,50 @@
 > The matrices and verification results below describe the pre-split implementation and are
 > historical. Current route behavior is summarized in [`Step-Up MFA Status`](step-up-mfa-status.md).
 
-The current scope catalog is in `app/values/step_up_scope_catalog.rb`. Base App and
-Base Org start reauthentication through Visa PAR and consume the signed result through the
-RP callback. Protected in-request operations read current evidence from the RP session.
-A self-call receiver cannot read this evidence. Credential inventory routes remain distinct
-from the Access ceremony. See [Step-Up MFA Status](step-up-mfa-status.md) for the route contract.
+The current scope catalog is in `app/values/step_up_scope_catalog.rb`. Base App and Base Org start
+reauthentication through Visa PAR and consume the signed result through the RP callback. Protected
+in-request operations read current evidence from the RP session. A self-call receiver cannot read
+this evidence. Credential inventory routes remain distinct from the Access ceremony. See
+[Step-Up MFA Status](step-up-mfa-status.md) for the route contract.
+
+## Base App credential and session operations
+
+| Class | Operations                                                                                                                                             | Requirement                                                                                                                                                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1    | Email, telephone and Secret index, detail and edit pages; credential changes and removals; ending one or all other sessions; date of birth; withdrawal | Current session-wide Step-Up evidence. A document request goes to verification and a scripted request receives the Step-Up challenge.                                             |
+| C2    | Passkey, email and TOTP additions                                                                                                                      | Existing methods require current evidence. Eligible first-method enrollment uses its existing ceremony. Clients without a usable method or eligibility receive recovery guidance. |
+| C3    | Identity hub, current-session inventory, passkey list and TOTP list                                                                                    | The signed-in session is sufficient.                                                                                                                                              |
+
+Telephone writes and email or TOTP removals have no completed Base App write path. Secret management
+is unavailable to RP sessions. Owner-bound ceremony completions continue to consume their own
+authority. A rejected mutation requires a fresh user submission after verification.
+
+The legacy Secret issuance routes and the `settings_secret_credential` verification entry stop at
+the RP authority check. Both opening and submitting that verification entry return a localized `503`
+response with `Cache-Control: private, no-store`. They offer no form and create no Step-Up state,
+including when the current RP session already has fresh evidence. The credential view scope
+`settings_secret_view` has its own verification entry.
+
+An authenticated and authorized Avatar transfer request, acceptance, or cancellation returns `503`
+when owner Step-Up authority is unavailable. Base App browser-session evidence cannot substitute for
+that authority. The transfer is left unchanged.
 
 ## Base App social identity management
 
-The `settings_social_unlink` scope accepts `/identity/social/google` and
-`/identity/social/apple` as return targets. Provider details and the confirmation page require the
-current App RP session. An unlink submission requires a CSRF token and routes to Step-Up when
-current evidence is missing. The writer rechecks permitted evidence and session liveness under
-the RP locks, preserves a confirmed sign-in alternative for active providers, and commits release
-and audit together. The resulting provider detail shows the released binding as unlinked.
+The `settings_social_unlink` scope accepts `/identity/social/google` and `/identity/social/apple` as
+return targets. Provider details and the confirmation page require the current App RP session. An
+unlink submission requires a CSRF token and routes to Step-Up when current evidence is missing. The
+writer rechecks permitted evidence and session liveness under the RP locks, preserves a confirmed
+sign-in alternative for active providers, and commits release and audit together. The resulting
+provider detail shows the released binding as unlinked.
 [Social identity management](../../specs/base-app-social-identity-management/spec.md) defines the
 commit-time evidence and ownership requirements.
 
 The `settings_social_link` scope uses the same provider return targets. The start POST requires
-current Step-Up before issuing a session- and browser-bound attempt. Access verifies the provider
-in a separate OAuth ceremony. The Base App confirmation POST consumes the verified candidate only
-for the original live session and browser. It issues no new session or Step-Up evidence. Link
-controls remain hidden pending cross-repository browser and provider sign-in verification.
+current Step-Up before issuing a session- and browser-bound attempt. Access verifies the provider in
+a separate OAuth ceremony. The Base App confirmation POST consumes the verified candidate only for
+the original live session and browser. It issues no new session or Step-Up evidence. Link controls
+remain hidden pending cross-repository browser and provider sign-in verification.
 
 ## Historical requirement vocabulary (pre-split)
 
@@ -50,8 +72,8 @@ step-up freshness.
 
 ## Historical operation matrix (pre-split)
 
-The former Google and Apple link/unlink entry describes the Auth settings controllers removed
-in the Cosmos split. The current Base App entry is described above.
+The former Google and Apple link/unlink entry describes the Auth settings controllers removed in the
+Cosmos split. The current Base App entry is described above.
 
 | Surface | Actor / resource | Operation | Former caller and scope | Former protection | Target
 evidence / behavior | Unavailable-method behavior | | --- | --- | --- | --- | --- | --- | | app |
@@ -114,12 +136,12 @@ result and final mutation | The current policy may strengthen the accepted snaps
 weakened by an older one | Stale, future, revoked, incomplete or mixed evidence is refused and
 requires a new ceremony |
 
-Base App and Base Org authorize the owned passkey before protected management operations.
-Ordinary RP step-up evidence belongs to the authenticated RP session. It is reusable until
-300 seconds after `auth_time`, with the deadline excluded. The evidence is neither consumed nor
-bound to an operation or credential. Removing the authenticator used for step-up does not itself
-invalidate the evidence. The owning operation still checks its target, authorization and live
-session. See the [approved consolidation amendment](../../adr/authentication-security-cycle-consolidation-2026-10-15.md).
+Base App and Base Org authorize the owned passkey before protected management operations. Ordinary
+RP step-up evidence belongs to the authenticated RP session. It is reusable until 300 seconds after
+`auth_time`, with the deadline excluded. The evidence is neither consumed nor bound to an operation
+or credential. Removing the authenticator used for step-up does not itself invalidate the evidence.
+The owning operation still checks its target, authorization and live session. See the
+[approved consolidation amendment](../../adr/authentication-security-cycle-consolidation-2026-10-15.md).
 
 Base App settings enrollment and removal are tracked in the
 [passkey management specification](../../specs/base-app-passkey-addition/spec.md).

@@ -206,9 +206,9 @@ module Security
 
     def public_rp_protocol?(entry)
       entry.controller_path.match?(
-        %r{\Abase/(app|org)/(sign/(entries|interruptions)|sign_outs|oidc/(callbacks|closures))\z},
+        %r{\Abase/(app|org)/(sign/(entries|interruptions|cancellations)|sign_outs|oidc/(callbacks|closures))\z},
       ) && entry.path.match?(
-        %r{\A/(sign(?:/out(?:/(?:new|edit|completion))?)?|oidc/(?:callback|closures)|sign/interruption)\z},
+        %r{\A/(sign(?:/out(?:/(?:new|edit|completion))?|/(?:interruption|cancellation))?|oidc/(?:callback|closures))\z},
       )
     end
 

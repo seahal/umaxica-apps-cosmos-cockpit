@@ -35,6 +35,6 @@
                   method: :delete, form: { data: { turbo: false } },
                   class: "ceremony-button ceremony-button--danger" %>
   <% end %>
-  <%= link_to t("base.shared.identity.up_link"), base_app_identity_path(ri: params[:ri]),
+  <%= link_to t("base.shared.identity.up_link"), base_app_sessions_path(ri: params[:ri]),
               class: "ceremony-button ceremony-button--secondary" %>
 </div>

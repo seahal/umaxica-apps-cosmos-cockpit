@@ -12,7 +12,64 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
     @client = clients(:one)
   end
 
-  test "provider pages expose only the current client's three display states without step-up" do
+  test "provider pages require step-up via VerificationBase before showing status or unlink confirmation" do
+    ClientExternalIdentity.create!(
+      client: @client, provider: "google", issuer: "https://accounts.google.com", subject: "step-up-private-subject",
+      audience: "step-up-private-audience", verification_authority: "verified-ceremony", verified_at: Time.current,
+    )
+    @client.client_emails.create!(
+      address: "#{@client.public_id}@example.com", user_email_status_id: ClientEmailStatus::VERIFIED,
+      binding_finalized_at: Time.current,
+    )
+    headers = as_user_headers(@client, host: @host, select_available_app_persona: false)
+
+    get base_app_identity_social_path("google", ri: "jp"), headers: headers
+
+    assert_response :unauthorized
+    assert_includes response.headers.fetch("WWW-Authenticate"), "insufficient_user_authentication"
+    assert_not_includes response.body, "step-up-private-subject"
+
+    nav_headers = headers.merge("Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document")
+    get base_app_identity_social_path("google", ri: "jp"), headers: nav_headers
+
+    assert_response :see_other
+    assert_redirected_to base_app_verification_path(
+      return_target: "/identity/social/google", ri: "jp", scope: "settings_social_unlink",
+    )
+
+    get edit_base_app_identity_social_path("google", ri: "jp"), headers: nav_headers
+
+    assert_response :see_other
+    assert_redirected_to base_app_verification_path(
+      return_target: "/identity/social/google/edit", ri: "jp", scope: "settings_social_unlink",
+    )
+  end
+
+  test "provider page navigation without any usable step-up method lands on the step-up page" do
+    actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    headers = as_user_headers(actor, host: @host, select_available_app_persona: false)
+    nav_headers = headers.merge("Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document")
+
+    get base_app_identity_social_path("google", ri: "jp"), headers: nav_headers
+
+    assert_redirected_to base_app_verification_path(
+      return_target: "/identity/social/google", ri: "jp", scope: "settings_social_link",
+    ), status: :see_other
+    assert_includes response.headers.fetch("Cache-Control"), "no-store"
+  end
+
+  test "provider page fetch without any usable step-up method returns the challenge" do
+    actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    headers = as_user_headers(actor, host: @host, select_available_app_persona: false)
+
+    get base_app_identity_social_path("google", ri: "jp"), headers: headers
+
+    assert_response :unauthorized
+    assert_includes response.headers.fetch("WWW-Authenticate"), "insufficient_user_authentication"
+    assert_includes response.headers.fetch("Cache-Control"), "no-store"
+  end
+
+  test "provider pages expose only the current client's three display states after step-up" do
     google = ClientExternalIdentity.create!(
       client: @client, provider: "google", issuer: "https://accounts.google.com", subject: "private-social-subject",
       audience: "private-social-audience", verification_authority: "verified-ceremony", verified_at: Time.current,
@@ -22,41 +79,50 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
       audience: "other-owner-audience", verification_authority: "verified-ceremony", verified_at: Time.current,
     )
     headers = as_user_headers(@client, host: @host, select_available_app_persona: false)
-    get base_app_identity_social_path("google", ri: "jp"), headers: headers
+    StepUpEvidenceResolver.stub(:call, Object.new) do
+      get base_app_identity_social_path("google", ri: "jp"), headers: headers
 
-    assert_response :success
-    assert_equal base_app_identity_path(ri: "jp"), inertia_props.dig("up_link", "href")
-    assert_equal(
-      { "name" => "Google", "status_label" => I18n.t("base.shared.identity.social_identities.linked") },
-      inertia_props.fetch("provider"),
-    )
-    assert_equal edit_base_app_identity_social_path("google", ri: "jp"), inertia_props.dig("unlink", "href")
-    assert_instance_of TrueClass, inertia_props.fetch("unlink").fetch("available")
-    assert_nil inertia_props.dig("unlink", "unavailable_reason")
-    [google.subject, google.issuer, google.audience].each { |value| assert_not_includes response.body, value }
+      assert_response :success
+      assert_equal base_app_identity_path(ri: "jp"), inertia_props.dig("up_link", "href")
+      assert_equal(
+        { "name" => "Google", "status_label" => I18n.t("base.shared.identity.social_identities.linked") },
+        inertia_props.fetch("provider"),
+      )
+      assert_equal edit_base_app_identity_social_path("google", ri: "jp"), inertia_props.dig("unlink", "href")
+      assert_instance_of TrueClass, inertia_props.fetch("unlink").fetch("available")
+      assert_nil inertia_props.dig("unlink", "unavailable_reason")
+      [google.subject, google.issuer, google.audience].each { |value| assert_not_includes response.body, value }
 
-    get base_app_identity_social_path("apple", ri: "jp"), headers: headers
+      get base_app_identity_social_path("apple", ri: "jp"), headers: headers
 
-    assert_response :success
-    assert_equal(
-      { "name" => "Apple", "status_label" => I18n.t("base.shared.identity.social_identities.unlinked") },
-      inertia_props.fetch("provider"),
-    )
-    assert_nil inertia_props.fetch("unlink")
-    assert_nil inertia_props.fetch("link")
-    assert_select "main form", count: 0
-    assert_not_includes response.body, "other-owner-subject"
+      assert_response :success
+      assert_equal(
+        { "name" => "Apple", "status_label" => I18n.t("base.shared.identity.social_identities.unlinked") },
+        inertia_props.fetch("provider"),
+      )
+      assert_nil inertia_props.fetch("unlink")
+      assert_equal(
+        { "action" => base_app_identity_social_start_path(ri: "jp"),
+          "provider" => "apple",
+          "label" => I18n.t("base.shared.identity.social_identities.link_submit"),
+          "available" => false,
+          "unavailable_reason" => I18n.t("base.shared.identity.social_identities.link_unavailable"), },
+        inertia_props.fetch("link"),
+      )
+      assert_select "main form", count: 0
+      assert_not_includes response.body, "other-owner-subject"
 
-    google.update!(state: "consent_revoked")
-    get base_app_identity_social_path("google", ri: "jp"), headers: headers
+      google.update!(state: "consent_revoked")
+      get base_app_identity_social_path("google", ri: "jp"), headers: headers
 
-    assert_response :success
-    assert_equal I18n.t("base.shared.identity.social_identities.provider_revoked"),
-                 inertia_props.dig("provider", "status_label")
-    assert_equal edit_base_app_identity_social_path("google", ri: "jp"), inertia_props.dig("unlink", "href")
-    assert_instance_of TrueClass, inertia_props.fetch("unlink").fetch("available")
-    assert_nil inertia_props.dig("unlink", "unavailable_reason")
-    [google.subject, google.issuer, google.audience].each { |value| assert_not_includes response.body, value }
+      assert_response :success
+      assert_equal I18n.t("base.shared.identity.social_identities.provider_revoked"),
+                   inertia_props.dig("provider", "status_label")
+      assert_equal edit_base_app_identity_social_path("google", ri: "jp"), inertia_props.dig("unlink", "href")
+      assert_instance_of TrueClass, inertia_props.fetch("unlink").fetch("available")
+      assert_nil inertia_props.dig("unlink", "unavailable_reason")
+      [google.subject, google.issuer, google.audience].each { |value| assert_not_includes response.body, value }
+    end
   end
 
   test "unsupported providers are outside the route and unauthenticated provider visits go to sign in" do
@@ -99,7 +165,7 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
     Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
     ActionController::Base.allow_forgery_protection = true
     provider_path = base_app_identity_social_path("google", ri: "jp")
-    get(provider_path)
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(provider_path) }
 
     assert_response :success
     token = css_select('meta[name="csrf-token"]').sole["content"]
@@ -118,26 +184,35 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
 
       assert_response :service_unavailable
       Flipper.enable(:base_app_google_link_available)
-      get(provider_path)
+      StepUpEvidenceResolver.stub(:call, Object.new) do
+        get(provider_path)
 
-      assert_equal(
-        { "action" => start_path,
-          "provider" => "google",
-          "label" => I18n.t("base.shared.identity.social_identities.link_submit"), },
-        inertia_props.fetch("link"),
-      )
-      get(base_app_identity_social_path("apple", ri: "jp"))
+        assert_equal(
+          { "action" => start_path,
+            "provider" => "google",
+            "label" => I18n.t("base.shared.identity.social_identities.link_submit"),
+            "available" => true,
+            "unavailable_reason" => nil, },
+          inertia_props.fetch("link"),
+        )
+        get(base_app_identity_social_path("apple", ri: "jp"))
 
-      assert_nil inertia_props.fetch("link")
+        assert_equal(
+          { "action" => start_path,
+            "provider" => "apple",
+            "label" => I18n.t("base.shared.identity.social_identities.link_submit"),
+            "available" => false,
+            "unavailable_reason" => I18n.t("base.shared.identity.social_identities.link_unavailable"), },
+          inertia_props.fetch("link"),
+        )
+      end
       post(start_path, params: { provider: "apple", authenticity_token: token }, headers: origin_headers)
 
       assert_response :service_unavailable
       post(start_path, params: { provider: "google", authenticity_token: token }, headers: origin_headers)
 
-      assert_response :see_other
-      assert_redirected_to base_app_verification_path(
-        return_target: provider_path, scope: "settings_social_link", ri: "jp",
-      )
+      assert_response :unauthorized
+      assert_equal "settings_social_link", response.headers["X-Step-Up-Scope"]
     end
   ensure
     Flipper.disable(:base_app_google_link_available)
@@ -150,7 +225,7 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
     headers = as_user_headers(@client, host: @host, select_available_app_persona: false)
     auth_cookies = Rack::Utils.parse_cookies_header(headers.fetch("Cookie"))
     auth_cookies.each { |key, value| cookies[key] = value }
-    get(base_app_identity_social_path("google", ri: "jp"))
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(base_app_identity_social_path("google", ri: "jp")) }
 
     assert_response :success
     token = css_select('meta[name="csrf-token"]').sole["content"]
@@ -241,7 +316,7 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
     headers = as_user_headers(@client, host: @host, select_available_app_persona: false)
     Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
     ActionController::Base.allow_forgery_protection = true
-    get(edit_base_app_identity_social_path("apple", ri: "jp"))
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(edit_base_app_identity_social_path("apple", ri: "jp")) }
 
     assert_response :success
     assert_equal I18n.t("base.shared.identity.social_identities.unlink_title", provider: "Apple"),
@@ -272,10 +347,8 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
 
       post(path, params: { _method: "delete", authenticity_token: token }, headers: same_origin)
 
-      assert_response :see_other
-      assert_redirected_to base_app_verification_path(
-        return_target: path, scope: "settings_social_unlink", ri: "jp",
-      )
+      assert_response :unauthorized
+      assert_equal "settings_social_unlink", response.headers["X-Step-Up-Scope"]
     end
     assert_nil binding.reload.released_at
     assert_equal "account_deleted", binding.state

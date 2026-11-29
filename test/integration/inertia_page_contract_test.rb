@@ -31,7 +31,15 @@ class InertiaPageContractTest < ActionDispatch::IntegrationTest
 
     assert_equal "base/app/identities/show", page.fetch("component")
     assert_equal "Identity", page.dig("props", "title")
-    assert_kind_of Array, page.dig("props", "sections")
+    sections = page.dig("props", "sections")
+
+    session_links = ["/sessions?ri=jp", "/identity/activities?ri=jp", "/identity/standing?ri=jp"]
+    section_links = sections.map { |section| section.fetch("items", []).pluck("href") }
+    identity_links = section_links.flatten
+
+    assert_includes identity_links, "/identity/secrets?ri=jp"
+    assert_includes section_links, ["/identity/sessions?ri=jp"]
+    assert_empty identity_links & session_links
     assert_equal ViteRuby.digest, page.fetch("version")
     assert page.fetch("encryptHistory"), "encrypt_history is configured on, so the page must carry it"
   end

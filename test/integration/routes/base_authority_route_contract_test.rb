@@ -124,13 +124,19 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
 
     assert_recognizes(
       { controller: "base/app/switchers", action: "show" },
-      { path: "http://#{BASE_APP_HOST}/switcher", method: :get },
+      { path: "http://#{BASE_APP_HOST}/identity/switcher", method: :get },
     )
 
     assert_recognizes(
       { controller: "base/app/switchers", action: "update" },
-      { path: "http://#{BASE_APP_HOST}/switcher", method: :patch },
+      { path: "http://#{BASE_APP_HOST}/identity/switcher", method: :patch },
     )
+
+    %i(get patch put).each do |method|
+      assert_raises(ActionController::RoutingError) do
+        Rails.application.routes.recognize_path("http://#{BASE_APP_HOST}/switcher", method:)
+      end
+    end
 
     assert_raises(ActionController::RoutingError) do
       Rails.application.routes.recognize_path("http://#{BASE_APP_HOST}/oidc/authorization", method: :get)
@@ -199,7 +205,7 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
       end
     end
 
-    # Entity CRUD is plural; current-context display/switching lives at /switcher. The abandoned
+    # Entity CRUD is plural; current-context display/switching lives at /identity/switcher. The abandoned
     # /current/* namespace must not resolve on the app surface.
     [
       { path: "/current/organization", method: :get },
@@ -221,7 +227,7 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
 
   test "base authority app singular current routes do not resolve" do
     # Singular current routes are intentionally absent; selection and switching stay on
-    # /selector and /switcher, while CRUD remains pluralized.
+    # /selector and /identity/switcher, while CRUD remains pluralized.
     [
       { path: "/account", method: :get },
       { path: "/account/edit", method: :get },
@@ -762,16 +768,30 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "base app generic identity secret management routes are retired" do
+  test "base app secret management uses identity resource routes" do
     [
-      ["/identity/secrets", :get],
-      ["/identity/secrets/new", :get],
-      ["/identity/secrets/example", :get],
-      ["/identity/secrets/example/edit", :get],
-      ["/identity/secrets", :post],
-      ["/identity/secrets/example", :patch],
-      ["/identity/secrets/example", :put],
-      ["/identity/secrets/example", :delete],
+      ["/identity/secrets", :get, "index"],
+      ["/identity/secrets/new", :get, "new"],
+      ["/identity/secrets/example", :get, "show"],
+      ["/identity/secrets/example/edit", :get, "edit"],
+      ["/identity/secrets", :post, "create"],
+      ["/identity/secrets/example", :patch, "update"],
+      ["/identity/secrets/example", :put, "update"],
+      ["/identity/secrets/example", :delete, "destroy"],
+    ].each do |path, method, action|
+      expected = { controller: "base/app/secrets", action: }
+      expected[:id] = "example" if path.include?("/example")
+
+      assert_recognizes expected, { path: "http://#{BASE_APP_HOST}#{path}", method: }
+    end
+  end
+
+  test "base app former secret paths and custom mutations do not resolve" do
+    [
+      ["/secrets", :get],
+      ["/secrets", :post],
+      ["/secrets/example", :patch],
+      ["/secrets/example", :delete],
       ["/identity/secrets/example/rotation", :post],
       ["/identity/secrets/example/removal", :post],
     ].each do |path, method|

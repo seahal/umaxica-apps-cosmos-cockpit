@@ -53,7 +53,9 @@ class BaseRpSessionAuthenticator
       session = session_class.includes(
         :authentication_evidence, op_session_binding: { identity_binding: :principal },
       ).find_by(public_id: local_session_id.to_s)
-      next result(:invalid) unless session&.active?(now: record_class.database_now)
+      unless session&.active?(now: record_class.database_now)
+        next result(superseded_by_step_up?(session) ? :superseded : :invalid)
+      end
 
       binding = session.op_session_binding
       identity = binding&.identity_binding
@@ -84,6 +86,14 @@ class BaseRpSessionAuthenticator
   def record_class = storage.fetch(:record)
 
   def session_class = storage.fetch(:session)
+
+  def superseded_by_step_up?(session)
+    return false unless session.is_a?(RpBaseAppSession) && session.revoked_at.present?
+
+    installed_states = RpStepUpState.where(rp_session_id: session.id, state_id: RpStepUpStateStatus::INSTALLED)
+    RpBaseAppSessionStepUpEvidence.where(rp_step_up_state_id: installed_states.select(:id))
+      .where.not(rp_session_id: session.id).exists?
+  end
 
   def valid_binding?(binding, identity, principal)
     binding && binding.revoked_at.nil? && identity && principal && principal.disabled_at.nil? &&

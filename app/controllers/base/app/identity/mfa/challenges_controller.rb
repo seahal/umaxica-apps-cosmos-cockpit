@@ -16,7 +16,6 @@ module Base
             render layout: "standalone_ceremony", locals: {
               advanced: current_client.security_mode_advanced?,
               active_passkey_count: current_client.client_passkeys.active.limit(2).count,
-              verified: current_step_up_evidence.present?,
             }
           end
         end

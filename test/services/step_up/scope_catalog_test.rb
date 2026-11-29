@@ -94,12 +94,16 @@ class StepUpScopeCatalogTest < ActiveSupport::TestCase
     end
   end
 
-  test "generic identity secret scope remains only on org" do
+  test "app secret scope covers identity management and issuance" do
     app_pattern = StepUpScopeCatalog::APP.fetch("settings_secret_credential")
-    org_pattern = StepUpScopeCatalog::ORG.fetch("settings_secret_credential")
 
-    assert_no_match app_pattern, "/identity/secrets"
-    assert_match org_pattern, "/identity/secrets"
+    assert_match app_pattern, "/identity/secrets?ri=jp"
+    assert_match app_pattern, "/identity/secrets/new"
+    assert_match app_pattern, "/identity/secrets/example/edit"
+    assert_match app_pattern, "/secret_issuances/example"
+    assert_no_match app_pattern, "/identity/secrets-extra"
+    assert_no_match app_pattern, "/secrets/new"
+    assert_no_match app_pattern, "/settings/secrets"
   end
 
   # Support revocation has its own scope, separate from the operator's own session revocation.

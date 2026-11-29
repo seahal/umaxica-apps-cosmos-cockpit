@@ -10,6 +10,7 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
   inertia_share clear_history: -> { session[:inertia_clear_history] == true }
 
   declare_authentication_mode! :private
+  step_up only: %i(show update destroy reattempt), scope: "settings_secret_credential", at: :action
   before_action :load_issuance
   before_action :require_issuance_step_up
   rescue_from ClientSecretStorageConfirmationCommitter::Denied,
@@ -92,9 +93,13 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
 
   def load_issuance
     @issuance = ClientSecretIssuance.find_by!(
-      public_id: params.expect(:id), client_id: current_client.id,
-      browser_session_ref: current_session_token.public_id, sign_up_flow_ref: nil,
+      public_id: params.expect(:id), client_id: current_client.id, sign_up_flow_ref: nil,
     )
+    unless current_session_token.continues_secret_issuance?(
+      issuance_ref: @issuance.public_id, browser_session_ref: @issuance.browser_session_ref,
+    )
+      raise ActiveRecord::RecordNotFound
+    end
   end
 
   def step_up_requirement(scope:, **options)
@@ -104,7 +109,7 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
   end
 
   def require_issuance_step_up
-    require_step_up!(scope: (@issuance.origin == "manual") ? "settings_secret_credential" : "settings_passkey")
+    require_declared_step_up!(scope: (@issuance.origin == "manual") ? "settings_secret_credential" : "settings_passkey")
   end
 
   def distribution_notice

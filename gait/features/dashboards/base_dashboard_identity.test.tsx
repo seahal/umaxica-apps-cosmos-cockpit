@@ -13,7 +13,7 @@ const props: SurfaceDashboardProps = {
       current_identity: { display_name: "Selected Persona" },
       items: [
         { label: "Preference", href: "/preference?ri=jp" },
-        { label: "Switcher", href: "/switcher?ri=jp" },
+        { label: "Switcher", href: "/identity/switcher?ri=jp" },
       ],
     },
   ],

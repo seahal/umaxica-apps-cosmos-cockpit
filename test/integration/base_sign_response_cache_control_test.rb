@@ -17,7 +17,7 @@ class BaseSignResponseCacheControlTest < ActionDispatch::IntegrationTest
       end
     end
     host! ENV.fetch("PUBLIC_BASE_SERVICE_URL")
-    get "/ceremony_bindings/fixture/confirmation?fixture=1&fixture%5Bx%5D=2",
+    get "/ceremony/fixture/confirmation?fixture=1&fixture%5Bx%5D=2",
         env: { "action_dispatch.show_exceptions" => :all }
 
     assert_response :bad_request

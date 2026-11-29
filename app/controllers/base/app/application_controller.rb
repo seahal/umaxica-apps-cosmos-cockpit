@@ -184,10 +184,8 @@ module Base
 
       def unavailable_rp_root_feature
         case controller_path
-        when "base/app/secrets", "base/app/secret_issuances", "base/app/secret_presentations"
+        when "base/app/secret_issuances", "base/app/secret_presentations"
           "secret_management"
-        when "base/app/identity/sessions"
-          "session_management"
         when "base/app/verifications"
           "secret_verification" if secret_verification_request?
         end
@@ -288,13 +286,13 @@ module Base
 
       def rp_interruption_path(**) = base_app_sign_interruption_path(ri: params[:ri], **)
 
+      def rp_cancellation_path(**) = base_app_sign_cancellation_path(ri: params[:ri], **)
+
       def rp_sign_path(**) = base_app_sign_show_path(**)
 
       def rp_sign_out_path(**) = base_app_sign_out_path(**)
 
       def rp_sign_out_completion_path = base_app_sign_out_completion_path
-
-      def rp_root_path(**) = base_app_root_path(**)
 
       def rp_sign_out_completed_description = t("base.app.sign_out.completed_description")
 
@@ -304,6 +302,26 @@ module Base
 
       def actor_verification_path(**args)
         base_app_verification_path(**args)
+      end
+
+      def step_up_navigation_targets
+        origin = step_up_origin_path
+        return_target = (request.get? || request.head?) ? RpTargetLinkUri.normalize(request.path) : origin
+        { return_target: return_target || base_app_identity_path(ri: nil), cancel_target: origin }.compact
+      end
+
+      def step_up_origin_path
+        return if request.referer.blank?
+
+        referer = URI.parse(request.referer)
+        current_origin = URI.parse(request.base_url)
+        return unless [referer.scheme, referer.host, referer.port] == [
+          current_origin.scheme, current_origin.host, current_origin.port,
+        ]
+
+        RpTargetLinkUri.normalize(referer.path)
+      rescue URI::InvalidURIError
+        nil
       end
 
       def cross_host_redirect_allowed?

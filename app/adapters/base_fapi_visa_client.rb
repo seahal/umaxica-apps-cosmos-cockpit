@@ -134,7 +134,8 @@ class BaseFapiVisaClient
         raise ExchangeFailed, "Visa refused the authorization code"
       end
 
-      if step_up && (body.key?("refresh_token") || body.key?("refresh_token_expires_in"))
+      if step_up && @client_id == CLIENT_IDS.fetch(:org) &&
+          (body.key?("refresh_token") || body.key?("refresh_token_expires_in"))
         raise ExchangeFailed, "Visa returned a refresh credential for step-up"
       end
 

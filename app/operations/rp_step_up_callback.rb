@@ -76,13 +76,14 @@ class RpStepUpCallback
     end
 
     def complete_exchange(cell:, entry:, dispatch:, actor:, code:, writer:)
-      verification = RpStepUpCodeExchange.call(cell:, state: dispatch, code:)
+      exchange = RpStepUpCodeExchange.call(cell:, state: dispatch, code:)
+      verification = exchange.verification
       unless verification.success?
         Rails.logger.warn(
           JitLogEvent.format("oidc.step_up.id_token_refused", realm: cell.realm, reason: verification.detail),
         )
       end
-      RpStepUpEvidenceInstaller.call(cell:, actor:, verification:, writer:)
+      RpStepUpEvidenceInstaller.call(cell:, actor:, exchange:, writer:)
     rescue BaseFapiVisaClient::StepUpCodeRefused
       writer.call do |state|
         next unless state.state_id == entry.status_class::DISPATCHING

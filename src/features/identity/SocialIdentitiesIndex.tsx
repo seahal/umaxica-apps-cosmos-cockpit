@@ -34,8 +34,10 @@ export default function SocialIdentitiesIndex({
 export function SocialIdentityProviders({ providers }: { providers: SocialIdentityProvider[] }) {
   if (providers.some((provider) => provider.href !== undefined)) {
     return (
+      // Document visits: a provider page may answer with a Step-Up redirect or an ERB enrollment
+      // ceremony, which an Inertia visit would render inside its error modal.
       <NavList
-        visit="inertia"
+        visit="document"
         items={providers.map(({ name, status_label: statusLabel, href }) => ({
           label: name,
           description: statusLabel,

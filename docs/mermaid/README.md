@@ -41,6 +41,11 @@ The Base App social link attempt is a Governance-owned axis:
 - [Base App social link attempt lifecycle](rp-social-link-attempt-lifecycle.mmd)
 - [Base App social link attempt transition inventory](rp-social-link-attempt-transition-inventory.md)
 
+The signed-in first email and TOTP enrollment attempt is a Governance-owned axis:
+
+- [First-method enrollment lifecycle](first-method-enrollment-lifecycle.mmd)
+- [First-method enrollment transition inventory](first-method-enrollment-transition-inventory.md)
+
 The 39 visitor and COM diagrams under `archive/visitor-com-retired/` are historical material. They
 remain for provenance and do not describe current Governance behavior.
 

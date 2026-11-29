@@ -118,8 +118,8 @@ module ObservabilityRedactor
     return nil if path.nil?
 
     path.to_s.sub(
-      %r{\A(/ceremony_bindings/)[^/?#]+(/confirmation)(?=\z|[/?#])},
-      '\\1[FILTERED]\\2',
+      %r{\A(/(?:ceremony|ceremony_bindings)/)[^/?#]+(/confirmation)(/[^?#]*)?(?:[?#].*)?\z},
+      '\\1[FILTERED]\\2\\3',
     )
   end
 

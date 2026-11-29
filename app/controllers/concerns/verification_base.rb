@@ -106,7 +106,7 @@ module VerificationBase
     return false unless enforce_step_up_prereqs!
 
     if browser_rp_controller? && requirement.purpose == "step_up" && requirement.step_up_required?
-      render_step_up_challenge!
+      render_step_up_challenge!(scope:)
       return false
     end
 
@@ -197,22 +197,33 @@ module VerificationBase
       ),
     )
     require_verification!(scope)
+    targets = step_up_navigation_targets
+    if targets
+      render_step_up_challenge!(scope:, targets:)
+      return false
+    end
     return false unless enforce_step_up_prereqs!
 
-    render_step_up_challenge!
+    render_step_up_challenge!(scope:)
     false
   end
 
-  def render_step_up_challenge!
+  def step_up_navigation_targets = nil
+
+  def render_step_up_challenge!(scope: nil, targets: step_up_navigation_targets)
     response.set_header("Cache-Control", "private, no-store")
 
-    if document_navigation_request?
+    document = document_navigation_request? ||
+      (targets && request.headers["Sec-Fetch-Mode"] == "navigate" && request.headers["Sec-Fetch-Dest"] == "document")
+    if document
+      destination = targets ? targets.merge(scope:) : { return_target: request.path }
       return redirect_to(
-        actor_verification_path(return_target: request.path, ri: params[:ri]),
+        actor_verification_path(**destination, ri: params[:ri]),
         status: :see_other, allow_other_host: false,
       )
     end
 
+    response.set_header("X-Step-Up-Scope", scope) if targets && scope
     response.set_header(
       "WWW-Authenticate",
       'Bearer error="insufficient_user_authentication", ' \
@@ -326,7 +337,40 @@ module VerificationBase
     return false if reject_step_up_for_authentication_context!
     return true if available_step_up_methods.present?
 
-    raise AccessOpDataUnavailableError
+    render_step_up_methods_unavailable!
+    false
+  end
+
+  # A browser navigation on the App surface goes to the step-up page, which states that no method is
+  # registered; other requests receive the same statement as a 422.
+  def render_step_up_methods_unavailable!
+    return if performed?
+
+    response.set_header("Cache-Control", "private, no-store")
+    Rails.logger.info(
+      JitLogEvent.format(
+        "auth.step_up.methods_unavailable",
+        controller: self.class.name,
+        action: action_name,
+        method: request.request_method,
+        scope: verification_scope,
+      ),
+    )
+
+    if !actor_operator? && document_navigation_request?
+      return_target = request.get? ? request.path : base_app_identity_path
+      return redirect_to(
+        actor_verification_path(return_target: return_target, ri: params[:ri]),
+        status: :see_other, allow_other_host: false,
+      )
+    end
+
+    message = I18n.t("auth.step_up.no_available_methods")
+    if request.format.json?
+      render json: { error: message }, status: :unprocessable_content
+    else
+      render plain: message, status: :unprocessable_content
+    end
   end
 
   def log_step_up_required!(requirement:)
@@ -608,10 +652,6 @@ module VerificationBase
 
   def actor_verification_path(**args)
     actor_operator? ? base_org_verification_path(**args) : base_app_verification_path(**args)
-  end
-
-  def actor_root_path(**args)
-    actor_operator? ? base_org_root_path(**args) : base_app_root_path(**args)
   end
 
   def actor_dashboard_path(**args)

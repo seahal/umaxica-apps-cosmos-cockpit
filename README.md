@@ -32,19 +32,18 @@ CSRF-protected `POST /sign`, `GET /sign/interruption`, and `GET /oidc/callback` 
 relying-party entry. If Visa discovery fails or the authorization start times out, cannot connect,
 or returns HTTP 429 or 5xx, the RP responds with HTTP 503 and plain-text retry guidance. Base Org
 exposes the same route shape on its own host and uses the `base-org-ww` client, Visa staff issuer,
-and `rp_base_org` cell. The callback accepts only the
-owner-approved exact ID Token claim set, enforces the two-minute lifetime and Jump's 2,048
-UTF-16-unit callback URL bound, and returns `Cache-Control: no-store` and
-`Referrer-Policy: no-referrer`. Base API bearer tokens are Governance-signed, realm and audience
-bound, and limited to five minutes; each receiver reloads the referenced RP session from its writer.
-For both realms, signed-in users can confirm sign-out at `/sign/out/edit`; `POST /sign/out` commits
-only the local RP session revocation before clearing local credentials and handing a no-hint Visa
-request to Jump. `/sign/out/completion` accepts the matching one-time return, and
-`POST /oidc/closures` commits verified Visa logout events in the local RP cell before acknowledging
-them. Governance has no local Visa provider or credential ceremonies. Access authorization
-availability and Jump's deployed trust path remain external readiness conditions; OIDC-driven
-step-up callback routes remain absent. Tech RP entry, sign-out, and Back-Channel Logout remain
-absent.
+and `rp_base_org` cell. The callback accepts only the owner-approved exact ID Token claim set,
+enforces the two-minute lifetime and Jump's 2,048 UTF-16-unit callback URL bound, and returns
+`Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Base API bearer tokens are
+Governance-signed, realm and audience bound, and limited to five minutes; each receiver reloads the
+referenced RP session from its writer. For both realms, signed-in users can confirm sign-out at
+`/sign/out/edit`; `POST /sign/out` commits only the local RP session revocation before clearing
+local credentials and handing a no-hint Visa request to Jump. `/sign/out/completion` accepts the
+matching one-time return, and `POST /oidc/closures` commits verified Visa logout events in the local
+RP cell before acknowledging them. Governance has no local Visa provider or credential ceremonies.
+Access authorization availability and Jump's deployed trust path remain external readiness
+conditions; OIDC-driven step-up callback routes remain absent. Tech RP entry, sign-out, and
+Back-Channel Logout remain absent.
 
 ## Stack
 
@@ -135,8 +134,12 @@ WEBAUTHN_APP_RP_ID  WEBAUTHN_APP_ORIGIN
 WEBAUTHN_ORG_RP_ID  WEBAUTHN_ORG_ORIGIN
 ```
 
-`bin/setup` installs Ruby gems, runs `bun install --frozen-lockfile` and `bin/rails db:prepare`,
-clears logs and temp files, then starts `bin/dev` (pass `--skip-server` to stop before that).
+`bin/setup` checks local prerequisites (toolchain, `.envrc` variables, PostgreSQL/Valkey
+reachability, and credential keys), installs Ruby gems and Bun packages, runs `bin/rails db:prepare`
+and idempotent `bin/rails db:seed` (including reference data and local Flipper FQDN flags), prepares
+the test databases when `config/credentials/test.key` is present, clears logs and temp files, then
+starts `bin/dev` (pass `--skip-server` to stop before booting, or `--reset` to drop and recreate the
+development databases after confirmation).
 
 If dependencies are already installed, you can start development directly:
 
@@ -150,6 +153,18 @@ bin/dev
 - `web`: Rails server on loopback port `3020`
 - `vite`: `bin/vite dev`
 - `jobs`: `bin/jobs start`
+
+### Development App step-up email
+
+To use the same development SMTP transport as Access App OTP, set
+`GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP=1` in the local direnv configuration. Set
+`GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP_HOST`, `GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP_USERNAME`, and
+`GOVERNANCE_DEVELOPMENT_STEP_UP_SMTP_PASSWORD` to the corresponding Access development App SMTP
+values. Keep credentials in ignored local configuration. Start `bin/dev` from the updated direnv
+environment and use a verified test recipient for delivery checks.
+
+With the switch unset, development App step-up mail uses the configured SES transport. The override
+is scoped to the App step-up mailer in Rails development.
 
 ## Development URLs
 

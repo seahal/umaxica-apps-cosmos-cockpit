@@ -26,7 +26,7 @@ class AcceptanceWu02BaseRpStateTest < ActionDispatch::IntegrationTest
       else
         assert_equal 302, browser.response.status, path
         assert_equal base_host, URI.parse(browser.response.location).host
-        assert_equal "/switcher", URI.parse(browser.response.location).path
+        assert_equal "/identity/switcher", URI.parse(browser.response.location).path
       end
 
       assert_nil browser.cookies["__Host-auth_sid"], "Base must not need the Auth ceremony cookie"

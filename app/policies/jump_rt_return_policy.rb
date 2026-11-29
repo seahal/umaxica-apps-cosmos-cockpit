@@ -16,7 +16,7 @@ module JumpRtReturnPolicy
     [edge.fetch(:issuer_namespace), edge.fetch(:destination_namespace)].freeze
   end.freeze
 
-  APP_REGISTRATION_PATH = %r{\A/ceremony_bindings/[A-Za-z0-9_-]{22}/confirmation\z}
+  APP_REGISTRATION_PATH = %r{\A/ceremony/[A-Za-z0-9_-]{22}/confirmation\z}
 
   def allowed_source?(destination_origin:, source:, request_path: nil)
     if APP_REGISTRATION_PATH.match?(request_path.to_s)

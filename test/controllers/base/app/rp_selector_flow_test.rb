@@ -83,6 +83,8 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
       primary = sections.find { |section| section.fetch("heading") == primary_heading }
       development = sections.find { |section| section.fetch("heading") == development_heading }
 
+      assert_equal [base_app_sessions_path(ri: "jp"), base_app_identity_path(ri: "jp")],
+                   primary.fetch("items").pluck("href").first(2)
       assert_includes primary.fetch("items").pluck("href"), base_app_avatars_path(ri: "jp")
       assert_equal(
         [base_app_dashboard_path(ri: "jp"), base_app_pwa_offline_path(ri: "jp")],
@@ -143,12 +145,12 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
 
       assert_equal candidate.fetch(:account_public_id), selection.account_public_id
 
-      get "/switcher?ri=jp", as: :json
+      get "/identity/switcher?ri=jp", as: :json
 
       assert_response :success
       assert_equal candidate.fetch(:account_public_id), response.parsed_body.dig("current", "account_public_id")
 
-      patch "/switcher?ri=jp", params: {
+      patch "/identity/switcher?ri=jp", params: {
         account_public_id: candidate.fetch(:account_public_id),
         organization_public_id: candidate.fetch(:organization_public_id),
         organization_unit_public_id: candidate.fetch(:organization_unit_public_id),

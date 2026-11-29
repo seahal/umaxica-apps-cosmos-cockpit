@@ -84,6 +84,8 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
     context = { actor: @actor, session: @session, evidence:, public_id: passkey.public_id }
 
     assert_equal :blocked, BaseAppPasskeyRemoval.call(**context)
+    assert ClientPasskey.exists?(passkey.id)
+    assert_not ClientPasskeyAuditOutbox.exists?(event_type: "passkey.removed", external_id: passkey.external_id)
 
     authentication.update!(amr: ["google"], auth_time: @now.to_i)
 
@@ -149,7 +151,7 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
     browser_binding = SecureRandom.urlsafe_base64(32)
     reference = SecureRandom.hex(32)
     enrollment = RpPasskeyEnrollment.create!(
-      rp_session: @session, public_id: PublicId.generate, client_ref: @actor.public_id,
+      rp_session: @session, bootstrap: false, public_id: PublicId.generate, client_ref: @actor.public_id,
       attempt_digest: SecureRandom.hex(32), browser_digest: Digest::SHA256.hexdigest(browser_binding),
       status: "candidate_received", expires_at: @now + 10.minutes,
     )
@@ -253,7 +255,7 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
     browser_binding = SecureRandom.urlsafe_base64(32)
     reference = SecureRandom.hex(32)
     enrollment = RpPasskeyEnrollment.create!(
-      rp_session: @session, public_id: PublicId.generate, client_ref: @actor.public_id,
+      rp_session: @session, bootstrap: false, public_id: PublicId.generate, client_ref: @actor.public_id,
       attempt_digest: SecureRandom.hex(32), browser_digest: Digest::SHA256.hexdigest(browser_binding),
       status: "candidate_received", expires_at: @now + 10.minutes,
     )
@@ -304,7 +306,7 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
     reference = SecureRandom.hex(32)
     credential_id = SecureRandom.urlsafe_base64(32)
     enrollment = RpPasskeyEnrollment.create!(
-      rp_session: @session, public_id: PublicId.generate, client_ref: @actor.public_id,
+      rp_session: @session, bootstrap: false, public_id: PublicId.generate, client_ref: @actor.public_id,
       attempt_digest: SecureRandom.hex(32), browser_digest: Digest::SHA256.hexdigest(browser_binding),
       status: "candidate_received", expires_at: @now - 1.second,
     )
@@ -333,11 +335,38 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
     assert_equal registered.id, @actor.client_passkeys.sole.id
   end
 
+  test "a pending bootstrap passkey cannot commit after another first method is registered" do
+    browser = SecureRandom.urlsafe_base64(32)
+    reference = SecureRandom.hex(32)
+    enrollment = RpPasskeyEnrollment.create!(
+      rp_session: @session, bootstrap: true, public_id: PublicId.generate, client_ref: @actor.public_id,
+      attempt_digest: SecureRandom.hex(32), browser_digest: Digest::SHA256.hexdigest(browser),
+      status: "candidate_received", expires_at: @now + 10.minutes,
+    )
+    RpPasskeyEnrollmentCandidate.create!(
+      enrollment:, candidate_digest: SecureRandom.hex(32), result_digest: Digest::SHA256.hexdigest(reference),
+      credential: { "cid" => SecureRandom.urlsafe_base64(32) },
+    )
+    ClientTotpCredential.create_for_user!(
+      user: @actor, user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
+      title: "Authenticator", private_key: ROTP::Base32.random_base32,
+    )
+
+    assert_no_difference ["ClientPasskey.count", "ClientPasskeyAuditOutbox.count"] do
+      assert_equal :refused,
+                   RpPasskeyEnrollmentFinalizer.call(
+                     actor: @actor, session: @session, reference:,
+                     browser_binding: browser,
+                   )
+    end
+    assert_equal "refused", enrollment.reload.status
+  end
+
   test "completion refuses a candidate when another writer has filled the last slot" do
     reference = SecureRandom.hex(32)
     browser_binding = SecureRandom.urlsafe_base64(32)
     enrollment = RpPasskeyEnrollment.create!(
-      rp_session: @session, public_id: PublicId.generate, client_ref: @actor.public_id,
+      rp_session: @session, bootstrap: false, public_id: PublicId.generate, client_ref: @actor.public_id,
       attempt_digest: SecureRandom.hex(32), browser_digest: Digest::SHA256.hexdigest(browser_binding),
       status: "candidate_received", expires_at: @now + 10.minutes,
     )
@@ -372,7 +401,7 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
     enrollments =
       references.map do |reference|
         enrollment = RpPasskeyEnrollment.create!(
-          rp_session: @session, public_id: PublicId.generate, client_ref: @actor.public_id,
+          rp_session: @session, bootstrap: false, public_id: PublicId.generate, client_ref: @actor.public_id,
           attempt_digest: SecureRandom.hex(32), browser_digest: Digest::SHA256.hexdigest(browser_binding),
           status: "candidate_received", expires_at: @now + 10.minutes,
         )
@@ -407,7 +436,7 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
     browser_binding = SecureRandom.urlsafe_base64(32)
     reference = SecureRandom.hex(32)
     enrollment = RpPasskeyEnrollment.create!(
-      rp_session: @session, public_id: PublicId.generate, client_ref: @actor.public_id,
+      rp_session: @session, bootstrap: false, public_id: PublicId.generate, client_ref: @actor.public_id,
       attempt_digest: SecureRandom.hex(32), browser_digest: Digest::SHA256.hexdigest(browser_binding),
       status: "candidate_received", expires_at: @now + 10.minutes,
     )
@@ -475,5 +504,93 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
   ensure
     workers&.size&.times { start << true }
     workers&.each(&:join)
+  end
+
+  test "concurrent Normal-mode passkey removals preserve the last verification method" do
+    passkeys =
+      Array.new(2) do
+        PasskeyRegistrationOperation.call!(
+          actor: @actor, passkey_class: ClientPasskey, signed_record: "removal fixture #{SecureRandom.uuid}",
+          audit: { event_type: "passkey.registered.settings", surface: "app" },
+          attributes: { webauthn_id: SecureRandom.uuid, public_key: "normal-removal", uv_verified_at: @now },
+        )
+      end
+    @step_up = RpStepUpState.create!(
+      public_id: PublicId.generate, rp_session: @session,
+      state_digest: SecureRandom.hex(32), browser_binding_digest: SecureRandom.hex(32),
+      nonce_digest: SecureRandom.hex(32), pkce_challenge: SecureRandom.urlsafe_base64(32),
+      pkce_verifier_ciphertext: "ciphertext:v1:normal-removal", issuer: @anchor.issuer, realm: "APP",
+      client_id: @anchor.client_id, return_target: "/identity/passkeys", initiating_generation: 0,
+      state_id: RpStepUpStateStatus::PENDING, expires_at: @now + 10.minutes,
+    )
+    stored = RpBaseAppSessionStepUpEvidence.create!(
+      rp_session: @session, rp_step_up_state: @step_up, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["passkey"], auth_time: @now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+    )
+    evidence = StepUpEvidenceValue.new(
+      acr: stored.acr, amr: stored.amr, auth_time: stored.auth_time,
+      sid: @anchor.sid, sub: @actor.public_id, client_id: @anchor.client_id,
+      aud: [OidcClientRegistry.find!(@anchor.client_id).aud], jti: stored.id_token_jti_digest,
+    )
+    ready = Queue.new
+    start = Queue.new
+    AppZenithRecord.connection_pool.release_connection
+    RpBaseAppRecord.connection_pool.release_connection
+    workers =
+      passkeys.map do |passkey|
+        Thread.new do
+          AppZenithRecord.connection_pool.with_connection(prevent_permanent_checkout: true) do |connection|
+            actor = Client.find(@actor.id)
+            session = RpBaseAppSession.find(@session.id)
+            ready << connection.select_value("SELECT pg_backend_pid()")
+            start.pop
+            BaseAppPasskeyRemoval.call(actor:, session:, evidence:, public_id: passkey.public_id)
+          end
+        end
+      end
+    backends = Timeout.timeout(10) { Array.new(2) { ready.pop } }
+    2.times { start << true }
+    results = Timeout.timeout(10) { workers.map(&:value) }
+
+    assert_equal 2, backends.uniq.size
+    assert_equal({ removed: 1, blocked: 1 }, results.tally)
+    assert_equal 1, @actor.client_passkeys.active.count
+    assert_equal 1, ClientPasskeyAuditOutbox.where(actor_ref: @actor.public_id, event_type: "passkey.removed").count
+  ensure
+    workers&.size&.times { start << true }
+    workers&.each(&:join)
+  end
+
+  test "current evidence on the passkey delete route cannot remove the last usable method" do
+    passkey = PasskeyRegistrationOperation.call!(
+      actor: @actor, passkey_class: ClientPasskey, signed_record: "last-method fixture #{SecureRandom.uuid}",
+      audit: { event_type: "passkey.registered.settings", surface: "app" },
+      attributes: { webauthn_id: SecureRandom.uuid, public_key: "last-method", uv_verified_at: @now },
+    )
+    @step_up = RpStepUpState.create!(
+      public_id: PublicId.generate, rp_session: @session,
+      state_digest: SecureRandom.hex(32), browser_binding_digest: SecureRandom.hex(32),
+      nonce_digest: SecureRandom.hex(32), pkce_challenge: SecureRandom.urlsafe_base64(32),
+      pkce_verifier_ciphertext: "ciphertext:v1:last-method", issuer: @anchor.issuer, realm: "APP",
+      client_id: @anchor.client_id, return_target: "/identity/passkeys", initiating_generation: 0,
+      state_id: RpStepUpStateStatus::PENDING, expires_at: @now + 10.minutes,
+    )
+    RpBaseAppSessionStepUpEvidence.create!(
+      rp_session: @session, rp_step_up_state: @step_up, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["passkey"], auth_time: @now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+    )
+    @session.update!(visa_status_valid_until: @now + 300.seconds)
+    browser = ActionDispatch::Integration::Session.new(Rails.application)
+    browser.host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
+    browser.https!
+    browser.cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = @session.public_id
+    path = Rails.application.routes.url_helpers.base_app_identity_passkey_path(passkey.public_id, ri: "jp")
+
+    assert_no_difference "ClientPasskeyAuditOutbox.count" do
+      browser.delete(path)
+
+      assert_equal 422, browser.response.status
+    end
+    assert ClientPasskey.active.exists?(passkey.id)
   end
 end

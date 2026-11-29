@@ -31,9 +31,33 @@ module Base
               )
             end
 
+            if target == :signed_out
+              reset_session
+              clear_browser_rp_cookies!
+              Actor.clear
+              session[:base_app_session_change] = "signed_out"
+              return redirect_to(rp_sign_path(ri: params[:ri]), status: :see_other, allow_other_host: false)
+            end
+
+            return install_rotated_session!(target) if target.is_a?(RpStepUpEvidenceInstaller::Rotation)
+
             return head :conflict unless target
 
             redirect_to(target, status: :see_other, allow_other_host: false)
+          end
+
+          private
+
+          def install_rotated_session!(rotation)
+            reset_session
+            clear_browser_rp_cookies!
+            Actor.clear
+            session[:base_app_session_change] = "rotated"
+            cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] =
+              OidcRpBrowserCredentialContract.session_cookie_options(
+                expires_at: rotation.session.absolute_expires_at + OidcCallback::SESSION_RENEWAL_COOKIE_GRACE,
+              ).merge(value: rotation.session.public_id)
+            redirect_to(rotation.return_target, status: :see_other, allow_other_host: false)
           end
         end
       end

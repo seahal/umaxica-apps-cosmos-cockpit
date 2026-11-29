@@ -18,8 +18,8 @@ precedence can restore retired behavior. The latest user clarification also dist
 Sign display from Sign initiation.
 
 The [integration analysis](../research/base-secret-core-integration.md) describes dependencies. The
-[acceptance catalog](../specs/base-secret-core-contract/checklists/acceptance.md) defines the evidence needed to
-judge delivery. Neither is a parallel active backlog.
+[acceptance catalog](../specs/base-secret-core-contract/checklists/acceptance.md) defines the
+evidence needed to judge delivery. Neither is a parallel active backlog.
 
 ## Decisions
 
@@ -100,10 +100,10 @@ operations have no bootstrap exemption; initial sign-up uses its separate verifi
 authorization.
 
 App retains the existing `settings_secret_credential` scope identifier and binds its return
-namespace to `/secrets`. Retired settings paths do not remain aliases. The Base admission operation
-rejects bootstrap for this app scope; com/org keep their existing scope paths and bootstrap
-contracts. Starting a scoped ceremony does not itself establish freshness or authorize a credential
-mutation.
+namespace to `/identity/secrets` and keeps `/secret_issuances` for issuance. Retired management
+paths do not remain aliases. The Base admission operation rejects bootstrap for this app scope;
+com/org keep their existing scope paths and bootstrap contracts. Starting a scoped ceremony does not
+itself establish freshness or authorize a credential mutation.
 
 Core's browser calls Rails-owned paths on the configured public Core origin. Workers/TanStack do not
 proxy user requests to Rails, store authentication credentials, or perform refresh. Common SSR

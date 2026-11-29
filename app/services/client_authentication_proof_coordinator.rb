@@ -33,6 +33,10 @@ class ClientAuthenticationProofCoordinator
 
     claims = request.claims
     return org_response(claims) if realm == :org
+    if %w(first_method_admission first_email_candidate first_totp_candidate).include?(claims.fetch("operation"))
+      return first_method_response(claims)
+    end
+
     if %w(settings_passkey_admission settings_passkey_candidate).include?(claims.fetch("operation"))
       return settings_passkey_response(claims)
     end
@@ -75,6 +79,19 @@ class ClientAuthenticationProofCoordinator
     end
   rescue JWT::DecodeError, ArgumentError, TypeError
     nil
+  end
+
+  def first_method_response(claims)
+    operation = claims.fetch("operation")
+    attributes = RpFirstMethodEnrollment.exchange(claims:)
+    return failure(:invalid, "first_method_refused") unless attributes
+
+    response_jwt = ClientAuthApiResponseCodec.encode(
+      operation:, request_id: claims.fetch("request_id"),
+      issuer: ClientRegistrationPeerValue.base_origin, audience: ClientRegistrationPeerValue.auth_origin,
+      result: (operation == "first_method_admission") ? "admitted" : "candidate_received", attributes:,
+    )
+    Result.new(status: :verified, response_jwt:, reason: nil)
   end
 
   def settings_social_link_response(claims)
@@ -179,6 +196,7 @@ class ClientAuthenticationProofCoordinator
         "sub" => result.client_public_id,
         "authentication_epoch" => result.authentication_epoch,
         "security_mode_id" => result.security_mode_id,
+        "available_methods" => result.available_methods,
       }
     when ["credential_commit",
           "verified",], ["social_authentication", "verified"], ["email_authentication_commit", "verified"],

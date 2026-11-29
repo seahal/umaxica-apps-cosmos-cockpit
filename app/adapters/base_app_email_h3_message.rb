@@ -3,6 +3,7 @@
 
 require "jwt"
 
+# FIXME: Rename to a role-based class name (e.g. BaseAppEmailRegistrationCredentialMessage) instead of ADR handoff number H3.
 class BaseAppEmailH3Message
   class Invalid < StandardError; end
 

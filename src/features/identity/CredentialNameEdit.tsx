@@ -1,8 +1,9 @@
 // Edit screen for a credential display name (passkey description or TOTP title).
 import Button from "@/components/ui/Button";
 import ErrorList from "@/components/ui/ErrorList";
-import Page, { type PageUpLink } from "@/components/ui/Page";
+import type { PageUpLink } from "@/components/ui/Page";
 import TextField from "@/components/ui/TextField";
+import CredentialFormLayout from "@/features/identity/CredentialFormLayout";
 import { csrfToken } from "@/lib/csrf";
 
 export type CredentialNameEditProps = {
@@ -26,9 +27,8 @@ export default function CredentialNameEdit({
   error_messages: errorMessages,
 }: CredentialNameEditProps) {
   return (
-    <Page
+    <CredentialFormLayout
       title={title}
-      width="narrow"
       up={upLink}
       upVisit="inertia"
     >
@@ -61,6 +61,6 @@ export default function CredentialNameEdit({
 
         <Button type="submit">{form.submit_label}</Button>
       </form>
-    </Page>
+    </CredentialFormLayout>
   );
 }

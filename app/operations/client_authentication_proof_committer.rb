@@ -7,9 +7,9 @@ class ClientAuthenticationProofCommitter
   Result =
     Data.define(
       :status, :client_public_id, :credential_record, :sign_count, :registration_id, :user_handle, :deadline,
-      :authentication_epoch, :security_mode_id, :credential_ref, :choices,
+      :authentication_epoch, :security_mode_id, :credential_ref, :choices, :available_methods,
     ) do
-      def initialize(security_mode_id: nil, credential_ref: nil, choices: nil, **attributes)
+      def initialize(security_mode_id: nil, credential_ref: nil, choices: nil, available_methods: nil, **attributes)
         super
       end
     end
@@ -53,17 +53,36 @@ class ClientAuthenticationProofCommitter
     return empty_result("not_active") unless client&.sign_in_allowed?
     return empty_result("not_active") if client.withdrawal_in_progress? || client.client_withdrawal_flows.active.exists?
 
-    if claims.fetch("operation") == "step_up_account_status" && !client.security_mode_valid?
-      return empty_result("not_active")
+    methods = nil
+    if claims.fetch("operation") == "step_up_account_status"
+      return empty_result("not_active") unless client.security_mode_valid?
+
+      methods = available_step_up_methods(client, now:)
     end
 
     Result.new(
       status: "verified", client_public_id: client.public_id, authentication_epoch: client.authentication_epoch,
-      security_mode_id: client.security_mode_id,
+      security_mode_id: client.security_mode_id, available_methods: methods,
       credential_record: nil, sign_count: nil, registration_id: nil, user_handle: nil, deadline: nil,
     )
   end
   private_class_method :admission_account_status!
+
+  def self.available_step_up_methods(client, now:)
+    methods = []
+    passkeys = client.client_passkeys.active.where.associated(:credential_record)
+    methods << "passkey" if passkeys.exists?(["client_passkeys.discard_at > ?", now])
+    return methods unless client.security_mode_normal?
+
+    if step_up_email_contacts(client).order(:id).limit(20).any? { |contact| contact.accessible?(now) }
+      methods << "email_otp"
+    end
+    ClientTotpCredential.connection_class_for_self.connected_to(role: :writing) do
+      methods << "totp" if step_up_totp_credentials(client).exists?
+    end
+    methods
+  end
+  private_class_method :available_step_up_methods
 
   def self.step_up_email_choices(claims)
     now = Client.database_now
@@ -130,14 +149,19 @@ class ClientAuthenticationProofCommitter
 
     choices =
       ClientTotpCredential.connection_class_for_self.connected_to(role: :writing) do
-        ClientTotpCredential.where(
-          user_id: client.id, user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
-        ).order(:id).limit(ClientTotpCredential::MAX_TOTP_SLOTS).pluck(:public_id, :title)
-          .map { |reference, title| [reference, title.to_s] }
+        step_up_totp_credentials(client).order(:id).limit(ClientTotpCredential::MAX_TOTP_SLOTS)
+          .pluck(:public_id, :title).map { |reference, title| [reference, title.to_s] }
       end
     empty_result("available").with(client_public_id: client.public_id, choices:)
   end
   private_class_method :step_up_totp_choices
+
+  def self.step_up_totp_credentials(client)
+    ClientTotpCredential.where(
+      user_id: client.id, user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
+    )
+  end
+  private_class_method :step_up_totp_credentials
 
   def self.verify_step_up_totp!(claims)
     Client.transaction do

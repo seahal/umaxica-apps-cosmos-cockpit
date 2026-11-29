@@ -4,14 +4,15 @@
 module BaseSignOutDestination
   extend ActiveSupport::Concern
 
-  # Required private hooks: rp_session_class, rp_root_path(**options), rp_sign_out_path(**options),
+  # Required private hooks: rp_session_class, rp_sign_out_path(**options),
   # rp_sign_out_completed_description and
   # rp_sign_out_unavailable_after_local_description.
 
   private
 
   def render_sign_out_page(page, status: :ok)
-    render template: "shared/rp_sign_outs/show", layout: "standalone_ceremony", locals: page, status:
+    render template: "shared/rp_sign_outs/show", layout: "standalone_ceremony",
+           locals: { retry_link: nil, sign_entry_link: nil }.merge(page), status:
   end
 
   def render_oidc_rp_logout_completion
@@ -21,10 +22,12 @@ module BaseSignOutDestination
         title: t("sign.shared.sign_out.completed_title"),
         description: rp_sign_out_completed_description,
         form: nil,
-        home_link: sign_out_home_link,
+        sign_entry_link: sign_out_completion_entry_link,
       },
     )
   end
+
+  def sign_out_completion_entry_link = nil
 
   def render_oidc_rp_logout_unavailable(after_local_commit:, plain: false)
     clear_browser_site_data! if after_local_commit
@@ -38,7 +41,6 @@ module BaseSignOutDestination
         title: t("sign.shared.sign_out.unavailable_title"),
         description:,
         form: nil,
-        home_link: sign_out_home_link,
       },
       status: :service_unavailable,
     )
@@ -49,10 +51,6 @@ module BaseSignOutDestination
   # that encrypts Inertia history state. Cookies are left to the explicit credential clearing.
   def clear_browser_site_data!
     response.set_header("Clear-Site-Data", '"cache", "storage"')
-  end
-
-  def sign_out_home_link
-    { label: t("sign.shared.sign_out.home_link"), href: rp_root_path(ri: sign_out_region) }
   end
 
   def sign_out_region

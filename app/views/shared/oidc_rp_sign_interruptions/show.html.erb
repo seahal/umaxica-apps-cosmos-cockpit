@@ -3,5 +3,5 @@
 <p class="ceremony-description"><%= t("oidc_rp.interruption.body") %></p>
 <div class="ceremony-actions">
   <a class="ceremony-button ceremony-button--primary" href="<%= interruption_sign_path %>"><%= t("oidc_rp.interruption.sign_in") %></a>
-  <a class="ceremony-button ceremony-button--secondary" href="<%= interruption_top_path %>"><%= interruption_target_link_uri ? t("oidc_rp.interruption.back") : t("oidc_rp.interruption.top") %></a>
+  <a class="ceremony-button ceremony-button--secondary" href="<%= interruption_cancellation_path %>"><%= t("oidc_rp.interruption.cancel") %></a>
 </div>

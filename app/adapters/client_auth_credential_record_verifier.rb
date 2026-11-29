@@ -13,6 +13,7 @@ class ClientAuthCredentialRecordVerifier
     end
 
   TOKEN_TYPE = "base-auth-credential+jwt"
+  # FIXME: Rename and replace DEVELOPMENT_H3_KID with a role-based, environment-agnostic key identifier.
   DEVELOPMENT_H3_KID = "development-auth-app-credential-record-ps256-v1"
   ALGORITHM = JitSecurityJwtJwk::ALGORITHM
   CLAIMS = %w(iss aud iat sub realm credential_id public_key user_handle backup_eligible sign_count version).freeze

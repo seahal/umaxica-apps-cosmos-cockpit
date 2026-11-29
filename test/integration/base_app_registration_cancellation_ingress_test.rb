@@ -9,15 +9,15 @@ class BaseAppRegistrationCancellationIngressTest < ActionDispatch::IntegrationTe
 
     FeatureFlags.stub(:enabled?, true) do
       ClientRegistrationCancellationCommitter.stub(:call!, ->(**) { flunk("invalid H5 reached cancellation") }) do
-        get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=first&h=second"
+        get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=first&h=second"
 
         assert_response :bad_request
 
-        get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture", headers: { "Sec-Purpose" => "prefetch" }
+        get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture", headers: { "Sec-Purpose" => "prefetch" }
 
         assert_response :bad_request
 
-        get "/ceremony_bindings/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture"
+        get "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation?h=fixture"
 
         assert_response :bad_request
         assert_includes response.headers.fetch("Cache-Control"), "no-store"

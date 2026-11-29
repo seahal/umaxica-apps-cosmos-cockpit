@@ -255,13 +255,13 @@ module Base
 
       def rp_interruption_path(**) = base_org_sign_interruption_path(ri: params[:ri], **)
 
+      def rp_cancellation_path(**) = base_org_sign_cancellation_path(ri: params[:ri], **)
+
       def rp_sign_path(**) = base_org_sign_show_path(**)
 
       def rp_sign_out_path(**) = base_org_sign_out_path(**)
 
       def rp_sign_out_completion_path = base_org_sign_out_completion_path
-
-      def rp_root_path(**) = base_org_root_path(**)
 
       def rp_sign_out_completed_description = t("base.org.sign_out.completed_description")
 

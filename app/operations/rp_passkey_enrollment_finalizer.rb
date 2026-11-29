@@ -63,6 +63,11 @@ class RpPasskeyEnrollmentFinalizer
     return enrollment if committed_receipt?(enrollment)
     return unless enrollment.status == "candidate_received" && enrollment.expires_at > RpBaseAppRecord.database_now
 
+    if enrollment.bootstrap? && !StepUpBootstrapEligibilityQuery.for_app_session?(actor: @actor, session:)
+      enrollment.transition!(to: "refused", reason: "first_method_no_longer_eligible")
+      return
+    end
+
     if @actor.client_passkeys.count >= ClientPasskey::MAX_PASSKEYS_PER_USER
       enrollment.transition!(to: "refused", reason: "principal_capacity_reached")
       return

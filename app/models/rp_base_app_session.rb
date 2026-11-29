@@ -75,6 +75,36 @@ class RpBaseAppSession < RpBaseAppRecord
     end
   end
 
+  def first_method_bootstrap_allowed?(actor:)
+    evidence = RpBaseAppSessionAuthenticationEvidence.find_by(rp_session_id: id)
+    evidence && evidence.authentication_context == AuthenticationContextValue::NORMAL_KEY &&
+      evidence.amr.present? && evidence.amr.exclude?("secret") &&
+      !actor.access_token_stale_for_administrative_lock?("iat" => evidence.auth_time)
+  end
+
+  # An issuance is immutable and bound to its issuing browser session. Carry that binding
+  # forward only when each replacement was issued while verifying this exact issuance.
+  def continues_secret_issuance?(issuance_ref:, browser_session_ref:)
+    return true if public_id == browser_session_ref
+
+    paths = ["/secret_issuances/#{issuance_ref}", "/secret_issuances/#{issuance_ref}/presentation"]
+    current_id = id
+    loop do
+      state_id = RpBaseAppSessionStepUpEvidence.where(rp_session_id: current_id).pick(:rp_step_up_state_id)
+      previous_id = RpStepUpState.where(
+        id: state_id, state_id: RpStepUpStateStatus::INSTALLED, return_target: paths,
+      ).pick(:rp_session_id)
+      return false unless previous_id && previous_id < current_id
+
+      previous = RpBaseAppSession.where(id: previous_id, op_session_binding_id:).where.not(revoked_at: nil)
+        .pick(:public_id)
+      return false unless previous
+      return true if previous == browser_session_ref
+
+      current_id = previous_id
+    end
+  end
+
   private
 
   def identity_binding_must_be_resolved

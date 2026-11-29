@@ -10,6 +10,8 @@ module Base
 
         AUTHENTICATION_MODE = :private
         declare_authentication_mode! :private
+        step_up only: :show, scope: "settings_social_link", at: :action
+        step_up only: %i(edit destroy), scope: "settings_social_unlink", at: :action
 
         layout "base/app/inertia"
         inertia_share chrome: -> { surface_chrome }
@@ -21,6 +23,9 @@ module Base
           authorize!(current_client, to: :show?)
           provider = params.expect(:id)
           provider_status = BaseAppSocialIdentityPresenter.new(current_client)
+          scope = provider_status.unreleased?(provider) ? "settings_social_unlink" : "settings_social_link"
+          return if require_declared_step_up!(scope:) == false
+
           unlink =
             if provider_status.unreleased?(provider)
               {
@@ -42,27 +47,30 @@ module Base
         end
 
         def edit
+          authorize!(current_client, to: :show?)
+          return if require_declared_step_up! == false
+
           render_unlink_confirmation
         end
 
         def destroy
           actor = current_client
           authorize!(actor, to: :update?)
+          return if reject_step_up_for_authentication_context! || step_up_session_revoked?
           return render_unlink_confirmation(status: :service_unavailable, error: unlink_unavailable_message) unless
             unlink_available?
 
           provider = params.expect(:id)
+          return if require_declared_step_up! == false
+
           evidence = current_step_up_evidence
-          return redirect_to_unlink_verification(provider) unless evidence
 
           outcome = BaseAppSocialUnlinkOperation.call(
             actor:, session: browser_rp_access_state.rp_session, evidence:, provider:,
           )
           case outcome
-          when :unlinked, :no_binding
+          when :unlinked, :no_binding, :verification_required
             redirect_to(provider_path(provider), status: :see_other)
-          when :verification_required
-            redirect_to_unlink_verification(provider)
           when :blocked
             render_unlink_confirmation(
               status: :unprocessable_content, error: t("base.shared.identity.social_identities.unlink_blocked"),
@@ -75,12 +83,13 @@ module Base
         private
 
         def link_form(provider)
-          return unless BaseAppSocialLinkAvailabilityPolicy.available?(provider)
-
+          available = BaseAppSocialLinkAvailabilityPolicy.available?(provider)
           {
             action: base_app_identity_social_start_path(ri: params[:ri]),
             provider:,
             label: t("base.shared.identity.social_identities.link_submit"),
+            available:,
+            unavailable_reason: (t("base.shared.identity.social_identities.link_unavailable") unless available),
           }
         end
 
@@ -117,15 +126,6 @@ module Base
         def unlink_availability
           available = unlink_available?
           { available:, unavailable_reason: (unlink_unavailable_message unless available) }
-        end
-
-        def redirect_to_unlink_verification(provider)
-          redirect_to(
-            base_app_verification_path(
-              return_target: provider_path(provider), scope: "settings_social_unlink", ri: params[:ri],
-            ),
-            status: :see_other, allow_other_host: false,
-          )
         end
 
         def provider_path(provider)

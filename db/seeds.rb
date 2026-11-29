@@ -35,6 +35,8 @@
    ClientTelephoneStatus, ClientPasskeyStatus, ClientTotpCredentialStatus, ClientIdentityState,
    OperatorStatus, OperatorVisibility, OperatorSecurityMode, OperatorMfaStatus, OperatorEmailStatus,
    OperatorTelephoneStatus, OperatorSecretCredentialKind, OperatorIdentityState,],
+  [RpStepUpStateStatus, RpStepUpAuditOutboxDeliveryState,
+   RpBaseOrgStepUpStateStatus, RpBaseOrgStepUpAuditOutboxDeliveryState,],
 ].flatten.each do |model|
   connection = model.lease_connection
   table = connection.quote_table_name(model.table_name)
@@ -157,3 +159,4 @@ staff_secret.save!
 # hosts its own routes declare. Production is untouched (this file returns above) -- switching a
 # public FQDN on stays an explicit operator decision made through the Flipper UI.
 FqdnAvailabilityRegistry.flag_names.each { |feature_name| Flipper.enable(feature_name) }
+Flipper.enable(:app_registration_available)

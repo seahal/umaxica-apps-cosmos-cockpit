@@ -8,18 +8,12 @@
   <p><%= link_to t("base.shared.identity.links.passkey"), base_app_identity_passkeys_path(ri: params[:ri]) %></p>
 <% end %>
 
-<% if verified %>
-  <p><%= t("base.app.identity.mfa_verified") %></p>
-<% else %>
-  <p class="ceremony-description"><%= t("sign.app.verification.new.description") %></p>
-<% end %>
+<p class="ceremony-description"><%= t("base.app.identity.mfa_success_sign_out") %></p>
 
 <div class="ceremony-actions">
-  <% unless verified %>
-    <%= link_to t("actions.continue"),
-                base_app_verification_path(ri: params[:ri], return_target: base_app_identity_mfa_challenge_path(ri: nil)),
-                class: "ceremony-button ceremony-button--primary" %>
-  <% end %>
+  <%= link_to t("actions.continue"),
+              base_app_verification_path(ri: params[:ri], return_target: base_app_identity_mfa_challenge_path(ri: nil)),
+              class: "ceremony-button ceremony-button--primary" %>
   <%= link_to t("base.shared.identity.up_link"), base_app_identity_path(ri: params[:ri]),
               class: "ceremony-button ceremony-button--secondary" %>
 </div>

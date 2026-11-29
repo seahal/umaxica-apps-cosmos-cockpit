@@ -120,6 +120,7 @@ class BaseAppSocialUnlinkOperationTest < ActionDispatch::IntegrationTest
     https!
     @google.update!(state: "account_deleted")
     @session.update!(visa_status_valid_until: @now + 300.seconds)
+    @stored_evidence.update!(auth_time: @now.to_i)
     cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = @session.public_id
     get(edit_base_app_identity_social_path("google", ri: "jp"))
 
@@ -141,6 +142,37 @@ class BaseAppSocialUnlinkOperationTest < ActionDispatch::IntegrationTest
     assert @session.reload.active?(now: @now)
   ensure
     ActionController::Base.allow_forgery_protection = original_forgery_protection
+  end
+
+  %i(configured eligible recovery).each do |state|
+    test "the unlink route reaches the real writer with current evidence for #{state} clients" do
+      case state
+      when :configured
+        ClientEmail.create!(
+          user: @actor, address: "#{@actor.public_id}@example.com",
+          user_email_status_id: ClientEmailStatus::VERIFIED, binding_finalized_at: @now,
+        )
+      when :recovery
+        ClientPasskey.create!(
+          user: @actor, webauthn_id: SecureRandom.uuid, public_key: "retired-matrix-key",
+          status_id: ClientPasskeyStatus::REVOKED,
+        )
+      end
+      @google.update!(state: "account_deleted")
+      @session.update!(visa_status_valid_until: @now + 300.seconds)
+      @stored_evidence.update!(auth_time: @now.to_i)
+      host! ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+      https!
+      cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = @session.public_id
+      path = base_app_identity_social_path("google", ri: "jp")
+
+      assert_difference "ClientSocialAuditOutbox.count", 1 do
+        delete(path)
+
+        assert_redirected_to path, status: :see_other
+      end
+      assert_equal "unlinked", @google.reload.state
+    end
   end
 
   test "without another confirmed sign-in path, an active provider remains bound" do

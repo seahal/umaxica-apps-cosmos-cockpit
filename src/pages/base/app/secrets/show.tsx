@@ -5,21 +5,27 @@ type Props = {
   title: string;
   name: string;
   id: string;
-  action: string;
-  authenticity_token: string;
-  rename: string;
-  revoke: string;
-};
+} & (
+  | { management_notice: string }
+  | { action: string; authenticity_token: string; rename: string; revoke: string }
+);
 
-export default function SecretShow({
-  title,
-  name,
-  id,
-  action,
-  authenticity_token: csrf,
-  rename,
-  revoke,
-}: Props) {
+export default function SecretShow(props: Props) {
+  const { title, name, id } = props;
+
+  if ("management_notice" in props) {
+    return (
+      <Page
+        title={title}
+        width="narrow"
+      >
+        <p>{name}</p>
+        <p className="text-sm text-fg-muted">{props.management_notice}</p>
+      </Page>
+    );
+  }
+
+  const { action, authenticity_token: csrf, rename, revoke } = props;
   return (
     <Page
       title={title}

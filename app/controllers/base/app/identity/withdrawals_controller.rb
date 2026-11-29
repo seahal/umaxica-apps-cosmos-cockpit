@@ -12,13 +12,13 @@ module Base
 
         before_action :authorize_withdrawal!
         before_action :require_preparation!, only: %i(checklist confirmation confirm cancel)
-        before_action :require_withdrawal_verification!, only: %i(start confirm cancel)
+        step_up only: %i(new start checklist confirmation confirm cancel), scope: "withdrawal"
 
         public
 
         def new
           if requested_flow?
-            redirect_to checklist_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other
+            redirect_to(checklist_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other)
           else
             render :new
           end
@@ -26,7 +26,7 @@ module Base
 
         def start
           WithdrawalLifecycle.start!(**lifecycle_args)
-          redirect_to checklist_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other
+          redirect_to(checklist_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other)
         end
 
         def checklist
@@ -47,7 +47,7 @@ module Base
           WithdrawalLifecycle.suspend!(**lifecycle_args)
           clear_browser_rp_cookies!
           origin = Rails.configuration.x.boot_config.fetch(:hosts).exit_service
-          redirect_to "#{origin}#{exit_app_root_path}", allow_other_host: true, status: :see_other
+          redirect_to("#{origin}#{exit_app_root_path}", allow_other_host: true, status: :see_other)
         rescue WithdrawalLifecycle::ChecklistBlocked
           @checks = ClientWithdrawalChecklistQuery.call(client: current_client)
           render :checklist, status: :unprocessable_content
@@ -55,7 +55,7 @@ module Base
 
         def cancel
           WithdrawalLifecycle.cancel!(**lifecycle_args)
-          redirect_to new_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other
+          redirect_to(new_base_app_identity_withdrawal_path(ri: params[:ri]), status: :see_other)
         end
 
         private
@@ -74,13 +74,10 @@ module Base
           end
         end
 
-        def require_withdrawal_verification!
-          return if current_step_up_evidence.present?
+        def step_up_navigation_targets
+          return super if request.get? || request.head?
 
-          @verification_path = base_app_verification_path(
-            ri: params[:ri], return_target: new_base_app_identity_withdrawal_path(ri: nil),
-          )
-          render :verification, status: :unauthorized
+          { return_target: new_base_app_identity_withdrawal_path(ri: nil) }
         end
 
         def lifecycle_args

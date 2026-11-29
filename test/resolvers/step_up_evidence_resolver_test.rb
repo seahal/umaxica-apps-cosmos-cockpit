@@ -250,6 +250,20 @@ class StepUpEvidenceResolverTest < ActiveSupport::TestCase
     end
   end
 
+  test "current App Step-Up evidence cannot authorize a standby authentication context" do
+    RpBaseAppSessionStepUpEvidence.create!(
+      rp_session: @rp_session, rp_step_up_state: create_pending_step_up, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["passkey"], auth_time: @now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+    )
+    standby = @access_state.with(
+      payload: @payload.merge(AuthenticationContextValue::CLAIM => AuthenticationContextValue::STANDBY_KEY),
+    )
+
+    assert_instance_of StepUpEvidenceValue,
+                       StepUpEvidenceResolver.call(access_state: @access_state, actor: @actor, cell: @cell)
+    assert_nil StepUpEvidenceResolver.call(access_state: standby, actor: @actor, cell: @cell)
+  end
+
   test "rejects step-up evidence in an ORG standby authentication context" do
     actor = Operator.create!(security_mode_id: SecurityModeConfigurable::ADVANCED)
     cell = RpCellBinding.fetch("rp_base_org")

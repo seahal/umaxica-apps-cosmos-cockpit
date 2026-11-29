@@ -136,18 +136,20 @@ explicit verification limits in the implementation record.
 ## Exceptions and extending the system
 
 Plain-text authentication/network errors, API responses, mailer documents, noscript fallbacks, OIDC
-auto-submitting relay and offline documents keep their contracts. RP Sign entry, Sign interruption and RP
-sign-out pages are standalone ceremony documents: `layouts/standalone_ceremony` with the inline
-`shared/ui/standalone_ceremony_style` tokens, a header with the brand line and edition tint, a narrow card with title,
-one description and at most one primary action plus one secondary return link to the validated D-151 `target_link_uri` (the RP top when absent), and a
-copyright footer below the card. They carry no application
-chrome or asset runtime so that the same files can be copied across Cosmos RP applications. Offline retains its native retry
-and gains a main landmark. Its existing inline styling is blocked by the PWA controller CSP;
-changing its nonce/cache delivery needs a separate task. Content roots remain thin Rails pages; Edge
-article HTML and regional repositories are not reconstructed here. Provider buttons retain their
-existing official branding implementations and assets; ordinary button rules must not silently
-recolor or transform them. Ordinary single-choice fields use native select/option behavior; React
-Aria remains in existing controls that need its interaction and focus management.
+auto-submitting relay and offline documents keep their contracts. RP Sign entry, Sign interruption
+and RP sign-out pages are standalone ceremony documents: `layouts/standalone_ceremony` with the
+inline `shared/ui/standalone_ceremony_style` tokens, a header with the brand line and edition tint,
+a narrow card with title, one description and at most one primary action plus at most one secondary
+return link to the validated D-151 `target_link_uri` when present, and a copyright footer below the
+card. They carry no application chrome. Base App loads only the session-tab notification entrypoint
+in this layout, so a session transition can clear old history even when it ends on a standalone
+ceremony page. Offline retains its native retry and gains a main landmark. Its existing inline
+styling is blocked by the PWA controller CSP; changing its nonce/cache delivery needs a separate
+task. Content roots remain thin Rails pages; Edge article HTML and regional repositories are not
+reconstructed here. Provider buttons retain their existing official branding implementations and
+assets; ordinary button rules must not silently recolor or transform them. Ordinary single-choice
+fields use native select/option behavior; React Aria remains in existing controls that need its
+interaction and focus management.
 
 Before adding a new variant, demonstrate an existing task that needs it. Reuse within each stack;
 implement the same specification separately across stacks. Record applicability and reasons for

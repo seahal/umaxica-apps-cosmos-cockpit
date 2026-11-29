@@ -17,7 +17,7 @@ module Base
         declare_authentication_mode! :private
 
         before_action :authorize_birthdate!, only: :show
-        step_up only: :show
+        step_up only: :show, scope: "settings_birthdate"
 
         public
 

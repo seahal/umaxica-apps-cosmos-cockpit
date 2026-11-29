@@ -23,11 +23,16 @@ module Base
         return if reject_step_up_for_authentication_context!
 
         return_target = requested_rp_step_up_return_target
-        return redirect_to(return_target, status: :see_other, allow_other_host: false) if current_step_up_evidence
+        if reuse_evidence?(return_target)
+          return redirect_to(return_target, status: :see_other, allow_other_host: false)
+        end
+
+        purpose = step_up_purpose(return_target)
+        return render_no_step_up_methods(purpose) unless step_up_method_available?
 
         render inertia: true, props: {
-          title: t("sign.app.verification.new.title"),
-          description: t("sign.app.verification.new.description"),
+          **purpose,
+          unavailable: nil,
           form: {
             action: base_app_verification_path(ri: params[:ri]),
             scope: params[:scope].to_s,
@@ -35,7 +40,7 @@ module Base
             return_target: return_target,
             submit_label: t("actions.continue"),
           },
-          cancel: { href: base_app_identity_path(ri: params[:ri]), label: t("actions.cancel") },
+          cancel: verification_cancel_link,
         }
       rescue ActionController::BadRequest
         render plain: I18n.t("errors.messages.invalid_request"), status: :bad_request
@@ -49,7 +54,7 @@ module Base
         return if reject_step_up_for_authentication_context!
 
         return_target = requested_rp_step_up_return_target
-        return redirect_to(return_target, status: :see_other, allow_other_host: false) if current_step_up_evidence
+        return redirect_to(return_target, status: :see_other, allow_other_host: false) if reuse_evidence?(return_target)
 
         raise AccessOpDataUnavailableError unless step_up_method_available?
 
@@ -96,9 +101,210 @@ module Base
 
       private
 
+      def render_no_step_up_methods(purpose)
+        registrations = []
+        session = browser_rp_access_state.rp_session
+        if StepUpBootstrapEligibilityQuery.for_app_session?(actor: current_client, session:)
+          registrations << {
+            href: new_base_app_identity_passkey_enrollment_path(ri: params[:ri]),
+            label: t("base.shared.identity.passkeys.enrollment_title"),
+          }
+          if current_client.security_mode_id == SecurityModeConfigurable::NORMAL
+            registrations << {
+              href: new_base_app_identity_first_enrollment_admission_path(kind: "email", ri: params[:ri]),
+              label: t("auth.step_up.register_first_email"),
+            }
+            registrations << {
+              href: new_base_app_identity_first_enrollment_admission_path(kind: "totp", ri: params[:ri]),
+              label: t("auth.step_up.register_first_totp"),
+            }
+          end
+        end
+        message =
+          if registrations.empty?
+            t("auth.step_up.recovery_required")
+          else
+            t("auth.step_up.no_available_methods")
+          end
+        render inertia: true, props: {
+          **purpose,
+          unavailable: {
+            message:,
+            registrations: registrations,
+          },
+          form: nil,
+          cancel: verification_cancel_link,
+        }
+      end
+
+      def step_up_purpose(return_target)
+        scoped_copy = step_up_scope_purpose(params[:scope], return_target)
+        return scoped_copy if scoped_copy
+
+        case return_target
+        when URI.parse(base_app_identity_birthdate_path).path
+          { title: t("sign.app.verification.purpose.birthdate.title"),
+            description: t("sign.app.verification.purpose.birthdate.description"), }
+        when %r{\A/identity/emails/[A-Za-z0-9_-]{21}/edit\z}
+          { title: t("sign.app.verification.purpose.email.title"),
+            description: t("sign.app.verification.purpose.email.description"), }
+        when StepUpScopeCatalog::APP_MFA_CHALLENGE_PATH
+          { title: t("sign.app.verification.purpose.mfa.title"),
+            description: t("sign.app.verification.purpose.mfa.description"), }
+        when URI.parse(new_base_app_identity_passkey_enrollment_path).path
+          { title: t("sign.app.verification.purpose.passkey_enrollment.title"),
+            description: t("sign.app.verification.purpose.passkey_enrollment.description"), }
+        when %r{\A/identity/passkeys/[A-Za-z0-9_-]{21}(?:/edit)?\z}
+          { title: t("sign.app.verification.purpose.passkey_management.title"),
+            description: t("sign.app.verification.purpose.passkey_management.description"), }
+        when %r{\A/secret_issuances/[A-Za-z0-9_-]{21}(?:/reattempt|/presentation)?\z}
+          { title: t("sign.app.verification.purpose.secret_issuance.title"),
+            description: t("sign.app.verification.purpose.secret_issuance.description"), }
+        when URI.parse(new_base_app_secret_path).path, %r{\A/identity/secrets/[A-Za-z0-9_-]{21}(?:/edit)?\z}
+          { title: t("sign.app.verification.purpose.secret_management.title"),
+            description: t("sign.app.verification.purpose.secret_management.description"), }
+        when URI.parse(base_app_identity_sessions_path).path, URI.parse(base_app_sessions_path).path
+          { title: t("sign.app.verification.purpose.sessions.title"),
+            description: t("sign.app.verification.purpose.sessions.description"), }
+        when %r{\A/identity/social/(google|apple)(/edit)?\z}
+          match = Regexp.last_match
+          social_step_up_purpose(match[1], unlink_confirmation: match[2].present?)
+        when %r{\A/identity/totps/[A-Za-z0-9_-]{21}(?:/edit)?\z}
+          { title: t("sign.app.verification.purpose.totp.title"),
+            description: t("sign.app.verification.purpose.totp.description"), }
+        when URI.parse(new_base_app_identity_withdrawal_path).path
+          { title: t("sign.app.verification.purpose.withdrawal.title"),
+            description: t("sign.app.verification.purpose.withdrawal.description"), }
+        else
+          { title: t("sign.app.verification.purpose.generic.title"),
+            description: t("sign.app.verification.purpose.generic.description"), }
+        end
+      end
+
+      def verification_cancel_link
+        target = RpTargetLinkUri.normalize(params[:cancel_target])
+        target = nil if target && !safe_verification_cancel_target?(target)
+        { href: target || base_app_identity_path(ri: params[:ri]), label: t("actions.cancel") }
+      end
+
+      def safe_verification_cancel_target?(target)
+        route = Rails.application.routes.recognize_path("#{request.base_url}#{target}", method: :get)
+        controller = route.fetch(:controller)
+        action = route.fetch(:action)
+        return false unless controller.start_with?("base/app/") && controller != controller_path
+
+        # Inspect the recognized Rails action without dispatching the cancellation target.
+        # The routing branch may protect actions that are not signed return targets.
+        target_controller = request.controller_class_for(controller)
+        return false unless target_controller < Base::App::ApplicationController
+        return false if target_controller.step_up_declarations.key?(action) && current_step_up_evidence.blank?
+
+        return true if action == "index" && %w(
+          base/app/sessions base/app/identity/sessions base/app/identity/passkeys base/app/identity/totps
+        ).include?(controller)
+
+        StepUpScopeCatalog::APP.values.none? { |pattern| pattern.match?(target) } || current_step_up_evidence.present?
+      rescue ActionController::RoutingError
+        false
+      end
+
+      def step_up_scope_purpose(scope, target)
+        return unless StepUpScopeCatalog::APP[scope]&.match?(target)
+
+        credential_scope_purpose(scope, target) || account_scope_purpose(scope)
+      end
+
+      def credential_scope_purpose(scope, target)
+        case scope
+        when "settings_email"
+          if target.end_with?("/edit")
+            { title: t("sign.app.verification.purpose.email.title"),
+              description: t("sign.app.verification.purpose.email.description"), }
+          else
+            { title: t("sign.app.verification.purpose.email_list.title"),
+              description: t("sign.app.verification.purpose.email_list.description"), }
+          end
+        when "settings_email_add"
+          { title: t("sign.app.verification.purpose.email_add.title"),
+            description: t("sign.app.verification.purpose.email_add.description"), }
+        when "settings_telephone"
+          { title: t("sign.app.verification.purpose.telephone.title"),
+            description: t("sign.app.verification.purpose.telephone.description"), }
+        when "settings_passkey"
+          { title: t("sign.app.verification.purpose.passkey_management.title"),
+            description: t("sign.app.verification.purpose.passkey_management.description"), }
+        when "settings_passkey_add"
+          { title: t("sign.app.verification.purpose.passkey_enrollment.title"),
+            description: t("sign.app.verification.purpose.passkey_enrollment.description"), }
+        when "settings_secret_credential"
+          { title: t("sign.app.verification.purpose.secret_management.title"),
+            description: t("sign.app.verification.purpose.secret_management.description"), }
+        when "settings_secret_view"
+          { title: t("sign.app.verification.purpose.secret_view.title"),
+            description: t("sign.app.verification.purpose.secret_view.description"), }
+        when "settings_totp"
+          { title: t("sign.app.verification.purpose.totp.title"),
+            description: t("sign.app.verification.purpose.totp.description"), }
+        when "settings_totp_add"
+          { title: t("sign.app.verification.purpose.totp_add.title"),
+            description: t("sign.app.verification.purpose.totp_add.description"), }
+        end
+      end
+
+      def account_scope_purpose(scope)
+        case scope
+        when "settings_birthdate"
+          { title: t("sign.app.verification.purpose.birthdate.title"),
+            description: t("sign.app.verification.purpose.birthdate.description"), }
+        when "settings_mfa"
+          { title: t("sign.app.verification.purpose.mfa.title"),
+            description: t("sign.app.verification.purpose.mfa.description"), }
+        when "session_revoke_all"
+          { title: t("sign.app.verification.purpose.sessions.title"),
+            description: t("sign.app.verification.purpose.sessions.description"), }
+        when "settings_social_link"
+          { title: t("sign.app.verification.purpose.social_link.title"),
+            description: t("sign.app.verification.purpose.social_link.description"), }
+        when "settings_social_unlink"
+          { title: t("sign.app.verification.purpose.social_unlink.title"),
+            description: t("sign.app.verification.purpose.social_unlink.description"), }
+        when "withdrawal"
+          { title: t("sign.app.verification.purpose.withdrawal.title"),
+            description: t("sign.app.verification.purpose.withdrawal.description"), }
+        when "avatar_transfer_request"
+          { title: t("sign.app.verification.purpose.avatar_transfer_request.title"),
+            description: t("sign.app.verification.purpose.avatar_transfer_request.description"), }
+        when "avatar_transfer_accept"
+          { title: t("sign.app.verification.purpose.avatar_transfer_accept.title"),
+            description: t("sign.app.verification.purpose.avatar_transfer_accept.description"), }
+        when "avatar_transfer_cancel"
+          { title: t("sign.app.verification.purpose.avatar_transfer_cancel.title"),
+            description: t("sign.app.verification.purpose.avatar_transfer_cancel.description"), }
+        when "oidc_authorization"
+          { title: t("sign.app.verification.purpose.oidc_authorization.title"),
+            description: t("sign.app.verification.purpose.oidc_authorization.description"), }
+        end
+      end
+
+      def social_step_up_purpose(provider, unlink_confirmation:)
+        if unlink_confirmation || BaseAppSocialIdentityPresenter.new(current_client).unreleased?(provider)
+          { title: t("sign.app.verification.purpose.social_unlink.title"),
+            description: t("sign.app.verification.purpose.social_unlink.description"), }
+        else
+          { title: t("sign.app.verification.purpose.social_link.title"),
+            description: t("sign.app.verification.purpose.social_link.description"), }
+        end
+      end
+
       def step_up_method_available?
         policy = BaseStepUpMethodPolicy.for(realm: "app", security_mode_id: current_client.security_mode_id)
         available_step_up_methods(current_client).map(&:to_sym).intersect?(policy.keys)
+      end
+
+      def reuse_evidence?(return_target)
+        return false if return_target == StepUpScopeCatalog::APP_MFA_CHALLENGE_PATH
+
+        current_step_up_evidence.present?
       end
 
       def current_step_up_evidence
@@ -170,7 +376,7 @@ module Base
           match = %r{\A/identity/passkeys/([A-Za-z0-9_-]{21})\z}.match(path.to_s)
           return current_client.client_passkeys.active.find_by!(public_id: match[1]).public_id if match
         when "settings_secret_credential"
-          match = %r{\A/secrets/([A-Za-z0-9_-]{21})(?:/edit)?\z}.match(path.to_s)
+          match = %r{\A/identity/secrets/([A-Za-z0-9_-]{21})(?:/edit)?\z}.match(path.to_s)
           return current_client.client_secret_credentials.find_by!(public_id: match[1]).public_id if match
         when "settings_telephone"
           match = %r{\A/identity/telephones/([A-Za-z0-9_-]{21})/edit\z}.match(path.to_s)

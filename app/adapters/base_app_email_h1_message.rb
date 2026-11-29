@@ -1,6 +1,7 @@
 # typed: false
 # frozen_string_literal: true
 
+# FIXME: Rename to a role-based class name (e.g. BaseAppEmailRegistrationStartMessage) instead of ADR handoff number H1.
 class BaseAppEmailH1Message
   class Invalid < StandardError; end
 

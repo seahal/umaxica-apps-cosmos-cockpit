@@ -1,1 +1,1 @@
-export { default } from "@/features/base_identity/TotpsIndex";
+export { default } from "@/features/base_identity/CredentialListPage";

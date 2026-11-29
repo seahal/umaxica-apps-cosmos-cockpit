@@ -13,6 +13,8 @@ class ClientRegistrationPurgeJob < ApplicationJob
       now = ClientRegistration.database_now
       ClientRegistration.where(status_id: ClientRegistrationStatus::TERMINAL_IDS, purge_after: ..now)
         .in_batches(of: batch_size).delete_all
+      ClientFirstMethodEnrollment.where.not(state: "completed").where(expires_at: ..now)
+        .in_batches(of: batch_size).delete_all
       ClientRegistrationHandoffReceipt.where(expires_at: ..now).in_batches(of: batch_size).delete_all
     end
   end

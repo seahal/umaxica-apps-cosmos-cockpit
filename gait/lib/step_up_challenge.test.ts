@@ -19,6 +19,7 @@ describe("handleStepUpChallenge", () => {
       handleStepUpChallenge({
         status: 401,
         headers: {
+          "x-step-up-scope": "settings_passkey",
           "www-authenticate":
             'Bearer error="insufficient_user_authentication", error_description="step-up authentication is required", acr_values="https://visa.umaxica.app/acr/reauthentication", max_age="300"',
         },
@@ -27,7 +28,7 @@ describe("handleStepUpChallenge", () => {
 
     expect(location.assign).toHaveBeenCalledOnce();
     expect(location.assign).toHaveBeenCalledWith(
-      "https://base.example.test/verification?return_target=%2Fidentity%2Fpasskeys%2Fpasskey-1&ri=jp",
+      "https://base.example.test/verification?return_target=%2Fidentity%2Fpasskeys%2Fpasskey-1&cancel_target=%2Fidentity%2Fpasskeys%2Fpasskey-1&scope=settings_passkey&ri=jp",
     );
   });
 

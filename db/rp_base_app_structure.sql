@@ -1893,6 +1893,7 @@ CREATE TABLE public.rp_passkey_enrollments (
     expires_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    bootstrap boolean DEFAULT true NOT NULL,
     CONSTRAINT chk_rp_passkey_enrollment_status CHECK (((status)::text = ANY ((ARRAY['issued'::character varying, 'admitted'::character varying, 'candidate_received'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'expired'::character varying, 'refused'::character varying])::text[])))
 );
 ALTER TABLE ONLY public.rp_passkey_enrollments ALTER COLUMN id SET (pg_attver=53057712064);
@@ -1905,6 +1906,7 @@ ALTER TABLE ONLY public.rp_passkey_enrollments ALTER COLUMN status SET (pg_attve
 ALTER TABLE ONLY public.rp_passkey_enrollments ALTER COLUMN expires_at SET (pg_attver=53057712064);
 ALTER TABLE ONLY public.rp_passkey_enrollments ALTER COLUMN created_at SET (pg_attver=53057712064);
 ALTER TABLE ONLY public.rp_passkey_enrollments ALTER COLUMN updated_at SET (pg_attver=53057712064);
+ALTER TABLE ONLY public.rp_passkey_enrollments ALTER COLUMN bootstrap SET (pg_attver=12959001192);
 
 
 --
@@ -2075,6 +2077,7 @@ ALTER TABLE ONLY public.rp_passkey_enrollment_admissions
 
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261129170000'),
 ('20261123160100'),
 ('20261123160101'),
 ('20261120222146'),

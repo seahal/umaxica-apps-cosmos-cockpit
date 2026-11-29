@@ -137,12 +137,12 @@ class Base::App::SelectorControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :conflict
     assert_equal "already_selected", response.parsed_body.fetch("status")
-    assert_equal base_app_switcher_path(ri: "jp"), response.parsed_body.fetch("next")
+    assert_equal base_app_identity_switcher_path(ri: "jp"), response.parsed_body.fetch("next")
 
     get base_app_selector_url(host: @host, ri: "jp"),
         headers: http_headers_3
 
-    assert_redirected_to base_app_switcher_path(ri: "jp")
+    assert_redirected_to base_app_identity_switcher_path(ri: "jp")
     assert_not_equal base_app_root_path(ri: "jp"), URI.parse(response.location).request_uri
     assert_equal @external_session_ref, RpBaseAppSession.includes(:op_session_binding).find_by!(
       public_id: @base_browser_rp_session_public_ids.fetch(
@@ -196,7 +196,7 @@ class Base::App::SelectorControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :conflict
     assert_equal "already_selected", response.parsed_body.fetch("status")
-    assert_equal base_app_switcher_path(ri: "jp"), response.parsed_body.fetch("next")
+    assert_equal base_app_identity_switcher_path(ri: "jp"), response.parsed_body.fetch("next")
 
     get base_app_selector_url(host: @host, ri: "jp"),
         headers: http_headers_2,

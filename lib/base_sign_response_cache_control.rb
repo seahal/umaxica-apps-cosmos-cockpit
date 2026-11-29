@@ -3,7 +3,7 @@
 # Apply even when the request is rejected before its controller runs.
 class BaseSignResponseCacheControl
   SIGN_PATH = %r{\A/(?:sign(?:/interruption)?|oidc/callback)(?:\.[^/]+)?/?\z}
-  REGISTRATION_PATH = %r{\A/ceremony_bindings/[^/]+/confirmation(?:\.[^/]+)?/?\z}
+  REGISTRATION_PATH = %r{\A/ceremony/[^/]+/confirmation(?:\.[^/]+)?/?\z}
 
   public
 

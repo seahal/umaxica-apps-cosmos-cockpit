@@ -2,7 +2,7 @@
 # frozen_string_literal: true
 
 # A generic, read-only page for expected abnormal OIDC endings. It never displays server reason data.
-# Required private hooks: rp_sign_path(**options) and rp_root_path(**options), supplied by the including controller.
+# Required private hooks: rp_sign_path(**options), supplied by the including controller.
 module OidcRpSignInterruption
   extend ActiveSupport::Concern
 
@@ -16,17 +16,17 @@ module OidcRpSignInterruption
   private
 
   # D-151 target carried from the failed start or callback; validated again because it arrives as a
-  # query parameter. Retrying keeps it, and the way back uses it before falling back to the RP top.
+  # query parameter. Both retry and the way back use the validated target.
   def interruption_target_link_uri
     RpTargetLinkUri.normalize(params[:target_link_uri])
   end
 
-  def interruption_top_path
-    interruption_target_link_uri || rp_root_path(ri: interruption_region)
-  end
-
   def interruption_sign_path
     rp_sign_path(ri: interruption_region, target_link_uri: interruption_target_link_uri)
+  end
+
+  def interruption_cancellation_path
+    interruption_target_link_uri || rp_cancellation_path(ri: interruption_region)
   end
 
   def interruption_region

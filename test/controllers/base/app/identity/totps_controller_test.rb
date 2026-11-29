@@ -24,7 +24,7 @@ class Base::App::Identity::TotpsControllerTest < ActionDispatch::IntegrationTest
     get base_app_identity_totps_url(ri: "jp", host: @host), headers: @headers
 
     assert_response :success
-    assert_equal @credential.public_id, inertia_props.fetch("totps").fetch(0).fetch("public_id")
+    assert_equal @credential.public_id, inertia_props.fetch("rows").fetch(0).fetch("key")
 
     get base_app_identity_totp_url(@credential.public_id, ri: "jp", host: @host), headers: @headers
 

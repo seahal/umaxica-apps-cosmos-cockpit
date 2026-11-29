@@ -1097,8 +1097,10 @@ en:
     session_expired: Your session has expired. Please sign in again.
     step_up:
       login_required:
-        title: Sign in again to continue
-        description: Additional verification requires a fresh sign-in. Sign out, sign back in, and then retry the operation.
+        title: Could not verify your sign-in session
+        description:
+          Additional verification cannot continue because your authentication session has expired or
+          no longer matches this session. Sign out, sign back in, and then retry the operation.
       canceled: Cancel verification
       challenge:
         description: Your request was not completed. Confirm your identity before trying again.
@@ -1109,6 +1111,13 @@ en:
         verification. Sign out and sign in normally to continue.
       invalid_request: Invalid verification request.
       method_unavailable: Selected verification method is unavailable.
+      register_first_email: Register an email address
+      register_first_totp: Set up an authenticator app
+      recovery_required:
+        No verification method is available. Contact support to recover access to your account.
+      no_available_methods:
+        No verification method is available for step-up authentication. Register a verified email,
+        passkey, or authenticator app before continuing.
       required: Step-up authentication is required to continue.
       session_expired: Verification required.
       verification_required: Verification required.
@@ -1119,13 +1128,35 @@ en:
       mutate.
   base:
     app:
+      credential_lists:
+        operation_title: Manage credentials
+        operation_unavailable: This operation is currently unavailable.
+        status: Status
+        email:
+          title: Email addresses
+          description: View your registered email addresses and their verification status.
+          add: Add an email address
+          add_unavailable: Adding an email address is currently unavailable.
+        totp:
+          add: Add an authenticator app
+          add_unavailable: Adding an authenticator app is currently unavailable.
+        telephone:
+          title: Phone numbers
+          description: View your registered phone numbers and their verification status.
+          add_unavailable: Adding a phone number is currently unavailable.
+        secret:
+          title: Secrets
+          description: View the names of your registered secrets.
+          name: Name
+          empty: No secrets are registered.
       registration:
         refused: We couldn't verify this signup request. Start again.
         unavailable: Signup is temporarily unavailable. Try again later.
         no_longer_valid: This signup request is no longer valid. Start again.
       sign_out:
         completed_description:
-          This browser is signed out. Visa could not confirm whether other sessions remain active.
+          Sign-out has been scheduled for this browser. Sessions on other services will be
+          invalidated as they process the request.
         unavailable_after_local_description:
           This browser is signed out, but Visa could not confirm the sign-out. Other sessions may
           remain active.
@@ -1157,7 +1188,7 @@ en:
         mfa_mode_advanced: "Security mode: Advanced"
         mfa_mode_change_unavailable: Switching security modes is currently unavailable.
         mfa_mode_normal: "Security mode: Normal"
-        mfa_verified: "Additional verification is active for this session."
+        mfa_success_sign_out: "You will be signed out of this site after successful verification."
         rp_sessions_description: "Active sessions for this account on Base App."
         emails:
           registrations:
@@ -1190,6 +1221,7 @@ en:
           index:
             empty_message: No active sessions were found.
             revoke_confirm: Revoke this session?
+          inventory: Active sessions
           show:
             page_title: Session
         telephones:
@@ -1334,6 +1366,7 @@ en:
       secrets:
         add: Add one Secret
         capacity_conflict: Secret capacity is full or another issuance is in progress.
+        management_unavailable: Issuing, renaming, and revoking secrets are currently unavailable.
         confirm: I have saved the displayed Secret
         distribution_omitted:
           You have the maximum of 20 active Secrets, so no new Secrets were distributed. Your saved
@@ -1518,7 +1551,8 @@ en:
     org:
       sign_out:
         completed_description:
-          This browser is signed out. Visa could not confirm whether other sessions remain active.
+          Sign-out has been scheduled for this browser. Sessions on other services will be
+          invalidated as they process the request.
         unavailable_after_local_description:
           This browser is signed out, but Visa could not confirm the sign-out. Other sessions may
           remain active.
@@ -1956,10 +1990,13 @@ en:
         passkeys:
           description: Manage your passkeys.
           enrollment_title: Add a passkey
-          enrollment_step_up_unavailable: A verification method is required to add a passkey. Your account currently has no verification method available for this action.
+          enrollment_step_up_unavailable:
+            A verification method is required to add a passkey. Your account currently has no
+            verification method available for this action.
           enrollment_capacity_reached: Your account has no available passkey slots.
           enrollment_complete_title: Finish adding your passkey
-          remove_blocked: This passkey cannot be deleted because your account needs its remaining sign-in and verification methods.
+          remove_blocked:
+            Add another way to sign in and verify your identity before removing this passkey.
           remove_confirmation: Delete this passkey?
           title: Passkeys
         social_identities:
@@ -1967,11 +2004,14 @@ en:
           link_prepare_title: "Continue linking %{provider}"
           link_refused: The account could not be linked.
           link_submit: Link account
+          link_unavailable: Linking is currently unavailable. Your account is unchanged.
           linked: Linked
           provider_revoked: Revoked by the provider
           title: Linked accounts
           unlink: Unlink
-          unlink_blocked: This account cannot be unlinked because you need another way to sign in or verify your identity.
+          unlink_blocked:
+            This account cannot be unlinked because you need another way to sign in or verify your
+            identity.
           unlink_confirmation: "After unlinking %{provider}, you can no longer use it to sign in."
           unlink_title: "Unlink %{provider}"
           unlink_unavailable: Unlinking is currently unavailable. Your linked account is unchanged.
@@ -2408,14 +2448,17 @@ en:
     export_pending: Your account data is being prepared.
     request_export: Request account data
     recover: Restore account
-    recovered: Your exit session has ended. If you restored your account, sign in again on the main site.
+    recovered:
+      Your exit session has ended. If you restored your account, sign in again on the main site.
     recovery_summary: Restoring your account ends your access to this portal and its downloads.
     sign_in: Go to the main sign-in page
     sign_in_unavailable: Signing in to the withdrawal portal is currently unavailable.
     sign_out: Sign out of this portal
     status: Withdrawal status
     terminate: End recovery and downloads
-    termination_summary: You will lose the ability to restore your account or download your data. This ends access to the portal. Data deletion may happen separately.
+    termination_summary:
+      You will lose the ability to restore your account or download your data. This ends access to
+      the portal. Data deletion may happen separately.
     title: Withdrawal portal
   hello: Hello world 2
   helpers:
@@ -2470,9 +2513,12 @@ en:
       restart_title: Start sign-in again
       submit: Continue to sign in
       title: Sign in
+    cancellation:
+      body: Sign-in was cancelled.
     interruption:
       body: You have not been signed in. You can try again.
       back: Back to the previous page
+      cancel: Cancel
       sign_in: Sign in again
       title: Sign-in could not be completed
       top: Top page
@@ -3179,6 +3225,75 @@ en:
             totp: Authenticator App (TOTP)
           submit: Continue
           title: Verification
+        purpose:
+          email_list:
+            title: "View email addresses"
+            description: "Verify your identity to view your registered email addresses."
+          email_add:
+            title: "Add an email address"
+            description: "Verify your identity to add an email address."
+          telephone:
+            title: "Review phone numbers"
+            description: "Verify your identity to review your registered phone numbers."
+          secret_view:
+            title: "View secrets"
+            description: "Verify your identity to view your registered secrets."
+          totp_add:
+            title: "Add an authenticator app"
+            description: "Verify your identity to add an authenticator app."
+          avatar_transfer_request:
+            title: "Request an avatar transfer"
+            description: "Verify your identity to request the transfer."
+          avatar_transfer_accept:
+            title: "Accept an avatar transfer"
+            description: "Verify your identity to accept the transfer."
+          avatar_transfer_cancel:
+            title: "Cancel an avatar transfer"
+            description: "Verify your identity to cancel the transfer."
+          oidc_authorization:
+            title: "Sign in to the app"
+            description: "Verify your identity to sign in to the app."
+          birthdate:
+            description: "Verify your identity to view your date of birth."
+            title: "View your date of birth"
+          email:
+            description: "Verify your identity to change your email notification preferences."
+            title: "Change email preferences"
+          generic:
+            description: "Continue to start additional verification."
+            title: "Verify your identity"
+          mfa:
+            description:
+              "Complete the MFA challenge to confirm your identity. If it succeeds, you will be
+              signed out of your current session."
+            title: "MFA challenge"
+          passkey_enrollment:
+            description: "Verify your identity to add a passkey."
+            title: "Add a passkey"
+          passkey_management:
+            description: "Verify your identity to manage this passkey."
+            title: "Manage a passkey"
+          secret_issuance:
+            description: "Verify your identity to continue managing this secret issuance."
+            title: "Manage a secret issuance"
+          secret_management:
+            description: "Verify your identity to manage your secret credentials."
+            title: "Manage a secret"
+          sessions:
+            description: "Verify your identity to sign out your other sessions."
+            title: "Sign out other sessions"
+          social_link:
+            description: "Verify your identity to link a Google or Apple account."
+            title: "Link a social account"
+          social_unlink:
+            description: "Verify your identity to unlink a Google or Apple account."
+            title: "Unlink a social account"
+          totp:
+            description: "Verify your identity to view or manage this authenticator app."
+            title: "Manage an authenticator app"
+          withdrawal:
+            description: "Verify your identity to continue the account withdrawal process."
+            title: "Manage account withdrawal"
         step_up_refused:
           Additional verification was not completed. Return to the page that requested it and start
           again.
@@ -3435,7 +3550,7 @@ en:
         completed_description:
           You have signed out. Sessions on the other services are no longer valid. Screens that are
           already open will ask you to sign in the next time they communicate.
-        completed_title: You are signed out
+        completed_title: Sign-out scheduled
         confirm_description: Once you log out, you will need to log in again.
         forbidden_description: This action is not allowed.
         home_link: Go to home
@@ -3626,11 +3741,15 @@ en:
     checklist_title: Check what needs to be resolved
     confirm: Confirm withdrawal
     confirm_acknowledgement: I understand that my regular access will end.
-    confirm_description: When you confirm, you will be signed out and regular access will end. The withdrawal portal will require separate verification.
+    confirm_description:
+      When you confirm, you will be signed out and regular access will end. The withdrawal portal
+      will require separate verification.
     confirm_title: Confirm account withdrawal
     review: Review withdrawal
     start: Start withdrawal
-    start_description: You can keep using your account while you review and resolve anything that prevents withdrawal.
+    start_description:
+      You can keep using your account while you review and resolve anything that prevents
+      withdrawal.
     start_title: Start account withdrawal?
     transfers_blocked: An Avatar transfer is still pending. Complete or cancel it before continuing.
     transfers_clear: You have no pending Avatar transfers.

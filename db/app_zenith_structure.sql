@@ -1251,6 +1251,63 @@ ALTER SEQUENCE public.client_external_identities_id_seq OWNED BY public.client_e
 
 
 --
+-- Name: client_first_method_enrollments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_first_method_enrollments (
+    id bigint NOT NULL,
+    client_id bigint NOT NULL,
+    public_id character varying(25) NOT NULL,
+    method_name character varying NOT NULL,
+    state character varying NOT NULL,
+    rp_session_ref character varying(25) NOT NULL,
+    browser_digest bytea NOT NULL,
+    attempt_digest bytea NOT NULL,
+    result_digest bytea NOT NULL,
+    payload text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT first_method_digests CHECK (((octet_length(browser_digest) = 32) AND (octet_length(attempt_digest) = 32) AND (octet_length(result_digest) = 32))),
+    CONSTRAINT first_method_kind CHECK (((method_name)::text = ANY ((ARRAY['email'::character varying, 'totp'::character varying])::text[]))),
+    CONSTRAINT first_method_public_refs CHECK (((length((public_id)::text) = 21) AND (length((rp_session_ref)::text) = 21))),
+    CONSTRAINT first_method_state CHECK (((state)::text = ANY ((ARRAY['issued'::character varying, 'admitted'::character varying, 'proved'::character varying, 'completed'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN id SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN client_id SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN public_id SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN method_name SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN state SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN rp_session_ref SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN browser_digest SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN attempt_digest SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN result_digest SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN payload SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN expires_at SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN created_at SET (pg_attver=12966920776);
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN updated_at SET (pg_attver=12966920776);
+
+
+--
+-- Name: client_first_method_enrollments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.client_first_method_enrollments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: client_first_method_enrollments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.client_first_method_enrollments_id_seq OWNED BY public.client_first_method_enrollments.id;
+
+
+--
 -- Name: client_identifier_rotation_audits; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6048,6 +6105,13 @@ ALTER TABLE ONLY public.client_external_identities ALTER COLUMN id SET DEFAULT n
 
 
 --
+-- Name: client_first_method_enrollments id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_first_method_enrollments ALTER COLUMN id SET DEFAULT nextval('public.client_first_method_enrollments_id_seq'::regclass);
+
+
+--
 -- Name: client_identifier_rotation_audits id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -7012,6 +7076,14 @@ ALTER TABLE ONLY public.client_enforcement_recovery_ceremonies
 
 ALTER TABLE ONLY public.client_external_identities
     ADD CONSTRAINT client_external_identities_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: client_first_method_enrollments client_first_method_enrollments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_first_method_enrollments
+    ADD CONSTRAINT client_first_method_enrollments_pkey PRIMARY KEY (id);
 
 
 --
@@ -8723,6 +8795,41 @@ CREATE INDEX index_client_external_identities_on_client_id ON public.client_exte
 --
 
 CREATE INDEX index_client_external_identities_on_state ON public.client_external_identities USING btree (state);
+
+
+--
+-- Name: index_client_first_method_enrollments_on_attempt_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_first_method_enrollments_on_attempt_digest ON public.client_first_method_enrollments USING btree (attempt_digest);
+
+
+--
+-- Name: index_client_first_method_enrollments_on_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_first_method_enrollments_on_client_id ON public.client_first_method_enrollments USING btree (client_id);
+
+
+--
+-- Name: index_client_first_method_enrollments_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_first_method_enrollments_on_expires_at ON public.client_first_method_enrollments USING btree (expires_at);
+
+
+--
+-- Name: index_client_first_method_enrollments_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_first_method_enrollments_on_public_id ON public.client_first_method_enrollments USING btree (public_id);
+
+
+--
+-- Name: index_client_first_method_enrollments_on_result_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_first_method_enrollments_on_result_digest ON public.client_first_method_enrollments USING btree (result_digest);
 
 
 --
@@ -11116,6 +11223,14 @@ ALTER TABLE ONLY public.client_memberships
 
 
 --
+-- Name: client_first_method_enrollments fk_rails_e77ff5d0b4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_first_method_enrollments
+    ADD CONSTRAINT fk_rails_e77ff5d0b4 FOREIGN KEY (client_id) REFERENCES public.clients(id);
+
+
+--
 -- Name: client_persona_administration_grants fk_rails_e96f0d0621; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11330,6 +11445,7 @@ ALTER TABLE ONLY public.client_preference_timezones
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261129170100'),
 ('20261123095828'),
 ('20261123090748'),
 ('20261123084735'),

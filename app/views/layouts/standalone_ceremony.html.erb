@@ -9,6 +9,9 @@
                           separator: "—",
                           reverse: true %>
     <%= render "shared/ui/standalone_ceremony_style" %>
+    <% if controller.is_a?(::Base::App::ApplicationController) %>
+      <%= render "layouts/base/app/session_tabs" %>
+    <% end %>
   </head>
   <body>
     <header class="ceremony-header">

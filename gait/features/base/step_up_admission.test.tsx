@@ -88,4 +88,74 @@ describe("Base step-up admission", () => {
       container.remove();
     }
   });
+
+  it("states that no method is registered and offers each server-supplied registration link", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      act(() => {
+        root.render(
+          <StepUpAdmission
+            title="Verify identity"
+            description="Confirm before continuing."
+            form={null}
+            unavailable={{
+              message: "No verification method is registered.",
+              registrations: [
+                {
+                  href: "/identity/passkey/enrollment/new?ri=jp",
+                  label: "Add a passkey",
+                },
+                { href: "/email", label: "Verify an email address" },
+                { href: "/totp", label: "Set up an authenticator" },
+              ],
+            }}
+            cancel={{ href: "/identity?ri=jp", label: "Cancel" }}
+          />,
+        );
+      });
+      expect(container.querySelector("form")).toBeNull();
+      expect(container.querySelector("output")?.textContent).toBe(
+        "No verification method is registered.",
+      );
+      expect(
+        container.querySelector('a[href="/identity/passkey/enrollment/new?ri=jp"]')?.textContent,
+      ).toBe("Add a passkey");
+      expect(container.querySelector('a[href="/email"]')?.textContent).toBe(
+        "Verify an email address",
+      );
+      expect(container.querySelector('a[href="/totp"]')?.textContent).toBe(
+        "Set up an authenticator",
+      );
+      expect(container.querySelector('a[href="/identity?ri=jp"]')?.textContent).toBe("Cancel");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("states that no method is registered without a registration link when none is offered", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      act(() => {
+        root.render(
+          <StepUpAdmission
+            title="Verify identity"
+            description="Confirm before continuing."
+            form={null}
+            unavailable={{ message: "No verification method is registered.", registrations: [] }}
+            cancel={{ href: "/identity?ri=jp", label: "Cancel" }}
+          />,
+        );
+      });
+      expect(container.querySelector("form")).toBeNull();
+      expect(container.querySelectorAll("a")).toHaveLength(1);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
 });

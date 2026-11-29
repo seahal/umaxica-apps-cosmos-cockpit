@@ -36,6 +36,9 @@ class ClientAuthApiRequestVerifier
     "social_authentication" => %w(mth piss idf paud prf),
     "settings_social_link_admission" => %w(attempt_ref),
     "settings_social_link_candidate" => %w(attempt_ref sub provider outcome),
+    "first_method_admission" => %w(attempt_ref cer method),
+    "first_email_candidate" => %w(attempt_ref cer sub email),
+    "first_totp_candidate" => %w(attempt_ref cer sub totp_seed totp_at),
     "settings_passkey_admission" => %w(attempt_ref cer),
     "settings_passkey_candidate" => %w(attempt_ref sub cer cid cpk uh cnt uv be bs crd),
     "registration_start" => %w(mth idf bdt prf cer browser_digest),
@@ -145,6 +148,7 @@ class ClientAuthApiRequestVerifier
     when "secret_authentication" then validate_secret_authentication(claims)
     when "social_authentication" then validate_social_authentication(claims)
     when "settings_social_link_admission", "settings_social_link_candidate" then validate_settings_social_link(claims)
+    when "first_method_admission", "first_email_candidate", "first_totp_candidate" then validate_first_method(claims)
     when "settings_passkey_admission", "settings_passkey_candidate" then validate_settings_passkey(claims)
     when "registration_start" then validate_registration_start(claims)
     when "registration_cancellation", "registration_credential" then validate_registration_proof(claims)
@@ -168,6 +172,35 @@ class ClientAuthApiRequestVerifier
     )
       "social_proof"
     end
+  end
+
+  def validate_first_method(claims)
+    return "attempt" unless claims["attempt_ref"].is_a?(String) && CEREMONY_DIGEST_FORMAT.match?(claims["attempt_ref"])
+    return "ceremony" unless claims["cer"].is_a?(String) && HEX_DIGEST_FORMAT.match?(claims["cer"])
+
+    if claims["operation"] == "first_method_admission"
+      return "method" unless %w(email totp).include?(claims["method"])
+
+      return
+    end
+    return "subject" unless claims["sub"].is_a?(String) && PUBLIC_ID_FORMAT.match?(claims["sub"])
+
+    return validate_first_totp_candidate(claims) unless claims["operation"] == "first_email_candidate"
+
+    email = claims["email"]
+    return "email" unless email.is_a?(String) && email.bytesize.between?(3, 254) &&
+      IdentifierBlindIndex.normalize_email(email) == email
+
+    nil
+  end
+
+  def validate_first_totp_candidate(claims)
+    return "seed" unless claims["totp_seed"].is_a?(String) && /\A[A-Z2-7]{32}\z/.match?(claims["totp_seed"])
+
+    timestamp = claims["totp_at"]
+    "proof_time" unless timestamp.is_a?(Integer) &&
+      timestamp.between?(now - RpFirstMethodEnrollment::LIFETIME.to_i, now + FUTURE_SKEW_SECONDS) &&
+      (timestamp % 30).zero?
   end
 
   def validate_settings_passkey(claims)

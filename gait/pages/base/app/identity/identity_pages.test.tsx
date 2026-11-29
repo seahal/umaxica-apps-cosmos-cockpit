@@ -14,12 +14,10 @@ vi.mock("@inertiajs/react", () => ({
 
 const { default: ActivitiesIndex } = await import("@/pages/base/app/identity/activities/index");
 const { default: BirthdateShow } = await import("@/pages/base/app/identity/birthdates/show");
-const { default: EmailsIndex } = await import("@/pages/base/app/identity/emails/index");
 const { default: PrivacyErasureNew } =
   await import("@/pages/base/app/identity/privacy/erasures/new");
 const { default: PrivacyErasureStatusShow } =
   await import("@/pages/base/app/identity/privacy/erasure/statuses/show");
-const { default: TelephonesIndex } = await import("@/pages/base/app/identity/telephones/index");
 const { default: WithdrawalSessionNew } =
   await import("@/pages/base/app/identity/withdrawal/sessions/new");
 const { default: WithdrawalNew } = await import("@/pages/base/app/identity/withdrawals/new");
@@ -115,45 +113,6 @@ describe("identity birthdate show", () => {
   });
 });
 
-describe("identity emails index", () => {
-  const shared = {
-    title: "Emails",
-    empty_message: "No email addresses.",
-    back_link: backLink,
-    table_headings: { address: "Address", status: "Status" },
-  };
-
-  it("lists the addresses", () => {
-    const html = renderToStaticMarkup(
-      <EmailsIndex
-        {...shared}
-        emails={[
-          {
-            public_id: "eml_1",
-            address: "someone@example.com",
-            status_label: "Verified",
-          },
-        ]}
-      />,
-    );
-
-    expect(html).toContain("someone@example.com");
-    expect(html).toContain("Verified");
-    expect(html).not.toContain("No email addresses.");
-  });
-
-  it("renders the empty row", () => {
-    const html = renderToStaticMarkup(
-      <EmailsIndex
-        {...shared}
-        emails={[]}
-      />,
-    );
-
-    expect(html).toContain("No email addresses.");
-  });
-});
-
 describe("identity privacy erasure screens", () => {
   it("shows that the request is unavailable", () => {
     const html = renderToStaticMarkup(
@@ -200,45 +159,6 @@ describe("identity privacy erasure screens", () => {
     );
 
     expect(html).toContain("No privacy erasure request is active.");
-  });
-});
-
-describe("identity telephone screens", () => {
-  const headings = { number: "Number", status: "Status" };
-
-  it("lists the telephones", () => {
-    const html = renderToStaticMarkup(
-      <TelephonesIndex
-        title="Telephones"
-        empty_message="No telephone numbers."
-        back_link={backLink}
-        table_headings={headings}
-        telephones={[
-          {
-            public_id: "tel_1",
-            number: "+819012345678",
-            status_label: "Verified",
-          },
-        ]}
-      />,
-    );
-
-    expect(html).toContain("+819012345678");
-    expect(html).toContain("Verified");
-  });
-
-  it("renders the empty telephone row", () => {
-    const html = renderToStaticMarkup(
-      <TelephonesIndex
-        title="Telephones"
-        empty_message="No telephone numbers."
-        back_link={backLink}
-        table_headings={headings}
-        telephones={[]}
-      />,
-    );
-
-    expect(html).toContain("No telephone numbers.");
   });
 });
 

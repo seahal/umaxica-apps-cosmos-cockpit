@@ -61,7 +61,7 @@ class JumpRtReturnVerifierTest < ActiveSupport::TestCase
   test "accepts a signed Auth App return only on the approved registration paths" do
     source = ClientRegistrationPeerValue.auth_origin
     base = ClientRegistrationPeerValue.base_origin
-    confirmation = "/ceremony_bindings/#{"a" * 22}/confirmation"
+    confirmation = "/ceremony/#{"a" * 22}/confirmation"
     {
       "#{confirmation}?h=fixture&s=signature" => true,
       "#{confirmation}?h=fixture" => true,

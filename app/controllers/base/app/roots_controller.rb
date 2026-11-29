@@ -92,12 +92,13 @@ module Base
       def menu_links
         [
           { label: t("base.app.navigation.display_preferences"), href: base_app_preference_path(ri: params[:ri]) },
-          { label: t("base.shared.dashboard.links.switcher"), href: base_app_switcher_path(ri: params[:ri]) },
+          { label: t("base.shared.dashboard.links.switcher"), href: base_app_identity_switcher_path(ri: params[:ri]) },
         ]
       end
 
       def primary_links
         [
+          { label: t("base.shared.identity.links.sessions"), href: base_app_sessions_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.identity"), href: base_app_identity_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.avatar"), href: base_app_avatars_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.account"), href: base_app_accounts_path(ri: params[:ri]) },

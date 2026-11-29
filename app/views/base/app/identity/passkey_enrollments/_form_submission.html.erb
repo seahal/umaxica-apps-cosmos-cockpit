@@ -1,4 +1,10 @@
-<p id="enrollment-submit-status" role="alert" data-error-message="<%= t("errors.messages.invalid_request") %>"></p>
+<p id="enrollment-submit-status" role="alert"
+   data-error-message="<%= t("errors.messages.invalid_request") %>"
+   data-verification-path="<%= base_app_verification_path(
+     scope: "settings_passkey_add", ri: params[:ri],
+     return_target: new_base_app_identity_passkey_enrollment_path(ri: nil),
+     cancel_target: base_app_identity_passkeys_path(ri: nil),
+   ) %>"></p>
 <script nonce="<%= content_security_policy_nonce %>">
   document.querySelector(".ceremony-form").addEventListener("submit", async event => {
     event.preventDefault();
@@ -16,6 +22,10 @@
         headers: { "Accept": "application/json" },
         body: new URLSearchParams(new FormData(form)),
       });
+      if (response.status === 401 && response.headers.get("X-Step-Up-Scope") === "settings_passkey_add") {
+        window.location.assign(status.dataset.verificationPath);
+        return;
+      }
       if (!response.ok) throw new Error("enrollment unavailable");
       const { location } = await response.json();
       window.location.assign(location);

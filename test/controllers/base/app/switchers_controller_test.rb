@@ -18,14 +18,14 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "unauthenticated identity cannot access switcher" do
-    get base_app_switcher_url(host: @host), headers: host_headers(@host), as: :json
+    get base_app_identity_switcher_url(host: @host), headers: host_headers(@host), as: :json
 
     assert_response :unauthorized
   end
 
   test "selector-only identity cannot access switcher" do
     http_headers_6 = as_user_headers(@user, host: @host, select_available_app_persona: false)
-    get base_app_switcher_url(host: @host, ri: "jp"), headers: http_headers_6
+    get base_app_identity_switcher_url(host: @host, ri: "jp"), headers: http_headers_6
 
     assert_redirected_to base_app_selector_path(ri: "jp")
   end
@@ -40,7 +40,7 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
           session_public_id: @token.op_session_binding.sid,
         )
       end
-    get base_app_switcher_url(host: @host), headers: http_headers_5, as: :json
+    get base_app_identity_switcher_url(host: @host), headers: http_headers_5, as: :json
 
     assert_response :success
     assert_equal "ok", response.parsed_body.fetch("status")
@@ -66,7 +66,8 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
           session_public_id: @token.op_session_binding.sid,
         )
       end
-    patch base_app_switcher_url(host: @host), headers: http_headers_4, params: candidate.fetch(:public), as: :json
+    patch base_app_identity_switcher_url(host: @host), headers: http_headers_4,
+                                                       params: candidate.fetch(:public), as: :json
 
     assert_response :success
     assert_equal "switched", response.parsed_body.fetch("status")
@@ -94,7 +95,8 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
           session_public_id: @token.op_session_binding.sid,
         )
       end
-    patch base_app_switcher_url(host: @host, ri: "jp"), headers: http_headers_3, params: candidate.fetch(:public)
+    patch base_app_identity_switcher_url(host: @host, ri: "jp"), headers: http_headers_3,
+                                                                 params: candidate.fetch(:public)
 
     assert_redirected_to base_app_dashboard_path(ri: "jp")
     rp_session_id = @base_browser_rp_session_public_ids.fetch(
@@ -118,7 +120,7 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
           session_public_id: @token.op_session_binding.sid,
         )
       end
-    patch base_app_switcher_url(host: @host), headers: http_headers_2, params: invalid_switch_params, as: :json
+    patch base_app_identity_switcher_url(host: @host), headers: http_headers_2, params: invalid_switch_params, as: :json
 
     assert_response :unprocessable_content
     assert_equal "invalid_switch", response.parsed_body.fetch("status")
@@ -137,7 +139,7 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
           session_public_id: @token.op_session_binding.sid,
         )
       end
-    patch base_app_switcher_url(host: @host, ri: "jp"), headers: http_headers_1, params: invalid_switch_params
+    patch base_app_identity_switcher_url(host: @host, ri: "jp"), headers: http_headers_1, params: invalid_switch_params
 
     assert_response :unprocessable_content
     assert_equal "base/app/switchers/show", inertia_component
@@ -156,7 +158,7 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
           session_public_id: @token.op_session_binding.sid,
         )
       end
-    get base_app_switcher_url(host: @host, ri: "jp"), headers: http_headers_0
+    get base_app_identity_switcher_url(host: @host, ri: "jp"), headers: http_headers_0
 
     assert_response :success
     assert_equal "base/app/switchers/show", inertia_component

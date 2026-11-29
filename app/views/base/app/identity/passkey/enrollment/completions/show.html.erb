@@ -1,7 +1,7 @@
 <h1><%= t("base.shared.identity.passkeys.enrollment_complete_title") %></h1>
-<%= form_with url: completion_base_app_identity_passkey_enrollment_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+<%= form_with url: base_app_identity_passkey_enrollment_completion_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
   <%= hidden_field_tag :result_ref, reference %>
   <%= submit_tag t("actions.save") %>
 <% end %>
-<%= render "form_submission" %>
+<%= render "base/app/identity/passkey_enrollments/form_submission" %>
 <%= link_to t("actions.back"), base_app_identity_passkeys_path(ri: params[:ri]) %>
