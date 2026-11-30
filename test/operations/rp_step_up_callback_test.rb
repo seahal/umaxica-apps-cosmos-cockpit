@@ -7,6 +7,8 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
   include OutboundHttpStub
   include RpCellSessionHelper
 
+  self.fixture_table_names = []
+
   uses_transaction(
     "test_App_Secret_screen_reserves_presents_once_confirms_renames_and_revokes_with_Access_Step-Up",
     "test_App_Secret_reservation_rejects_full_capacity_and_limits_the_sixth_create_request",
@@ -134,6 +136,7 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     )
 
     document = { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+    unverified_session = nil
     as_rp_cell(entry.cell.client_id) do
       complete_secret_screen_step_up(issuer, claims, new_base_app_secret_path(ri: "jp"))
 
@@ -201,9 +204,39 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
 
       assert_response :ok
       assert_equal URI(path).path, URI(inertia_props.fetch("action")).path
-      patch(path, params: { name: "Renamed" }, headers: document)
+      original_name = credential.name
+      rename_session = cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE]
+      unverified_session = seed_rp_cell_session(
+        cell: entry.cell, issuer:, subject: actor.public_id,
+        sid: PublicId.generate, absolute_expires_at: 1.hour.from_now,
+      )
+      unverified_session.update!(visa_status_valid_until: 5.minutes.from_now)
+      cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = unverified_session.public_id
+      assert_no_difference "ClientSecretAuditOutbox.count" do
+        patch(path, params: { name: "Renamed" }, headers: document)
+
+        assert_response :see_other
+        query = URI.decode_www_form(URI(response.location).query).to_h
+
+        assert_equal BaseAppSecretManagement::SCOPE, query.fetch("scope")
+        assert_equal original_name, credential.reload.name
+      end
+      cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = rename_session
+
+      post(
+        base_app_verification_path(ri: "jp"),
+        params: { scope: "settings_secret_view", return_target: URI(edit_path).path },
+      )
 
       assert_response :see_other
+      assert_equal URI(edit_path).path, URI(response.location).path
+      assert_no_difference "ClientSecretAuditOutbox.count" do
+        patch(path, params: { name: "Renamed" }, headers: document)
+
+        assert_response :see_other
+        assert_equal "/verification", URI(response.location).path
+        assert_equal original_name, credential.reload.name
+      end
       stale_verification = response.location
       delete(path, headers: document)
 
@@ -215,14 +248,19 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
       patch(path, params: { name: "Renamed" }, headers: document)
 
       assert_response :see_other
-      complete_secret_screen_step_up(issuer, claims, edit_path, scope: "settings_secret_credential")
-      patch(path, params: { name: "" }, headers: document)
+      complete_secret_screen_step_up(issuer, claims, edit_path, scope: BaseAppSecretManagement::SCOPE)
+      assert_no_difference "ClientSecretAuditOutbox.count" do
+        patch(path, params: { name: "" }, headers: document)
 
-      assert_response :unprocessable_content
-      patch(path, params: { name: "Renamed" }, headers: document)
+        assert_response :unprocessable_content
+        assert_equal original_name, credential.reload.name
+      end
+      assert_difference "ClientSecretAuditOutbox.where(event_name: 'secret.renamed').count", 1 do
+        patch(path, params: { name: "Renamed" }, headers: document)
 
-      assert_response :see_other
-      assert_equal "Renamed", credential.reload.name
+        assert_response :see_other
+        assert_equal "Renamed", credential.reload.name
+      end
       delete(path, headers: document)
 
       assert_response :see_other
@@ -236,6 +274,12 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     end
   ensure
     clean_secret_screen_actor(actor) if actor
+    if unverified_session
+      unverified_binding = unverified_session.op_session_binding
+      RpBaseAppSessionAuthenticationEvidence.find_by!(rp_session: unverified_session).delete
+      unverified_session.delete
+      unverified_binding.delete
+    end
     clean_secret_screen_rp_session(original) if original
   end
 
