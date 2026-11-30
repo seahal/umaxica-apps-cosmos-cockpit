@@ -7,6 +7,11 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
   include OutboundHttpStub
   include RpCellSessionHelper
 
+  uses_transaction(
+    "test_App_Secret_screen_reserves_presents_once_confirms_renames_and_revokes_with_Access_Step-Up",
+    "test_App_Secret_reservation_rejects_full_capacity_and_limits_the_sixth_create_request",
+  )
+
   test "app MFA challenge success signs out the initiating browser session" do
     entry, issuer, rp_session, claims, = prepare_http_flow("app")
     refresh = RpBaseAppSessionRefreshToken.create!(
@@ -117,6 +122,158 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     assert_nil rp_session.reload.revoked_at
     assert_equal "existing-rp-refresh-fixture", refresh.reload.refresh_token
     assert_not RpBaseAppSessionStepUpEvidence.exists?(rp_session:)
+  end
+
+  # rubocop:disable Minitest/MultipleAssertions -- One continuous browser session exercises the complete issuance.
+  test "App Secret screen reserves presents once confirms renames and revokes with Access Step-Up" do
+    entry, issuer, original, claims, = prepare_http_flow("app")
+    actor = Client.find_by!(public_id: claims.fetch(:sub))
+    actor.client_emails.create!(
+      address: "#{actor.public_id}@example.com", user_email_status_id: ClientEmailStatus::VERIFIED,
+      binding_finalized_at: Client.database_now,
+    )
+
+    document = { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+    as_rp_cell(entry.cell.client_id) do
+      complete_secret_screen_step_up(issuer, claims, new_base_app_secret_path(ri: "jp"))
+
+      get(new_base_app_secret_path(ri: "jp"))
+
+      assert_response :ok
+      operation_id = inertia_props.fetch("operation_id")
+      create_params = { operation_id: }
+      assert_no_difference "ClientSecretIssuance.count" do
+        post(base_app_secrets_path(ri: "jp"), params: create_params, headers: document)
+
+        assert_response :see_other
+        assert_equal "/verification", URI(response.location).path
+      end
+
+      complete_secret_screen_step_up(
+        issuer, claims, new_base_app_secret_path(ri: "jp"),
+        scope: "settings_secret_credential",
+      )
+      get(response.location, params: { ri: "jp" })
+
+      assert_response :ok
+      assert_equal operation_id, inertia_props.fetch("operation_id")
+      post(base_app_secrets_path(ri: "jp"), params: create_params, headers: document)
+
+      assert_response :see_other
+      issuance = ClientSecretIssuance.find_by!(client: actor, origin_operation_id: operation_id)
+      issuance_path = base_app_secret_issuance_path(issuance.public_id, ri: "jp")
+      presentation_path = base_app_secret_issuance_presentation_path(issuance.public_id, ri: "jp")
+
+      assert_equal URI(issuance_path).path, URI(response.location).path
+      get(response.location, params: { ri: "jp" })
+
+      assert_response :ok
+      assert_equal "pending_presentation", inertia_props.fetch("state")
+      post(presentation_path, headers: document)
+
+      assert_response :see_other
+      complete_secret_screen_step_up(issuer, claims, issuance_path, scope: "settings_secret_credential")
+      post(presentation_path, headers: document)
+
+      assert_response :ok
+      assert_includes response.headers.fetch("Cache-Control"), "no-store"
+      assert_select "[data-secret-value] code", count: 1
+      raw = css_select("[data-secret-value] code").sole.text
+      credential = ClientSecretCredential.where(issuance_id: issuance.id).sole
+
+      assert credential.matches_secret?(raw)
+      assert_nil credential.confirmed_at
+      post(presentation_path, headers: document)
+
+      assert_response :see_other
+      assert_not_includes response.body, raw
+      patch(issuance_path, params: { stored: "1" }, headers: document)
+
+      assert_response :see_other
+      complete_secret_screen_step_up(issuer, claims, issuance_path, scope: "settings_secret_credential")
+      patch(issuance_path, params: { stored: "1" }, headers: document)
+
+      assert_response :see_other
+      assert_predicate credential.reload.confirmed_at, :present?
+      path = base_app_secret_path(credential.public_id, ri: "jp")
+      edit_path = edit_base_app_secret_path(credential.public_id, ri: "jp")
+      get(path)
+
+      assert_response :ok
+      assert_equal URI(path).path, URI(inertia_props.fetch("action")).path
+      patch(path, params: { name: "Renamed" }, headers: document)
+
+      assert_response :see_other
+      stale_verification = response.location
+      delete(path, headers: document)
+
+      assert_response :see_other
+      get(stale_verification)
+
+      assert_response :bad_request
+      assert_nil credential.reload.revoked_at
+      patch(path, params: { name: "Renamed" }, headers: document)
+
+      assert_response :see_other
+      complete_secret_screen_step_up(issuer, claims, edit_path, scope: "settings_secret_credential")
+      patch(path, params: { name: "" }, headers: document)
+
+      assert_response :unprocessable_content
+      patch(path, params: { name: "Renamed" }, headers: document)
+
+      assert_response :see_other
+      assert_equal "Renamed", credential.reload.name
+      delete(path, headers: document)
+
+      assert_response :see_other
+      assert_nil credential.reload.revoked_at
+      complete_secret_screen_step_up(issuer, claims, edit_path, scope: "settings_secret_credential")
+      delete(path, headers: document)
+
+      assert_response :see_other
+      assert_predicate credential.reload.revoked_at, :present?
+      assert_equal 5, ClientSecretManagementReceipt.where(client: actor).count
+    end
+  ensure
+    clean_secret_screen_actor(actor) if actor
+    clean_secret_screen_rp_session(original) if original
+  end
+
+  # rubocop:enable Minitest/MultipleAssertions
+
+  test "App Secret reservation rejects full capacity and limits the sixth create request" do
+    entry, issuer, original, claims, = prepare_http_flow("app")
+    actor = Client.find_by!(public_id: claims.fetch(:sub))
+    seed_full_secret_capacity(actor)
+    document = { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+    new_path = new_base_app_secret_path(ri: "jp")
+    create_path = base_app_secrets_path(ri: "jp")
+
+    as_rp_cell(entry.cell.client_id) do
+      complete_secret_screen_step_up(issuer, claims, new_path)
+      get(new_path)
+
+      assert_response :ok
+      input = { operation_id: inertia_props.fetch("operation_id") }
+      post(create_path, params: input, headers: document)
+
+      assert_response :see_other
+      complete_secret_screen_step_up(issuer, claims, new_path, scope: "settings_secret_credential")
+      assert_no_difference ["ClientSecretIssuance.count", "ClientSecretManagementReceipt.count"] do
+        4.times do
+          post(create_path, params: input, headers: document)
+
+          assert_response :conflict
+        end
+        post(create_path, params: input, headers: document)
+
+        assert_response :too_many_requests
+        assert_equal "60", response.headers.fetch("Retry-After")
+      end
+    end
+  ensure
+    clean_secret_screen_actor(actor) if actor
+    clean_secret_screen_rp_session(original) if original
   end
 
   test "rotation only carries an existing Secret issuance bound to the verified target" do
@@ -913,6 +1070,84 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     host!(ENV.fetch((realm == "app") ? "PUBLIC_BASE_SERVICE_URL" : "PUBLIC_BASE_STAFF_URL"))
     https!
     cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] = rp_session.public_id
+  end
+
+  def seed_full_secret_capacity(actor)
+    now = Client.database_now
+    digest = Argon2::Password.create(SecureRandom.base58(32))
+    ClientSecretCredential::MAX_PER_CLIENT.times do
+      issuance = ClientSecretIssuance.create!(
+        client: actor, origin_operation_id: SecureRandom.uuid, origin: "manual",
+        attempt_number: 1, browser_session_ref: SecureRandom.alphanumeric(21), planned_count: 1,
+        expires_at: now + 1.hour, presented_at: now, confirmed_at: now,
+      )
+      ClientSecretCredential.create!(
+        client: actor, issuance:, name: "Capacity fixture", password_digest: digest, confirmed_at: now,
+      )
+    end
+  end
+
+  def clean_secret_screen_actor(actor)
+    ClientSecretManagementReceipt.where(client: actor).delete_all
+    ClientSecretAuditOutbox.where(client_ref: actor.public_id).delete_all
+    ClientSecretCredential.where(client: actor).delete_all
+    ClientSecretIssuance.where(client: actor).delete_all
+    actor.client_emails.delete_all
+    passkeys = ClientPasskey.where(user_id: actor.id)
+    ClientPasskeyCredentialRecord.where(client_passkey_id: passkeys.select(:id)).delete_all
+    passkeys.delete_all
+    Client.where(id: actor.id).delete_all
+  end
+
+  def clean_secret_screen_rp_session(original)
+    binding = original.op_session_binding
+    identity = binding.identity_binding
+    sessions = RpBaseAppSession.where(op_session_binding: binding)
+    states = RpStepUpState.where(rp_session_id: sessions.select(:id))
+    outbox = RpStepUpAuditOutbox.where(context_ref: states.select(:public_id))
+    RpStepUpAuditOutboxAttempt.where(outbox_id: outbox.select(:id)).delete_all
+    outbox.delete_all
+    RpStepUpStateTransition.where(owner_id: states.select(:id)).delete_all
+    RpBaseAppSessionStepUpEvidence.where(rp_session_id: sessions.select(:id)).delete_all
+    RpSecretStepUpIntent.where(rp_step_up_state_id: states.select(:id)).delete_all
+    states.delete_all
+    RpBaseAppSessionAuthenticationEvidence.where(rp_session_id: sessions.select(:id)).delete_all
+    RpBaseAppSessionRefreshToken.where(rp_session_id: sessions.select(:id)).delete_all
+    sessions.delete_all
+    binding.delete
+    identity.delete
+    RpBaseAppPrincipal.where(id: identity.principal_id).delete_all
+  end
+
+  def complete_secret_screen_step_up(issuer, claims, return_target, scope: nil)
+    return_target = URI(return_target).path
+    params = { ri: "jp", return_target:, scope: }
+    if scope
+      verification_url = response.location
+      get(verification_url)
+
+      assert_response :ok
+      form = inertia_props.fetch("form")
+      params = params.merge(pt: form.fetch("pt"))
+    end
+    clear_visa_discovery_and_keys(issuer)
+    fields = {}
+    stubs = visa_http_stubs(
+      issuer, claims.merge(jti: SecureRandom.uuid), fields, cancel: false, timeout: false,
+    )
+    stub_outbound_http(stubs) do
+      post("/verification", params:)
+
+      assert_response :see_other
+      get(
+        "/verification/oidc/callback",
+        params: { ri: "jp", code: "c" * 43, iss: issuer, state: fields.fetch("state") },
+      )
+
+      assert_response :see_other
+      assert_equal return_target, URI(response.location).path
+    end
+    stubs.verify_stubbed_calls
   end
 
   def assert_http_start(fields, return_target)

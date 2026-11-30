@@ -38,8 +38,7 @@ class BaseAppSecretIndexTest < ActionDispatch::IntegrationTest
       }
 
       assert_equal [expected_row], props.fetch("rows")
-      assert props.key?("add_unavailable_message")
-      assert_not props.key?("add_link")
+      assert_equal new_base_app_secret_path(ri: "jp"), props.fetch("add_link").fetch("href")
       assert_not_includes response.body, foreign.name
       assert_not_includes response.body, owned.password_digest
 
@@ -48,9 +47,8 @@ class BaseAppSecretIndexTest < ActionDispatch::IntegrationTest
       assert_response :success
       props = response.parsed_body.fetch("props")
 
-      assert_equal [owned.name], props.fetch("fields").pluck("description")
-      assert props.key?("notice")
-      assert_not props.key?("action")
+      assert_equal owned.name, props.fetch("name")
+      assert_equal base_app_secret_path(owned.public_id, ri: "jp"), props.fetch("action")
       assert_not_includes response.body, owned.password_digest
 
       get base_app_secret_path(foreign.public_id, ri: "jp"), headers: headers

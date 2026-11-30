@@ -28,12 +28,18 @@ class RpStepUpStartIssuer
     def call(...) = new(...).call
   end
 
-  def initialize(cell:, access_state:, actor:, browser_binding:, return_target:)
+  def initialize(cell:, access_state:, actor:, browser_binding:, return_target:, secret_intent: nil)
     @entry = RpStepUpCellRegistry.fetch(cell)
     @access_state = access_state
     @actor = actor
     @browser_binding = browser_binding
     @return_target = return_target
+    unless secret_intent.nil? ||
+        (cell == RpBaseAppSession::CELL && secret_intent.is_a?(SecretManagementIntentValue))
+      raise ArgumentError, "Secret management intents require Base App Step-Up"
+    end
+
+    @secret_intent = secret_intent
   end
 
   public
@@ -62,6 +68,9 @@ class RpStepUpStartIssuer
         validate_current_binding!(session, binding, identity, principal, now)
         sender = visa_client(identity.issuer).sender
         state, raw_state, raw_nonce = create_pending_state!(session, identity, now, sender:)
+        if @secret_intent
+          RpSecretStepUpIntent.create!(rp_step_up_state: state, **@secret_intent.to_h)
+        end
         write_requested_audit!(state, identity.subject, now)
         expectation = OidcClientAssertionStepUpExpectationValue.new(grant: binding.sid, subject: identity.subject)
         [state, raw_state, raw_nonce, sender, expectation]

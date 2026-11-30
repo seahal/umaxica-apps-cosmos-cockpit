@@ -22,8 +22,8 @@ module Base
         response.set_header("Cache-Control", "private, no-store")
         return if reject_step_up_for_authentication_context!
 
-        return_target = requested_rp_step_up_return_target
-        if reuse_evidence?(return_target)
+        return_target, intent = verification_request
+        if reuse_evidence?(return_target) && intent.nil?
           return redirect_to(return_target, status: :see_other, allow_other_host: false)
         end
 
@@ -53,15 +53,12 @@ module Base
         response.set_header("Cache-Control", "private, no-store")
         return if reject_step_up_for_authentication_context!
 
-        return_target = requested_rp_step_up_return_target
-        return redirect_to(return_target, status: :see_other, allow_other_host: false) if reuse_evidence?(return_target)
+        return_target, intent = verification_request
+        return return_to_verified_page(return_target) if intent.nil? && reuse_evidence?(return_target)
 
         raise AccessOpDataUnavailableError unless step_up_method_available?
 
-        started = RpStepUpStartIssuer.call(
-          cell: RpCellBinding.for_client(oidc_client_id), access_state: browser_rp_access_state,
-          actor: current_client, browser_binding: ensure_base_admission_browser_nonce!, return_target: return_target,
-        )
+        started = start_rp_step_up(return_target, intent)
         log_step_up_ceremony(
           "admission_issued", ceremony_ref: StepUpObservabilityDigest.ceremony_ref(started.state_ref),
                               outcome: "issued", state_after: "pending", purpose: "step_up",
@@ -299,6 +296,36 @@ module Base
       def step_up_method_available?
         policy = BaseStepUpMethodPolicy.for(realm: "app", security_mode_id: current_client.security_mode_id)
         available_step_up_methods(current_client).map(&:to_sym).intersect?(policy.keys)
+      end
+
+      def return_to_verified_page(return_target)
+        redirect_to(return_target, status: :see_other, allow_other_host: false)
+      end
+
+      def start_rp_step_up(return_target, intent)
+        RpStepUpStartIssuer.call(
+          cell: RpCellBinding.for_client(oidc_client_id), access_state: browser_rp_access_state,
+          actor: current_client, browser_binding: ensure_base_admission_browser_nonce!, return_target:,
+          secret_intent: intent,
+        )
+      end
+
+      def verification_request
+        return [requested_rp_step_up_return_target, nil] unless params[:scope] == BaseAppSecretManagement::SCOPE
+
+        pending = session[BaseAppSecretManagement::INTENT_SESSION_KEY]
+        locator = params[:pt]
+        unless pending.is_a?(Hash) && locator.is_a?(String) && /\A[A-Za-z0-9_-]{43}\z/.match?(locator) &&
+            pending["session_ref"] == browser_rp_access_state.rp_session.public_id &&
+            pending.fetch("expires_at") > Time.current.to_i &&
+            ActiveSupport::SecurityUtils.secure_compare(pending.fetch("locator_digest"), Digest::SHA256.hexdigest(locator))
+          raise ActionController::BadRequest, "Secret operation is not pending"
+        end
+
+        intent = SecretManagementIntentValue.new(
+          action: pending.fetch("action"), target_ref: pending.fetch("target_ref"),
+        )
+        [pending.fetch("return_target"), intent]
       end
 
       def reuse_evidence?(return_target)

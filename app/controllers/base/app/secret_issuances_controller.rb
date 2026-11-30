@@ -2,6 +2,7 @@
 
 class Base::App::SecretIssuancesController < Base::App::ApplicationController
   include SurfaceInertiaPage
+  include BaseAppSecretManagement
 
   AUTHENTICATION_MODE = :private
 
@@ -10,12 +11,13 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
   inertia_share clear_history: -> { session[:inertia_clear_history] == true }
 
   declare_authentication_mode! :private
-  step_up only: %i(show update destroy reattempt), scope: "settings_secret_credential", at: :action
+  step_up only: :show, scope: "settings_secret_view", at: :action
+  step_up only: %i(update destroy reattempt), scope: BaseAppSecretManagement::SCOPE, at: :action
   before_action :load_issuance
-  before_action :require_issuance_step_up
-  rescue_from ClientSecretStorageConfirmationCommitter::Denied,
-              ClientSecretManualIssuanceInvalidator::Denied,
-              ClientSecretManualReattemptIssuer::Denied, with: :deny_secret_operation
+  before_action :require_manual_issuance
+  rescue_from ClientSecretManagementCommitOperation::AlreadyCommitted,
+              ClientSecretStorageConfirmationCommitter::Denied,
+              ClientSecretManualIssuanceInvalidator::Denied, with: :deny_secret_operation
   rescue_from ClientSecretStorageConfirmationCommitter::DependencyFailure,
               ClientSecretStorageConfirmationCommitter::TransactionConflict, with: :secret_storage_unavailable
   rescue_from ClientSecretManualReservationIssuer::CapacityFull,
@@ -25,6 +27,8 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
 
   def show
     authorize!(ClientSecretCredential, to: :create?)
+    return if require_declared_step_up! == false
+
     render inertia: "base/app/secret_issuances/show", props: {
       title: t("base.app.secrets.title"),
       state: @issuance.state(at: Client.database_now).to_s,
@@ -34,12 +38,9 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
       present_label: t("base.app.secrets.present"),
       confirm_label: t("base.app.secrets.confirm"),
       cancel_label: t("actions.cancel"),
-      notice: distribution_notice,
-      continue_href: base_app_identity_passkeys_path(ri: current_region_identifier),
+      notice: nil,
+      continue_href: base_app_secrets_path(ri: current_region_identifier),
       continue_label: t("actions.continue"),
-      reattempt_action: payload_failed? ? reattempt_base_app_secret_issuance_path(@issuance.public_id) : nil,
-      reattempt_of: payload_failed? ? @issuance.public_id : nil,
-      reattempt_label: t("base.app.secrets.reattempt"),
     }
   end
 
@@ -47,29 +48,32 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
     authorize!(ClientSecretCredential, to: :create?)
     return deny_secret_operation unless params[:stored] == "1"
 
+    return unless require_secret_operation!(
+      "confirm", @issuance.public_id,
+      return_target: base_app_secret_issuance_path(@issuance.public_id),
+    )
+    return if require_declared_step_up! == false
+
     ClientSecretStorageConfirmationCommitter.call!(
-      actor_context: secret_actor_context, token: current_session_token, issuance: @issuance,
-      step_up_evidence: current_step_up_evidence,
+      actor_context: secret_actor_context, token: secret_rp_session, issuance: @issuance,
+      step_up_evidence: current_step_up_evidence, browser_nonce: secret_browser_nonce,
     )
     session[:inertia_clear_history] = true
-    destination =
-      if @issuance.origin == "manual"
-        base_app_secrets_path
-      else
-        base_app_secret_issuance_path(@issuance.public_id)
-      end
-    redirect_to(
-      destination,
-      status: :see_other,
-    )
+    redirect_to(base_app_secrets_path, status: :see_other)
   end
 
   def destroy
     authorize!(ClientSecretCredential, to: :create?)
+    return unless require_secret_operation!(
+      "cancel", @issuance.public_id,
+      return_target: base_app_secret_issuance_path(@issuance.public_id),
+    )
+    return if require_declared_step_up! == false
+
     ClientSecretManualIssuanceInvalidator.call!(
-      actor_context: secret_actor_context, token: current_session_token, issuance: @issuance,
+      actor_context: secret_actor_context, token: secret_rp_session, issuance: @issuance,
       purge_after: ClientSecretLifetimesValue.purge_delay,
-      step_up_evidence: current_step_up_evidence,
+      step_up_evidence: current_step_up_evidence, browser_nonce: secret_browser_nonce,
     )
     session[:inertia_clear_history] = true
     redirect_to(base_app_secrets_path, status: :see_other)
@@ -77,16 +81,9 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
 
   def reattempt
     authorize!(ClientSecretCredential, to: :create?)
-    return deny_secret_operation unless params[:reattempt_of].is_a?(String) &&
-      params[:reattempt_of] == @issuance.public_id
+    return if require_declared_step_up! == false
 
-    successor = ClientSecretManualReattemptIssuer.call!(
-      actor_context: secret_actor_context, token: current_session_token, predecessor: @issuance,
-      purge_after: ClientSecretLifetimesValue.purge_delay,
-      step_up_evidence: current_step_up_evidence,
-    )
-    session[:inertia_clear_history] = true
-    redirect_to(base_app_secret_issuance_path(successor.public_id), status: :see_other)
+    head :service_unavailable
   end
 
   private
@@ -95,47 +92,15 @@ class Base::App::SecretIssuancesController < Base::App::ApplicationController
     @issuance = ClientSecretIssuance.find_by!(
       public_id: params.expect(:id), client_id: current_client.id, sign_up_flow_ref: nil,
     )
-    unless current_session_token.continues_secret_issuance?(
+    unless secret_rp_session.continues_secret_issuance?(
       issuance_ref: @issuance.public_id, browser_session_ref: @issuance.browser_session_ref,
     )
       raise ActiveRecord::RecordNotFound
     end
   end
 
-  def step_up_requirement(scope:, **options)
-    return super(scope: scope, **options.merge(resource_ref: @issuance.public_id)) if @issuance
-
-    super
-  end
-
-  def require_issuance_step_up
-    require_declared_step_up!(scope: (@issuance.origin == "manual") ? "settings_secret_credential" : "settings_passkey")
-  end
-
-  def distribution_notice
-    return unless @issuance.origin == "passkey_registration"
-    return t("base.app.secrets.distribution_omitted") if @issuance.planned_count.zero?
-    return unless @issuance.planned_count == 1
-
-    key =
-      if @issuance.confirmed_at
-        "base.app.secrets.distribution_one_confirmed"
-      else
-        "base.app.secrets.distribution_one_present"
-      end
-    t(key)
-  end
-
-  def secret_actor_context
-    ActorValuesContext.empty.with(subject: current_client, actor_type: :client, tld: :app, surface: :base)
-  end
-
-  def payload_failed?
-    @issuance.origin == "manual" && @issuance.canceled_at.present? && ClientSecretAuditOutbox.exists?(
-      client_ref: current_client.public_id, operation_ref: @issuance.origin_operation_id,
-      event_name: "secret.issuance_canceled", reason: "payload_unavailable",
-      occurred_at: @issuance.canceled_at, item_count: @issuance.planned_count,
-    )
+  def require_manual_issuance
+    head :service_unavailable unless @issuance.origin == "manual"
   end
 
   def secret_storage_unavailable

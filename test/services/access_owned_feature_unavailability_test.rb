@@ -41,59 +41,42 @@ class AccessOwnedFeatureUnavailabilityTest < ActiveSupport::TestCase
     end
   end
 
-  test "ClientSecretManualIssuanceInvalidator.call! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { ClientSecretManualIssuanceInvalidator.call!(record: nil) }
-    end
-  end
-
-  test "ClientSecretManualIssuanceInvalidator.call_for_payload_failure! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) {
-        ClientSecretManualIssuanceInvalidator.call_for_payload_failure!(record: nil)
-      }
-    end
-  end
-
   test "ClientSecretManualReattemptIssuer.call! refuses unavailable authority" do
     assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
       assert_raises(AccessOpDataUnavailableError) { ClientSecretManualReattemptIssuer.call!(record: nil) }
     end
   end
 
-  test "ClientSecretManualReservationIssuer.call! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { ClientSecretManualReservationIssuer.call!(record: nil) }
+  test "ClientSecretManualReservationIssuer refuses missing RP authority" do
+    assert_no_difference "ClientSecretIssuance.count" do
+      assert_raises(ClientSecretManualReservationIssuer::Denied) do
+        ClientSecretManualReservationIssuer.call!(
+          actor_context: ActorValuesContext.empty, token: nil, operation_id: SecureRandom.uuid,
+          expires_after: 1.minute, step_up_evidence: nil, browser_nonce: nil,
+        )
+      end
     end
   end
 
-  test "ClientSecretNameCommitter.call! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { ClientSecretNameCommitter.call!(record: nil) }
+  test "ClientSecretNameCommitter refuses missing credential authority" do
+    assert_no_difference "ClientSecretAuditOutbox.count" do
+      assert_raises(ClientSecretNameCommitter::Denied) do
+        ClientSecretNameCommitter.call!(
+          actor_context: ActorValuesContext.empty, token: nil, credential: nil,
+          name: "Name", step_up_evidence: nil, browser_nonce: nil,
+        )
+      end
     end
   end
 
-  test "ClientSecretPresentationIssuer.prepare! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { ClientSecretPresentationIssuer.prepare!(record: nil) }
-    end
-  end
-
-  test "ClientSecretPresentationIssuer.call! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { ClientSecretPresentationIssuer.call!(record: nil) }
-    end
-  end
-
-  test "ClientSecretRevocationCommitter.call! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { ClientSecretRevocationCommitter.call!(record: nil) }
-    end
-  end
-
-  test "ClientSecretStorageConfirmationCommitter.call! refuses unavailable authority" do
-    assert_no_difference -> { ClientSecretCredential.count + OperatorSecretCredential.count } do
-      assert_raises(AccessOpDataUnavailableError) { ClientSecretStorageConfirmationCommitter.call!(record: nil) }
+  test "ClientSecretRevocationCommitter refuses missing credential authority" do
+    assert_no_difference "ClientSecretAuditOutbox.count" do
+      assert_raises(ClientSecretRevocationCommitter::Denied) do
+        ClientSecretRevocationCommitter.call!(
+          actor_context: ActorValuesContext.empty, token: nil, credential: nil,
+          purge_after: 1.day, step_up_evidence: nil, browser_nonce: nil,
+        )
+      end
     end
   end
 

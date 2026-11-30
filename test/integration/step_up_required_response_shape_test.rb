@@ -53,8 +53,6 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
     ["telephones", "new", :get], ["telephones", "create", :post],
     ["telephones", "update", :patch], ["telephones", "destroy", :delete],
     ["emails", "destroy", :delete], ["totps", "destroy", :delete],
-    ["secrets", "new", :get], ["secrets", "create", :post],
-    ["secrets", "update", :patch], ["secrets", "destroy", :delete],
   ]
   unavailable_writes.product(%i(configured eligible recovery)).each do |(kind, action, verb), state|
     test "APP #{kind} #{action} remains read-only after its Step-Up gate for #{state} clients" do
@@ -85,7 +83,7 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
       original = record&.attributes
       process(verb, url, headers:)
 
-      unavailable_statuses = { "telephones" => :success, "secrets" => :service_unavailable }
+      unavailable_statuses = { "telephones" => :success }
 
       assert_response unavailable_statuses.fetch(kind, :unprocessable_content)
       assert_equal original, record.reload.attributes if record
@@ -162,7 +160,7 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
       evidence.update!(auth_time: RpBaseAppRecord.database_now.to_i)
       get("https://#{host}#{path}?ri=jp", headers: script_headers)
 
-      assert_response((action == "edit" && kind == "secrets") ? :service_unavailable : :success)
+      assert_response :success
       assert_nil response.headers["WWW-Authenticate"]
     end
   end
@@ -389,33 +387,17 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
     assert_plain_text_challenge
   end
 
-  # These routes are refused by the local RP authority gate before record lookup or verification.
-  %i(configured eligible recovery).each do |state|
-    test "legacy Secret issuance never reaches its declared Step-Up operation for #{state} clients" do
-      host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
-      actor = actor_for_step_up_state(state)
-      headers = addition_headers(actor, host)
-      credential, = protected_credential("secrets", actor)
-      ref = ClientSecretIssuance.find(credential.issuance_id).public_id
-      path = "/secret_issuances/#{ref}"
-      scope = Base::App::SecretIssuancesController.step_up_declarations.fetch("show").fetch(:scope)
-      targets = [
-        [:get, path], [:patch, path], [:delete, path],
-        [:post, "#{path}/reattempt"], [:post, "#{path}/presentation"],
-        [:get, "#{base_app_verification_path}?scope=#{scope}&return_target=#{path}"],
-        [:post, "#{base_app_verification_path}?scope=#{scope}&return_target=#{path}"],
-        [:get, "#{base_app_verification_path}?scope=settings_passkey&return_target=#{path}"],
-        [:post, "#{base_app_verification_path}?scope=settings_passkey&return_target=#{path}"],
-      ]
-      assert_no_difference ["ClientSecretIssuance.count", "ClientSecretCredential.count", "RpStepUpState.count"] do
-        targets.each { |verb, target| assert_legacy_secret_refused(verb, target, host, headers) }
-      end
-      evidence = install_step_up_evidence("base-app-ww", headers:, return_target: path, age: 301)
-      [301, 0].each do |age|
-        evidence.update!(auth_time: RpBaseAppRecord.database_now.to_i - age)
-        assert_no_difference ["ClientSecretIssuance.count", "ClientSecretCredential.count", "RpStepUpState.count"] do
-          targets.each { |verb, target| assert_legacy_secret_refused(verb, target, host, headers) }
-        end
+  test "Secret verification rejects a request without server-admitted operation intent" do
+    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    headers = addition_headers(actor_for_step_up_state(:configured), host)
+    path = "/identity/secrets/new"
+    url = "https://#{host}#{base_app_verification_path}"
+    assert_no_difference ["ClientSecretIssuance.count", "ClientSecretCredential.count", "RpStepUpState.count"] do
+      %i(get post).each do |verb|
+        process(verb, url, params: { scope: "settings_secret_credential", return_target: path, ri: "jp" }, headers:)
+
+        assert_response :bad_request
+        assert_includes response.headers.fetch("Cache-Control"), "no-store"
       end
     end
   end
@@ -826,17 +808,6 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
 
     assert_plain_text_challenge
     assert_equal declaration.fetch(:scope), response.headers["X-Step-Up-Scope"]
-  end
-
-  def assert_legacy_secret_refused(verb, target, host, headers)
-    separator = target.include?("?") ? "&" : "?"
-    process(verb, "https://#{host}#{target}#{separator}ri=jp", headers:)
-
-    assert_response :service_unavailable
-    assert_equal "text/plain", response.media_type
-    assert_equal I18n.t("auth.rp_feature_unavailable"), response.body
-    assert_includes response.headers.fetch("Cache-Control"), "no-store"
-    assert_nil response.location
   end
 
   def assert_declared_view_challenges(targets, host, headers)

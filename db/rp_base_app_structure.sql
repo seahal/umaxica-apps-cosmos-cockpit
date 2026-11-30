@@ -2076,7 +2076,70 @@ ALTER TABLE ONLY public.rp_passkey_enrollment_admissions
     ADD CONSTRAINT fk_rails_efe91aaa4a FOREIGN KEY (enrollment_id) REFERENCES public.rp_passkey_enrollments(id) ON DELETE CASCADE;
 
 
+--
+-- Name: rp_secret_step_up_intents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rp_secret_step_up_intents (
+    id bigint NOT NULL,
+    rp_step_up_state_id bigint NOT NULL,
+    action character varying(12) NOT NULL,
+    target_ref character varying(36) NOT NULL,
+    CONSTRAINT chk_secret_step_up_intent_action CHECK (((action)::text = ANY ((ARRAY['reserve'::character varying, 'present'::character varying, 'confirm'::character varying, 'cancel'::character varying, 'reattempt'::character varying, 'rename'::character varying, 'revoke'::character varying])::text[]))),
+    CONSTRAINT chk_secret_step_up_intent_target CHECK ((length((target_ref)::text) > 0))
+);
+
+
+--
+-- Name: rp_secret_step_up_intents_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.rp_secret_step_up_intents_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: rp_secret_step_up_intents_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.rp_secret_step_up_intents_id_seq OWNED BY public.rp_secret_step_up_intents.id;
+
+
+--
+-- Name: rp_secret_step_up_intents id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rp_secret_step_up_intents ALTER COLUMN id SET DEFAULT nextval('public.rp_secret_step_up_intents_id_seq'::regclass);
+
+
+--
+-- Name: rp_secret_step_up_intents rp_secret_step_up_intents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rp_secret_step_up_intents
+    ADD CONSTRAINT rp_secret_step_up_intents_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: index_rp_secret_step_up_intents_on_rp_step_up_state_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_rp_secret_step_up_intents_on_rp_step_up_state_id ON public.rp_secret_step_up_intents USING btree (rp_step_up_state_id);
+
+
+--
+-- Name: rp_secret_step_up_intents fk_rails_36c3520f30; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rp_secret_step_up_intents
+    ADD CONSTRAINT fk_rails_36c3520f30 FOREIGN KEY (rp_step_up_state_id) REFERENCES public.rp_step_up_states(id) ON DELETE CASCADE;
+
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201170000'),
 ('20261129170000'),
 ('20261123160100'),
 ('20261123160101'),

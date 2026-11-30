@@ -11444,7 +11444,79 @@ ALTER TABLE ONLY public.client_preference_timezones
 
 SET search_path TO "$user", public;
 
+--
+-- Name: client_secret_management_receipts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_secret_management_receipts (
+    id bigint NOT NULL,
+    intent_ref character varying(21) NOT NULL,
+    client_id bigint NOT NULL,
+    action character varying(12) NOT NULL,
+    target_ref character varying(36) NOT NULL,
+    committed_at timestamp with time zone NOT NULL,
+    CONSTRAINT chk_secret_management_receipt_action CHECK (((action)::text = ANY ((ARRAY['reserve'::character varying, 'present'::character varying, 'confirm'::character varying, 'cancel'::character varying, 'reattempt'::character varying, 'rename'::character varying, 'revoke'::character varying])::text[]))),
+    CONSTRAINT chk_secret_management_receipt_target CHECK ((length((target_ref)::text) > 0))
+);
+
+
+--
+-- Name: client_secret_management_receipts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.client_secret_management_receipts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: client_secret_management_receipts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.client_secret_management_receipts_id_seq OWNED BY public.client_secret_management_receipts.id;
+
+
+--
+-- Name: client_secret_management_receipts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_secret_management_receipts ALTER COLUMN id SET DEFAULT nextval('public.client_secret_management_receipts_id_seq'::regclass);
+
+
+--
+-- Name: client_secret_management_receipts client_secret_management_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_secret_management_receipts
+    ADD CONSTRAINT client_secret_management_receipts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: index_client_secret_management_receipts_on_client_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_client_secret_management_receipts_on_client_id ON public.client_secret_management_receipts USING btree (client_id);
+
+
+--
+-- Name: index_client_secret_management_receipts_on_intent_ref; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_client_secret_management_receipts_on_intent_ref ON public.client_secret_management_receipts USING btree (intent_ref);
+
+
+--
+-- Name: client_secret_management_receipts fk_rails_4830b966fb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_secret_management_receipts
+    ADD CONSTRAINT fk_rails_4830b966fb FOREIGN KEY (client_id) REFERENCES public.clients(id);
+
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201170001'),
 ('20261129170100'),
 ('20261123095828'),
 ('20261123090748'),

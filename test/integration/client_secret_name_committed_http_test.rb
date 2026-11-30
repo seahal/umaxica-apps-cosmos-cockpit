@@ -5,26 +5,12 @@ require "test_helper"
 class ClientSecretNameCommittedHttpTest < ActionDispatch::IntegrationTest
   fixtures :clients, :client_secret_credentials
 
-  test "fresh signed Access step-up claims cannot rename a Secret without the Access proof query" do
+  test "an RP session without operation evidence cannot rename a Secret" do
     actor = clients(:one)
     credential = client_secret_credentials(:one)
     host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
     headers = as_user_headers(actor, host:)
-    cookie_values = headers.fetch("Cookie").split("; ").to_h { |pair| pair.split("=", 2) }
-    access_token = jwt_access_token_for(actor, host:)
-    payload, = JWT.decode(
-      access_token,
-      nil, false,
-    )
-    payload.merge!("acr" => StepUpEvidenceResolver::STEP_UP_ACR, "amr" => ["passkey"], "auth_time" => Time.current.to_i)
-    access = JitSecurityJwtKeyring.encode(
-      payload, typ: SecurityJwtRfc9068AccessTokenProfile::TOKEN_TYPE,
-               issuer_id: "surface:BASE_APP",
-    )
-    cookie_values[OidcRpBrowserCredentialContract::ACCESS_COOKIE] = Rack::Utils.escape(access)
-    headers["Cookie"] = cookie_values.map { |name, value| "#{name}=#{value}" }.join("; ")
-    headers["HTTP_COOKIE"] = headers.fetch("Cookie")
-    headers["Authorization"] = "Bearer #{access}"
+    headers = headers.merge("Sec-Fetch-Mode" => "cors", "Sec-Fetch-Dest" => "empty")
     original = credential.attributes
 
     assert_no_difference "ClientSecretAuditOutbox.count" do
@@ -32,7 +18,7 @@ class ClientSecretNameCommittedHttpTest < ActionDispatch::IntegrationTest
                                                                         headers: headers
     end
 
-    assert_response :service_unavailable
+    assert_response :unauthorized
     assert_equal "private, no-store", response.headers["Cache-Control"]
     assert_equal original, credential.reload.attributes
     assert_nil response.location

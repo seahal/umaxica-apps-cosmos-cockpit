@@ -48,6 +48,7 @@ export default function Issuance({
       {reattempt_action && reattempt_of && (
         <form
           method="post"
+          data-turbo="false"
           action={reattempt_action}
           className="flex flex-col items-start gap-4"
         >
@@ -77,6 +78,7 @@ export default function Issuance({
       {(state === "omitted" || state === "confirmed") && completion_action && (
         <form
           method="post"
+          data-turbo="false"
           className="flex flex-col items-start gap-4"
           action={completion_action}
         >
@@ -101,6 +103,7 @@ export default function Issuance({
       {state === "pending_presentation" && (
         <form
           method="post"
+          data-turbo="false"
           className="flex flex-col items-start gap-4"
           action={presentation}
         >
@@ -115,6 +118,7 @@ export default function Issuance({
       {state === "pending_confirmation" && (
         <form
           method="post"
+          data-turbo="false"
           className="flex flex-col items-start gap-4"
           action={confirmation}
         >
@@ -150,6 +154,7 @@ export default function Issuance({
       {(state === "pending_presentation" || state === "pending_confirmation") && (
         <form
           method="post"
+          data-turbo="false"
           className="flex flex-col items-start gap-4"
           action={confirmation}
         >

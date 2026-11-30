@@ -49,7 +49,20 @@ module Base
           private
 
           def install_rotated_session!(rotation)
+            nonce = session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY]
+            intent =
+              RpBaseAppRecord.connected_to(role: :writing) do
+                evidence = RpBaseAppSessionStepUpEvidence.find_by!(rp_session_id: rotation.session.id)
+                RpSecretStepUpIntent.find_by(rp_step_up_state_id: evidence.rp_step_up_state_id)
+              end
             reset_session
+            if intent
+              session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY] = nonce
+              if intent.action == "reserve"
+                session[:client_secret_operation] =
+                  { "id" => intent.target_ref, "session_ref" => rotation.session.public_id }
+              end
+            end
             clear_browser_rp_cookies!
             Actor.clear
             session[:base_app_session_change] = "rotated"

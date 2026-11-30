@@ -183,21 +183,11 @@ module Base
       end
 
       def unavailable_rp_root_feature
-        case controller_path
-        when "base/app/secret_issuances", "base/app/secret_presentations"
-          "secret_management"
-        when "base/app/verifications"
-          "secret_verification" if secret_verification_request?
-        end
-      end
-
-      def secret_verification_request?
-        return true if params[:scope] == "settings_secret_credential"
-        return false unless params[:scope] == "settings_passkey"
+        return unless controller_path == "base/app/verifications" && params[:scope] == "settings_passkey"
 
         target = params[:return_target]
         target = resolve_step_up_pt(params[:pt]) if target.nil?
-        target.is_a?(String) && %r{\A/secret_issuances(?:/|\?|\z)}.match?(target)
+        "secret_verification" if target.is_a?(String) && %r{\A/secret_issuances(?:/|\?|\z)}.match?(target)
       end
 
       def require_authenticity_token_for_unsafe_request!

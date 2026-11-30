@@ -24,6 +24,7 @@ export default function SecretNew({
       <form
         action={action}
         method="post"
+        data-turbo="false"
         className="flex flex-col items-start gap-4"
       >
         <input

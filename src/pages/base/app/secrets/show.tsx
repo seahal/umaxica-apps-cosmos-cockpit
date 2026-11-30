@@ -35,6 +35,7 @@ export default function SecretShow(props: Props) {
       <form
         action={action}
         method="post"
+        data-turbo="false"
         className="flex flex-col items-start gap-4"
       >
         <input
@@ -61,6 +62,7 @@ export default function SecretShow(props: Props) {
       <form
         action={action}
         method="post"
+        data-turbo="false"
         className="flex flex-col items-start gap-4"
       >
         <input

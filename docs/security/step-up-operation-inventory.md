@@ -14,21 +14,23 @@ this evidence. Credential inventory routes remain distinct from the Access cerem
 
 ## Base App credential and session operations
 
-| Class | Operations                                                                                                                                             | Requirement                                                                                                                                                                       |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C1    | Email, telephone and Secret index, detail and edit pages; credential changes and removals; ending one or all other sessions; date of birth; withdrawal | Current session-wide Step-Up evidence. A document request goes to verification and a scripted request receives the Step-Up challenge.                                             |
-| C2    | Passkey, email and TOTP additions                                                                                                                      | Existing methods require current evidence. Eligible first-method enrollment uses its existing ceremony. Clients without a usable method or eligibility receive recovery guidance. |
-| C3    | Identity hub, current-session inventory, passkey list and TOTP list                                                                                    | The signed-in session is sufficient.                                                                                                                                              |
+| Class | Operations                                                                                                                                                   | Requirement                                                                                                                                                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1    | Email, telephone and Secret index, detail and edit pages; other credential changes and removals; ending one or all other sessions; date of birth; withdrawal | Current session-wide Step-Up evidence. A document request goes to verification and a scripted request receives the Step-Up challenge.                                             |
+| C2    | Passkey, email and TOTP additions                                                                                                                            | Existing methods require current evidence. Eligible first-method enrollment uses its existing ceremony. Clients without a usable method or eligibility receive recovery guidance. |
+| C3    | Identity hub, current-session inventory, passkey list, TOTP list, Account Experience and Web Push settings                                                   | The signed-in session is sufficient.                                                                                                                                              |
 
-Telephone writes and email or TOTP removals have no completed Base App write path. Secret management
-is unavailable to RP sessions. Owner-bound ceremony completions continue to consume their own
-authority. A rejected mutation requires a fresh user submission after verification.
+Telephone writes and email or TOTP removals have no completed Base App write path. Owner-bound
+ceremony completions continue to consume their own authority. A challenged mutation requires a fresh
+user submission after verification.
 
-The legacy Secret issuance routes and the `settings_secret_credential` verification entry stop at
-the RP authority check. Both opening and submitting that verification entry return a localized `503`
-response with `Cache-Control: private, no-store`. They offer no form and create no Step-Up state,
-including when the current RP session already has fresh evidence. The credential view scope
-`settings_secret_view` has its own verification entry.
+Manual Secret management uses the existing Access Step-Up handoff and the
+`settings_secret_credential` scope. Cockpit admits a specific operation and owned target, binds them
+to the pending RP Step-Up, then verifies them against the live browser session at commit.
+Session-wide view evidence alone cannot reserve, present, confirm, cancel, rename or revoke. A
+corresponding completion receipt commits with the source mutation. Secret plaintext appears only in
+the standalone non-cacheable presentation response. Reload or resubmission cannot recover it.
+Passkey-derived and legacy reattempt flows remain outside this manual path.
 
 An authenticated and authorized Avatar transfer request, acceptance, or cancellation returns `503`
 when owner Step-Up authority is unavailable. Base App browser-session evidence cannot substitute for

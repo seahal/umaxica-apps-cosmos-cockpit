@@ -2,6 +2,7 @@
 
 class Base::App::SecretsController < Base::App::ApplicationController
   include SurfaceInertiaPage
+  include BaseAppSecretManagement
 
   AUTHENTICATION_MODE = :private
 
@@ -12,8 +13,8 @@ class Base::App::SecretsController < Base::App::ApplicationController
   declare_authentication_mode! :private
 
   before_action :authorize_secret_inventory!, only: :index
-  step_up only: %i(index show new create edit update destroy), scope: "settings_secret_view"
-  before_action :render_unavailable_secret_management, only: %i(new create edit update destroy)
+  step_up only: %i(index show new edit), scope: "settings_secret_view", at: :action
+  step_up only: %i(create update destroy), scope: BaseAppSecretManagement::SCOPE, at: :action
   before_action :load_secret, only: %i(show edit update destroy)
   rate_limit to: 5, within: 1.minute, by: -> { current_client.id },
              scope: "base_app_secret", name: "issuance", store: rate_limit_store,
@@ -24,6 +25,7 @@ class Base::App::SecretsController < Base::App::ApplicationController
               with: :deny_secret_operation
   rescue_from ClientSecretManualReservationIssuer::CapacityFull,
               ClientSecretIssuanceCountValue::ReservationConflict, with: :conflicting_secret_operation
+  rescue_from ClientSecretManagementCommitOperation::AlreadyCommitted, with: :conflicting_secret_operation
   rescue_from ClientSecretNameCommitter::InvalidName, with: :invalid_secret_name
   rescue_from ClientSecretNameCommitter::DependencyFailure, ClientSecretNameCommitter::TransactionConflict,
               ClientSecretRevocationCommitter::DependencyFailure, with: :secret_storage_unavailable
@@ -31,11 +33,13 @@ class Base::App::SecretsController < Base::App::ApplicationController
   public
 
   def index
+    return if require_declared_step_up! == false
+
     render inertia: "base/app/secrets/index", props: {
       title: t("base.app.credential_lists.secret.title"),
       description: t("base.app.credential_lists.secret.description"),
       back_link: { label: t("base.shared.identity.up_link"), href: base_app_identity_path(ri: params[:ri]) },
-      add_unavailable_message: t("base.app.secrets.management_unavailable"),
+      add_link: { label: t("base.app.secrets.add"), href: new_base_app_secret_path(ri: params[:ri]) },
       columns: [t("base.app.credential_lists.secret.name")],
       rows: current_client.client_secret_credentials.order(:created_at, :id).map { |secret|
         {
@@ -50,16 +54,15 @@ class Base::App::SecretsController < Base::App::ApplicationController
 
   def show
     authorize!(@secret, to: :show?)
-    render inertia: "base/app/identity/credential_detail", props: {
-      title: t("base.app.credential_lists.secret.title"),
-      back_link: { label: t("actions.back"), href: base_app_secrets_path(ri: params[:ri]) },
-      fields: [{ term: t("base.app.credential_lists.secret.name"), description: @secret.name.to_s }],
-      notice: t("base.app.secrets.management_unavailable"),
-    }
+    return if require_declared_step_up! == false
+
+    render_secret_detail
   end
 
   def new
     authorize!(ClientSecretCredential, to: :create?)
+    return if require_declared_step_up! == false
+
     operation = prepare_manual_operation_locator!
     render inertia: "base/app/secrets/new", props: {
       title: t("base.app.secrets.add"),
@@ -72,29 +75,38 @@ class Base::App::SecretsController < Base::App::ApplicationController
 
   def edit
     authorize!(@secret, to: :update?)
+    return if require_declared_step_up! == false
+
     render_secret_detail
   end
 
   def create
     authorize!(ClientSecretCredential, to: :create?)
     operation_id = exact_manual_operation_id
+    return unless require_secret_operation!("reserve", operation_id, return_target: new_base_app_secret_path)
+    return if require_declared_step_up! == false
+
     issuance = ClientSecretManualReservationIssuer.call!(
-      actor_context: secret_actor_context, token: current_session_token, operation_id: operation_id,
+      actor_context: secret_actor_context, token: browser_rp_access_state.rp_session, operation_id: operation_id,
       expires_after: ClientSecretLifetimesValue.issuance_ttl,
+      browser_nonce: session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY],
       step_up_evidence: current_step_up_evidence,
     )
-    state = issuance.state(at: Client.database_now)
-    return redirect_to(base_app_secret_issuance_path(issuance.public_id), status: :see_other) if
-      %i(confirmed pending_confirmation).include?(state)
-
     redirect_to(base_app_secret_issuance_path(issuance.public_id), status: :see_other)
   end
 
   def update
     authorize!(@secret, to: :update?)
+    return unless require_secret_operation!(
+      "rename", @secret.public_id,
+      return_target: edit_base_app_secret_path(@secret.public_id),
+    )
+    return if require_declared_step_up! == false
+
     ClientSecretNameCommitter.call!(
-      actor_context: secret_actor_context, token: current_session_token, credential: @secret,
+      actor_context: secret_actor_context, token: browser_rp_access_state.rp_session, credential: @secret,
       name: params.slice(:name).permit(:name)[:name],
+      browser_nonce: session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY],
       step_up_evidence: current_step_up_evidence,
     )
     redirect_to(base_app_secret_path(@secret.public_id), status: :see_other)
@@ -102,9 +114,16 @@ class Base::App::SecretsController < Base::App::ApplicationController
 
   def destroy
     authorize!(@secret, to: :destroy?)
+    return unless require_secret_operation!(
+      "revoke", @secret.public_id,
+      return_target: edit_base_app_secret_path(@secret.public_id),
+    )
+    return if require_declared_step_up! == false
+
     ClientSecretRevocationCommitter.call!(
-      actor_context: secret_actor_context, token: current_session_token, credential: @secret,
+      actor_context: secret_actor_context, token: browser_rp_access_state.rp_session, credential: @secret,
       purge_after: ClientSecretLifetimesValue.purge_delay,
+      browser_nonce: session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY],
       step_up_evidence: current_step_up_evidence,
     )
     session[:inertia_clear_history] = true
@@ -115,35 +134,12 @@ class Base::App::SecretsController < Base::App::ApplicationController
 
   def authorize_secret_inventory! = authorize!(ClientSecretCredential, to: :index?)
 
-  def render_unavailable_secret_management
-    return unless browser_rp_access_state.rp_session.is_a?(RpBaseAppSession)
-
-    render inertia: "base/app/identity/credential_form", status: :service_unavailable, props: {
-      title: t("base.app.credential_lists.secret.title"),
-      back_link: { label: t("actions.back"), href: base_app_secrets_path(ri: params[:ri]) },
-      unavailable_message: t("base.app.secrets.management_unavailable"),
-    }
-  end
-
-  def step_up_requirement(scope:, **options)
-    if scope == "settings_secret_credential" && %w(edit update destroy).include?(action_name)
-      credential = current_client.client_secret_credentials.find_by!(public_id: params.expect(:id))
-      return super(scope: scope, **options.merge(resource_ref: credential.public_id))
-    end
-
-    super
-  end
-
   def load_secret
     @secret = current_client.client_secret_credentials.find_by!(public_id: params.expect(:id))
   end
 
-  def secret_actor_context
-    ActorValuesContext.empty.with(subject: current_client, actor_type: :client, tld: :app, surface: :base)
-  end
-
   def prepare_manual_operation_locator!
-    token_ref = current_session_token&.public_id.to_s
+    token_ref = secret_rp_session.public_id.to_s
     locator = session[:client_secret_operation]
     locator = locator.stringify_keys if locator.is_a?(Hash)
     valid_locator = locator.is_a?(Hash) && locator["id"].is_a?(String) &&
@@ -167,7 +163,7 @@ class Base::App::SecretsController < Base::App::ApplicationController
     valid_id = operation_id.is_a?(String) &&
       operation_id.match?(/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/)
     valid_locator = locator.is_a?(Hash) && locator["id"] == operation_id &&
-      locator["session_ref"] == current_session_token&.public_id
+      locator["session_ref"] == secret_rp_session.public_id
     unless valid_id && valid_locator
       raise ClientSecretManualReservationIssuer::Denied, "Secret operation locator is unavailable"
     end

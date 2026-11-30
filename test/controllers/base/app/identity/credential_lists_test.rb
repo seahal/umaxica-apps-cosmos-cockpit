@@ -33,7 +33,10 @@ class Base::App::Identity::CredentialListsTest < ActionDispatch::IntegrationTest
     assert_empty_list(
       base_app_identity_telephones_path(ri: "jp"), "base/app/identity/telephones/index", column_count: 2,
     )
-    assert_empty_list(base_app_secrets_path(ri: "jp"), "base/app/secrets/index", column_count: 1)
+    assert_empty_list(
+      base_app_secrets_path(ri: "jp"), "base/app/secrets/index", column_count: 1,
+                                                                 add_path: new_base_app_secret_path(ri: "jp"),
+    )
   end
 
   test "an existing passkey disables first email and TOTP enrollment actions" do
