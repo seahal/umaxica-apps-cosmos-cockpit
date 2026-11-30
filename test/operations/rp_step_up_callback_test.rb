@@ -645,7 +645,9 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
 
       as_rp_cell(entry.cell.client_id) do
         stub_outbound_http(stubs) do
-          assert_cancellation_callback(issuer, fields, return_target)
+          scope = "settings_birthdate" if realm == "app"
+
+          assert_cancellation_callback(issuer, fields, return_target, scope:)
         end
       end
       stubs.verify_stubbed_calls
@@ -850,6 +852,11 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
   end
 
   test "Org IAM grants and revokes a capability from the browser after step-up" do
+    ChronicleRetentionPolicy.find_or_create_by!(code: "compliance") do |policy|
+      policy.name = "Compliance"
+      policy.duration_days = 365
+      policy.permanent = false
+    end
     cell = RpCellBinding.fetch("rp_base_org")
     issuer = rp_test_issuer_for(OidcClientRegistry.find!(cell.client_id))
     actor, session = exchange_step_up(realm: "org", issuer:).values_at(:actor, :session)
@@ -898,6 +905,11 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
   end
 
   test "Org support revokes a client's local sessions from the browser after step-up" do
+    ChronicleRetentionPolicy.find_or_create_by!(code: "compliance") do |policy|
+      policy.name = "Compliance"
+      policy.duration_days = 365
+      policy.permanent = false
+    end
     cell = RpCellBinding.fetch("rp_base_org")
     issuer = rp_test_issuer_for(OidcClientRegistry.find!(cell.client_id))
     actor, session = exchange_step_up(realm: "org", issuer:).values_at(:actor, :session)
@@ -1203,7 +1215,7 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     assert_equal StepUpEvidenceResolver::STEP_UP_ACR, JSON.parse(fields.fetch("claims")).dig("id_token", "acr", "value")
   end
 
-  def assert_cancellation_callback(issuer, fields, return_target)
+  def assert_cancellation_callback(issuer, fields, return_target, scope:)
     assert_http_start(fields, return_target)
     callback = "/verification/oidc/callback"
     params = { ri: "jp", error: "access_denied", iss: issuer, state: fields.fetch("state") }
@@ -1226,7 +1238,9 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
     get(return_target, params: { ri: "jp" }, headers: navigation)
 
     assert_response :see_other
-    assert_redirected_to "/verification?#{URI.encode_www_form(return_target:, ri: "jp")}"
+    query = { return_target:, ri: "jp", scope: }.compact
+
+    assert_redirected_to "/verification?#{URI.encode_www_form(query)}"
     assert_nil response.headers["WWW-Authenticate"]
   end
 
