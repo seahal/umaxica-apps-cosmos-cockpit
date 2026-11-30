@@ -73,6 +73,7 @@ paths and test inventory remain in those sources; this list records no test resu
 ## Base App Step-Up
 
 - Ending other sessions requires current Step-Up evidence for one-session and all-session actions.
-  The current-session list remains accessible with the signed-in session.
+  The current-session list remains accessible with the signed-in session. The inventory's signed
+  target references are excluded from Inertia page objects and history.
 - Verification uses a validated return destination. Cancelling does not start a ceremony, and a
   refused session mutation requires a new submission after verification.

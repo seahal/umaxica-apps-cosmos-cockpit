@@ -7,12 +7,12 @@ state transition or displays a one-time secret must therefore clear history.
 
 ## Current local events
 
-| Event                                          | Mechanism                                                                       | Owner                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Base withdrawal or credential removal         | Clear history before the terminal redirect/render                               | Base identity controllers and concerns         |
-| One-time secret display and step-up completion | Clear history on the one-time result page                                        | Base identity and verification flows           |
-| Base App RP callback                          | Clear history after RP session establishment                                    | Base App OIDC callback                          |
-| Base App and Org RP sign-out completion       | Send `Clear-Site-Data` with `"cache", "storage"` after confirmed Visa stop and no newer RP session | Base App and Org OIDC sign-out controllers |
+| Event                                          | Mechanism                                                                                          | Owner                                      |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Base withdrawal or credential removal          | Clear history before the terminal redirect/render                                                  | Base identity controllers and concerns     |
+| One-time secret display and step-up completion | Clear history on the one-time result page                                                          | Base identity and verification flows       |
+| Base App RP callback                           | Clear history after RP session establishment                                                       | Base App OIDC callback                     |
+| Base App and Org RP sign-out completion        | Send `Clear-Site-Data` with `"cache", "storage"` after confirmed Visa stop and no newer RP session | Base App and Org OIDC sign-out controllers |
 
 Ordinary navigation must not clear history; doing so would break Back for every page.
 
@@ -33,6 +33,15 @@ readable in the page source and remains in history until cleared. Props must:
 - be built only after authorization.
 
 A one-time secret may appear only on its one-time display page, which clears history.
+
+## Base App session inventory
+
+The authenticated `GET /identity/sessions` Inertia page carries only copy and ordinary navigation
+links. Its same-origin, non-Inertia JSON representation is fetched separately with
+`Accept: application/json` and is not cacheable. It delivers the account-scoped rows and signed
+target action URLs. React does not remember this response in Inertia state. Revocation uses native,
+CSRF-protected forms so the existing document redirect to Step-Up remains intact. Revoking other
+sessions does not clear the current browser's Inertia history.
 
 ## Verification
 

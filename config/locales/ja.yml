@@ -2006,6 +2006,8 @@ ja:
           title: セッション
           unknown_device: 不明なデバイス
           unknown_mode: 不明
+          loading: セッションを読み込んでいます…
+          unavailable: セッションを読み込めませんでした。ページを再読み込みしてお試しください。
         totps:
           description: 登録済みの認証アプリを管理します。
           remove_confirm: この認証アプリを削除しますか？

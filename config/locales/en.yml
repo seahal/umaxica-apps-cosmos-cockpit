@@ -2045,6 +2045,8 @@ en:
           title: Sessions
           unknown_device: Unknown device
           unknown_mode: Unknown
+          loading: Loading sessions…
+          unavailable: Could not load sessions. Reload the page to try again.
         totps:
           description: Manage your authenticator apps.
           remove_confirm: Remove this authenticator app?
