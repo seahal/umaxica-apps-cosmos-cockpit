@@ -1213,6 +1213,7 @@ ja:
           index:
             empty_message: 有効なセッションはありません。
             revoke_confirm: このセッションを失効させますか？
+            revoke_others_confirm: 他のすべての Base App セッションからサインアウトしますか？
           inventory: セッション一覧
           show:
             page_title: セッション
@@ -2003,11 +2004,11 @@ ja:
           expires_at_description: このセッションはこの時刻に終了します。この期限は延長されません。
           normal: 通常
           revoke: 終了
+          loading: セッションを読み込んでいます…
           title: セッション
+          unavailable: セッションを読み込めませんでした。ページを再読み込みしてお試しください。
           unknown_device: 不明なデバイス
           unknown_mode: 不明
-          loading: セッションを読み込んでいます…
-          unavailable: セッションを読み込めませんでした。ページを再読み込みしてお試しください。
         totps:
           description: 登録済みの認証アプリを管理します。
           remove_confirm: この認証アプリを削除しますか？

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { useConfirm } from "@/components/ConfirmDialog";
 import Button from "@/components/ui/Button";
 import { groupedListClass } from "@/components/ui/NavList";
 import Page, { type PageUpLink } from "@/components/ui/Page";
@@ -64,6 +65,9 @@ type Props = {
   expires_label: string;
   sign_out_label: string;
   sign_out_all_label: string;
+  sign_out_confirmation: string;
+  sign_out_all_confirmation: string;
+  cancel_label: string;
   up_link: PageUpLink;
 };
 
@@ -158,6 +162,8 @@ function SessionInventory(props: Props) {
               <SignOutForm
                 action={session.sign_out_url}
                 label={props.sign_out_label}
+                message={props.sign_out_confirmation}
+                cancelLabel={props.cancel_label}
               />
             )}
           </li>
@@ -167,19 +173,37 @@ function SessionInventory(props: Props) {
         <SignOutForm
           action={signOutAllUrl}
           label={props.sign_out_all_label}
+          message={props.sign_out_all_confirmation}
+          cancelLabel={props.cancel_label}
         />
       )}
     </>
   );
 }
 
-function SignOutForm({ action, label }: { action: string; label: string }) {
+function SignOutForm({
+  action,
+  label,
+  message,
+  cancelLabel,
+}: {
+  action: string;
+  label: string;
+  message: string;
+  cancelLabel: string;
+}) {
+  const { confirm, dialog } = useConfirm();
   // A document submission lets Rails redirect to Step-Up without replaying the mutation.
   return (
     <form
       action={action}
       method="post"
       data-turbo="false"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        confirm({ message, confirmLabel: label, cancelLabel }, () => form.submit());
+      }}
     >
       <input
         type="hidden"
@@ -197,6 +221,7 @@ function SignOutForm({ action, label }: { action: string; label: string }) {
       >
         {label}
       </Button>
+      {dialog}
     </form>
   );
 }

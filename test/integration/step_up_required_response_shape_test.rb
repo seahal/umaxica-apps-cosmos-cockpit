@@ -497,6 +497,36 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "session inventory supplies confirmation copy without putting action URLs in Inertia history" do
+    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    actor = actor_for_step_up_state(:configured)
+    headers = addition_headers(actor, host)
+    browser_rp_session_for(actor, client_id: "base-app-ww", host:, session_public_id: SecureRandom.uuid)
+    path = "https://#{host}#{base_app_identity_sessions_path(ri: "jp")}"
+
+    get(path, headers:)
+
+    assert_response :success
+    props = inertia_props
+
+    assert_predicate props.fetch("sign_out_confirmation"), :present?
+    assert_predicate props.fetch("sign_out_all_confirmation"), :present?
+    assert_predicate props.fetch("cancel_label"), :present?
+
+    get(path, headers: headers.merge("Accept" => "application/json"))
+
+    assert_response :success
+    inventory = response.parsed_body
+    action_urls = inventory.fetch("sessions").filter_map { |row| row.fetch("sign_out_url") }
+    action_urls << inventory.fetch("sign_out_all_url")
+
+    assert_equal 2, action_urls.size
+    action_urls.each do |url|
+      assert_predicate url, :present?
+      assert_not_includes props.to_json, url
+    end
+  end
+
   %i(configured eligible recovery).each do |state|
     test "ending one or all other sessions uses current evidence for #{state} clients" do
       host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")

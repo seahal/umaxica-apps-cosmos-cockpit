@@ -72,6 +72,8 @@ paths and test inventory remain in those sources; this list records no test resu
 
 ## Base App Step-Up
 
+- The Base App session inventory asks for confirmation before submitting either sign-out action.
+  Cancel leaves all sessions unchanged.
 - Ending other sessions requires current Step-Up evidence for one-session and all-session actions.
   The current-session list remains accessible with the signed-in session. The inventory's signed
   target references are excluded from Inertia page objects and history.

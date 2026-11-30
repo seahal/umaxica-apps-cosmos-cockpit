@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import IdentitySessionsIndex from "@/pages/base/app/identity/sessions/index";
@@ -15,16 +16,22 @@ const props = {
   expires_label: "Expires",
   sign_out_label: "Sign out this session",
   sign_out_all_label: "Sign out other sessions",
+  sign_out_confirmation: "Revoke this session?",
+  sign_out_all_confirmation: "Sign out of all other Base App sessions?",
+  cancel_label: "Cancel",
   up_link: { label: "Up", href: "/sessions?ri=jp" },
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.querySelector('meta[name="csrf-token"]')?.remove();
 });
 
 describe("Base App session inventory", () => {
   it("fetches action references outside Inertia and renders native CSRF-protected forms", async () => {
+    const user = userEvent.setup();
+    const submit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
     const token = document.createElement("meta");
     token.name = "csrf-token";
     token.content = "test-csrf-token";
@@ -68,9 +75,9 @@ describe("Base App session inventory", () => {
     const individual = within(list).getByRole("button", { name: props.sign_out_label });
     const all = screen.getByRole("button", { name: props.sign_out_all_label });
 
-    for (const [button, action] of [
-      [individual, individualAction],
-      [all, allAction],
+    for (const [button, action, message, label] of [
+      [individual, individualAction, props.sign_out_confirmation, props.sign_out_label],
+      [all, allAction, props.sign_out_all_confirmation, props.sign_out_all_label],
     ] as const) {
       const form = button.closest("form");
       expect(form).toBeInstanceOf(HTMLFormElement);
@@ -81,6 +88,20 @@ describe("Base App session inventory", () => {
       expect(form?.querySelector('input[name="authenticity_token"]')?.getAttribute("value")).toBe(
         "test-csrf-token",
       );
+
+      submit.mockClear();
+      await user.click(button);
+      const dialog = await screen.findByRole("dialog", { name: message });
+      expect(submit).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole("button", { name: props.cancel_label }));
+      expect(screen.queryByRole("dialog", { name: message })).toBeNull();
+      expect(submit).not.toHaveBeenCalled();
+
+      await user.click(button);
+      const confirmation = await screen.findByRole("dialog", { name: message });
+      await user.click(within(confirmation).getByRole("button", { name: label }));
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(submit.mock.contexts[0]).toBe(form);
     }
   });
 

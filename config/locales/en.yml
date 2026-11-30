@@ -1221,6 +1221,7 @@ en:
           index:
             empty_message: No active sessions were found.
             revoke_confirm: Revoke this session?
+            revoke_others_confirm: Sign out of all other Base App sessions?
           inventory: Active sessions
           show:
             page_title: Session
@@ -2042,11 +2043,11 @@ en:
           expires_at_description: This session ends at this time. This limit cannot be extended.
           normal: Normal
           revoke: Revoke
+          loading: Loading sessions…
           title: Sessions
+          unavailable: Could not load sessions. Reload the page to try again.
           unknown_device: Unknown device
           unknown_mode: Unknown
-          loading: Loading sessions…
-          unavailable: Could not load sessions. Reload the page to try again.
         totps:
           description: Manage your authenticator apps.
           remove_confirm: Remove this authenticator app?

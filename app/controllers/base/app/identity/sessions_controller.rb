@@ -54,6 +54,9 @@ module Base
             expires_label: t("base.shared.identity.sessions.columns.expires_at"),
             sign_out_label: t("base.app.identity.log_out_session"),
             sign_out_all_label: t("base.app.identity.log_out_other_sessions"),
+            sign_out_confirmation: t("base.app.identity.sessions.index.revoke_confirm"),
+            sign_out_all_confirmation: t("base.app.identity.sessions.index.revoke_others_confirm"),
+            cancel_label: t("actions.cancel"),
             up_link: {
               label: t("base.shared.identity.up_link"),
               href: base_app_sessions_path(ri: params[:ri]),
