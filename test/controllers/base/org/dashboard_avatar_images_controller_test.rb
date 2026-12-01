@@ -25,7 +25,7 @@ class Base::Org::DashboardAvatarImagesControllerTest < ActionDispatch::Integrati
     BaseSelectorAuthority.select(
       surface: :org, principal: principal, session: @rp_session,
       params: {
-        account_public_id: bootstrap.account.public_id,
+        persona_public_id: bootstrap.account.public_id,
         organization_public_id: bootstrap.collective.public_id,
         organization_unit_public_id: bootstrap.unit.public_id,
       },
@@ -41,7 +41,7 @@ class Base::Org::DashboardAvatarImagesControllerTest < ActionDispatch::Integrati
       BaseSelectorAuthority.select(
         surface: :org, principal: @principal, session: @rp_session,
         params: {
-          account_public_id: selection.account_public_id,
+          persona_public_id: selection.persona_public_id,
           organization_public_id: selection.organization_public_id,
           organization_unit_public_id: selection.organization_unit_public_id,
         },

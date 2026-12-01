@@ -5,26 +5,14 @@ module Base
   module App
     class RootsController < Base::App::ApplicationController
       include ::SurfaceInertiaPage
-      include ::SessionBoundaryNotFound
 
-      AUTHENTICATION_MODE = :open
+      AUTHENTICATION_MODE = :private
 
       layout "base/app/inertia"
       inertia_share chrome: -> { surface_chrome }
       inertia_share clear_history: -> { session[:inertia_clear_history] == true }
 
-      declare_authentication_mode! :private, only: :show
-      skip_before_action :set_preferences_cookie, only: %i(index show)
-
       public
-
-      def index
-        response.headers["Cache-Control"] = "private, no-store"
-        return render_authenticated_home_forbidden if logged_in?
-
-        render inertia: true, props: root_landing_props,
-               clear_history: session[:inertia_clear_history] == true
-      end
 
       def show
         response.headers["Cache-Control"] = "private, no-store"
@@ -39,7 +27,7 @@ module Base
 
       # JSON keeps its existing in-request context; browser pages use the shared redirect.
       def set_region
-        return super unless request.format.json? && %w(index show).include?(action_name)
+        return super unless request.format.json?
 
         params[:ri] = normalized_param_ri.presence || get_region
       end
@@ -59,12 +47,12 @@ module Base
       def dashboard_page_props
         {
           title: t("base.shared.dashboard.title"),
+          menu: {
+            heading: t("base.shared.dashboard.sections.menu_links"),
+            current_identity: dashboard_current_identity,
+            items: menu_links,
+          },
           sections: [
-            {
-              heading: t("base.shared.dashboard.sections.menu_links"),
-              current_identity: dashboard_current_identity,
-              items: menu_links,
-            },
             { heading: t("base.shared.dashboard.sections.primary_links"), items: primary_links },
             { heading: t("base.shared.dashboard.sections.development_links"), items: development_links },
           ],
@@ -76,7 +64,7 @@ module Base
         result = AvatarAuthorityClient.new(
           surface: "app",
           rp_session: browser_rp_access_state.rp_session,
-          persona: Actor.selection.account_public_id,
+          persona: Actor.selection.persona_public_id,
           selection: Actor.selection,
         ).dashboard_identity
         raise ActiveRecord::RecordNotFound, "selected app Persona is not available to this principal" if
@@ -91,7 +79,10 @@ module Base
 
       def menu_links
         [
-          { label: t("base.app.navigation.display_preferences"), href: base_app_preference_path(ri: params[:ri]) },
+          {
+            label: t("base.app.navigation.display_preferences"),
+            href: base_app_identity_experience_path(ri: params[:ri]),
+          },
           { label: t("base.shared.dashboard.links.switcher"), href: base_app_identity_switcher_path(ri: params[:ri]) },
         ]
       end
@@ -101,7 +92,7 @@ module Base
           { label: t("base.shared.identity.links.sessions"), href: base_app_sessions_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.identity"), href: base_app_identity_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.avatar"), href: base_app_avatars_path(ri: params[:ri]) },
-          { label: t("base.shared.dashboard.links.account"), href: base_app_accounts_path(ri: params[:ri]) },
+          { label: t("base.shared.dashboard.links.persona"), href: base_app_personas_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.organization"), href: base_app_organizations_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.billings"), href: base_app_billings_path(ri: params[:ri]) },
         ]
@@ -112,13 +103,6 @@ module Base
           { label: t("base.shared.dashboard.links.root"), href: base_app_dashboard_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.offline"), href: base_app_pwa_offline_path(ri: params[:ri]) },
         ]
-      end
-
-      def root_landing_props
-        {
-          title: nil,
-          heading: "Base App",
-        }
       end
     end
   end

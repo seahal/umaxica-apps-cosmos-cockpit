@@ -7,6 +7,8 @@ session lifecycles are Governance-owned and each has an active diagram and trans
 - [Base App RP session transition inventory](rp-base-app-session-transition-inventory.md)
 - [Base App login attempt lifecycle](rp-base-app-login-attempt-lifecycle.mmd)
 - [Base App login attempt transition inventory](rp-base-app-login-attempt-transition-inventory.md)
+- [Base App and Org pending completion lifecycle](base-sign-in-completion-lifecycle.mmd)
+- [Base App and Org pending completion transition inventory](base-sign-in-completion-transition-inventory.md)
 - [Base Org RP session lifecycle](rp-base-org-session-lifecycle.mmd)
 - [Base Org RP session transition inventory](rp-base-org-session-transition-inventory.md)
 - [Base App and Base Org step-up lifecycle](rp-base-step-up-lifecycle.mmd)

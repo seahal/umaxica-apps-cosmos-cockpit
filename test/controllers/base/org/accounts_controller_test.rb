@@ -47,12 +47,12 @@ class Base::Org::AccountsControllerTest < ActionDispatch::IntegrationTest
     other_staff = operators(:two)
     other = BaseSelectorBootstrapAuthority.call(surface: :org, principal: other_staff)
 
-    assert AccountPolicy.new(@bootstrap.account, user: @staff).apply(:show?)
-    assert_not AccountPolicy.new(other.account, user: @staff).apply(:show?)
+    assert PersonaPolicy.new(@bootstrap.account, user: @staff).apply(:show?)
+    assert_not PersonaPolicy.new(other.account, user: @staff).apply(:show?)
   end
 
   test "accounts index and detail render in-request with no outbound HTTP connection" do
-    refuse_connection = ->(**) { raise "Governance must not call itself over HTTP" }
+    refuse_connection = ->(**) { raise Errno::ECONNREFUSED, "Governance must not call itself over HTTP" }
 
     OutboundHttp::Connection.stub(:build, refuse_connection) do
       get "/accounts?ri=jp", headers: @headers

@@ -44,7 +44,7 @@ class AvatarGroup < AvatarRecord
   end
 
   validates :account_surface, inclusion: { in: ACCOUNT_SURFACES }
-  validates :account_public_id, presence: true
+  validates :persona_public_id, presence: true
   validates :name, presence: true
   validates :state, inclusion: { in: STATES }
   validate :archive_timestamp_matches_state

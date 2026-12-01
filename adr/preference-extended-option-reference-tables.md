@@ -5,6 +5,22 @@
 Accepted on 2026-05-14; amended on 2026-10-31 by the owner-approved WU-P0 decision and on 2026-11-04
 for the Experience redesign in `five.md` C3-C4.
 
+## Amendment 2026-11-29: Base Web Push settings
+
+Accepted for the [Base Phase 1 cutover](../specs/base-experience-cutover/spec.md). This amendment
+supersedes the November 4 Web Push placement and precedence for the cutover.
+
+Base App and Org expose notification settings through their authenticated identity surfaces. The
+account owns a non-null Web Push setting with three states: `unset`, `enabled`, and `disabled`. An
+explicit `disabled` suppresses prompts and nudges. Signed-out visitors and Base Com have no Web Push
+settings or permission prompts.
+
+Phase 1 persists the setting. Browser permission, subscription ownership, and delivery eligibility
+are separate state. A future delivery implementation must stop queued and future delivery for
+subscriptions bound to the browser session that signed out. When a different account signs in
+through the same browser, its settings and subscriptions resolve independently. A reused
+subscription endpoint must detach from its former account before use by the new account.
+
 ## Amendment 2026-11-04: Web Push in both Experience stores
 
 Web Push enabled/disabled remains a fixed reference-table option. The owner decided that the setting

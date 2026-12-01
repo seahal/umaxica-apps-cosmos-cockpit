@@ -32,10 +32,12 @@ module Base
         end
 
         def destroy
+          authorize!(current_client, to: :update?)
           revoke_sessions
         end
 
         def destroy_one
+          authorize!(current_client, to: :update?)
           revoke_sessions(target_ref: params.expect(:id))
         end
 
@@ -96,7 +98,6 @@ module Base
         end
 
         def revoke_sessions(target_ref: nil)
-          authorize!(current_client, to: :update?)
           return if require_declared_step_up! == false
 
           BaseAppOtherSessionsRevoker.call(

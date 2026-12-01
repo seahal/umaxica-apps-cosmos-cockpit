@@ -45,7 +45,7 @@ module Base
             empty_message: t("base.shared.identity.activities.empty"),
             back_link: {
               label: t("sign.app.settings.show.back"),
-              href: base_app_sessions_path(ri: params[:ri]),
+              href: base_app_identity_path(ri: params[:ri]),
             },
             columns: activity_columns,
             activities: activities.filter_map { |activity| activity_log.present(activity) },

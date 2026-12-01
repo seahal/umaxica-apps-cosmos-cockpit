@@ -3,21 +3,47 @@
 require "test_helper"
 
 class BaseAppEmailH3IngressTest < ActionDispatch::IntegrationTest
-  test "the retired email H3 POST refuses even requests from Auth without creating an account" do
-    host! Rails.configuration.x.boot_config.fetch(:hosts).base_service.host
-    https!
-    fields = { h3_reference: "synthetic-reference", h3_envelope: "synthetic-envelope" }
-    headers = { "Origin" => ClientRegistrationPeerValue.auth_origin, "Cookie" => "__Host-registration=old" }
+  test "the retired email H3 POST requires Rails CSRF and returns gone without mutation" do
+    original_forgery_protection = ActionController::Base.allow_forgery_protection
+    ActionController::Base.allow_forgery_protection = true
 
-    BaseAppEmailH3Message.stub(:new, -> { flunk("retired browser request reached H3 verification") }) do
-      assert_no_difference ["Client.count", "ClientPasskey.count", "BaseAppEmailH3Completion.count"] do
-        post "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation", params: fields, headers: headers
+    begin
+      host!(Rails.configuration.x.boot_config.fetch(:hosts).base_service.host)
+      https!
+      fields = { h3_reference: "synthetic-reference", h3_envelope: "synthetic-envelope" }
+      path = "/ceremony/aaaaaaaaaaaaaaaaaaaaaa/confirmation"
+
+      get("/browser", params: { ri: "jp" })
+
+      assert_response :success
+      csrf_token = css_select("meta[name='csrf-token']").sole["content"]
+
+      BaseAppH3Message.stub(:new, -> { flunk("retired browser request reached H3 verification") }) do
+        assert_no_difference ["Client.count", "ClientPasskey.count", "BaseAppEmailH3Completion.count"] do
+          post(
+            path,
+            params: fields,
+            headers: { "Origin" => "https://attacker.example", "Sec-Fetch-Site" => "cross-site" },
+          )
+
+          assert_response :unprocessable_content
+
+          post(
+            path,
+            params: fields,
+            headers: {
+              "Origin" => request.base_url, "Sec-Fetch-Site" => "same-origin", "X-CSRF-Token" => csrf_token,
+            },
+          )
+        end
       end
-    end
 
-    assert_response :gone
-    assert_includes response.headers.fetch("Cache-Control"), "no-store"
-    assert_nil response.headers["Location"]
+      assert_response :gone
+      assert_includes response.headers.fetch("Cache-Control"), "no-store"
+      assert_nil response.headers["Location"]
+    ensure
+      ActionController::Base.allow_forgery_protection = original_forgery_protection
+    end
   end
 
   test "the historical confirmation GET accepts encrypted email proof and returns a signed H2 through Jump" do
@@ -85,9 +111,25 @@ class BaseAppEmailH3IngressTest < ActionDispatch::IntegrationTest
     assert_equal ceremony, claims.fetch("cer")
     assert_equal completion.public_id, claims.fetch("rcp")
     assert_equal ClientEmailStatus::VERIFIED, verified_contact.user_email_status_id
-    assert_not claims.key?("aep")
+    assert_equal account.authentication_epoch, claims.fetch("aep")
     assert_not claims.key?("h3_ref")
     assert_predicate registration, :completed?
+  end
+
+  test "the registration handoff rejects an invalid encrypted H1 proof without mutation" do
+    host! Rails.configuration.x.boot_config.fetch(:hosts).base_service.host
+    https!
+    path = "/ceremony/#{SecureRandom.urlsafe_base64(32).byteslice(0, 22)}/confirmation"
+    headers = { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+
+    FeatureFlags.stub(:enabled?, true) do
+      assert_no_difference ["Client.count", "ClientEmail.count", "ClientRegistration.count",
+                            "ClientRegistrationCompletion.count",] do
+        get path, params: { h: "invalid-envelope", s: "invalid-signature" }, headers: headers
+      end
+    end
+
+    assert_response :bad_request
   end
 
   test "an encrypted Google H1 creates only the verified provider link and returns the initial epoch" do

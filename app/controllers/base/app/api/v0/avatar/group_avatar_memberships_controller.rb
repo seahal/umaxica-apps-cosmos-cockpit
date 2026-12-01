@@ -55,8 +55,8 @@ module Base
                 avatar: avatar,
                 actor: avatar_actor,
                 surface: "app",
-                subject_public_id: Actor.selection.account_public_id,
-                account_public_id: Actor.selection.account_public_id,
+                subject_public_id: Actor.selection.persona_public_id,
+                persona_public_id: Actor.selection.persona_public_id,
                 position: membership_params[:position],
               )
               render json: { membership: serialize_membership(membership) }, status: :created
@@ -69,8 +69,8 @@ module Base
                 position: membership_params.fetch(:position),
                 actor: avatar_actor,
                 surface: "app",
-                subject_public_id: Actor.selection.account_public_id,
-                account_public_id: Actor.selection.account_public_id,
+                subject_public_id: Actor.selection.persona_public_id,
+                persona_public_id: Actor.selection.persona_public_id,
               )
               render json: { membership: serialize_membership(membership) }
             end
@@ -81,8 +81,8 @@ module Base
                 membership: @membership,
                 actor: avatar_actor,
                 surface: "app",
-                subject_public_id: Actor.selection.account_public_id,
-                account_public_id: Actor.selection.account_public_id,
+                subject_public_id: Actor.selection.persona_public_id,
+                persona_public_id: Actor.selection.persona_public_id,
               )
               head :no_content
             end

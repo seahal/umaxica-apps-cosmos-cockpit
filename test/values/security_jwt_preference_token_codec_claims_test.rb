@@ -28,7 +28,7 @@ class SecurityJwtPreferenceTokenCodecClaimsTest < ActiveSupport::TestCase
     )
     claims, header = JWT.decode(token, nil, false)
 
-    assert_equal "JWT", header.fetch("typ")
+    assert_equal "umaxica-preference+jwt", header.fetch("typ")
     assert_equal "PS256", header.fetch("alg")
     assert_equal %w(aud exp iat iss jti preferences sub), claims.keys.sort
     assert_equal "app", claims.fetch("aud")
@@ -38,6 +38,10 @@ class SecurityJwtPreferenceTokenCodecClaimsTest < ActiveSupport::TestCase
     assert_equal claims, PreferenceToken.decode(token, host: host, jwt_issuer_id: "preference_app")
     assert_equal public_id, PreferenceToken.extract_public_id(claims)
     assert_nil PreferenceToken.extract_public_id({ "public_id" => "retired-row-id" })
+
+    generic = JitSecurityJwtKeyring.encode(claims, typ: "JWT", issuer_id: "preference_app")
+
+    assert_nil PreferenceToken.decode(generic, host:, jwt_issuer_id: "preference_app")
   end
 
   test "legacy app and org claim shapes have no reader" do

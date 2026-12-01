@@ -3,18 +3,20 @@
 
 class BaseFapiLoginExchangeOperation
   Result =
-    Data.define(:outcome, :attempt_id, :claims, :id_token, :refresh_credential) do
-      def initialize(outcome:, attempt_id:, claims:, id_token: nil, refresh_credential: nil)
+    Data.define(:outcome, :attempt_id, :claims, :id_token, :refresh_credential, :reservation) do
+      def initialize(outcome:, attempt_id:, claims:, id_token: nil, refresh_credential: nil, reservation: nil)
         super
       end
     end
   FINAL_COMMIT_ALLOWANCE = 1.second
   MINIMUM_REMAINDER = BaseFapiVisaClient::HTTP_BUDGET + FINAL_COMMIT_ALLOWANCE.to_f
   WIRE_REFERENCE = /\A[A-Za-z0-9_-]{43}\z/
+  PENDING_REFERENCE = /\Ap_[A-Za-z0-9_-]{21}\z/
   WIRE_ERROR = /\A[a-z_]{1,64}\z/
 
   def initialize(origin:, redirect_uri:, realm: :app)
     @origin = origin
+    @pending_protocol = FeatureFlags.enabled?(:base_sign_in_completion_available)
     @redirect_uri = redirect_uri
     @attempt_model = RpLoginAttemptPersistence.model_for(realm)
     @visa = BaseFapiVisaClient.new(origin:, realm:)
@@ -38,7 +40,8 @@ class BaseFapiLoginExchangeOperation
   private
 
   def valid_response?(code, error)
-    (error.nil? && code.is_a?(String) && WIRE_REFERENCE.match?(code)) ||
+    pattern = @pending_protocol ? PENDING_REFERENCE : WIRE_REFERENCE
+    (error.nil? && code.is_a?(String) && pattern.match?(code)) ||
       (code.nil? && error.is_a?(String) && WIRE_ERROR.match?(error))
   end
 
@@ -82,6 +85,23 @@ class BaseFapiLoginExchangeOperation
 
   def exchange(attempt, code)
     sender = BaseFapiVisaClient::Sender.new(version: attempt.sender_key_version, thumbprint: attempt.dpop_jkt)
+    return exchange_ordinary(attempt, code, sender) unless @pending_protocol
+
+    reservation = @visa.redeem_reservation(code:, redirect_uri: @redirect_uri, verifier: attempt.verifier, sender:)
+    unless reservation["reservation"].is_a?(String) && reservation["subject"].is_a?(String) &&
+        reservation["deadline_at"].is_a?(String) && reservation["revision"] == 0
+      return fail_exchange(attempt, reason: "reservation_invalid", error: "invalid_response")
+    end
+
+    Result.new(outcome: :pending, attempt_id: attempt.id, claims: nil, reservation:)
+  rescue BaseFapiVisaClient::ExchangeFailed, OidcOpJwksClient::FetchError,
+         Oidc::AcmeServiceOrigin::ConfigurationUnavailable => e
+    # ExchangeFailed messages are fixed literals in BaseFapiVisaClient and tell its checks apart.
+    detail = e.message if e.is_a?(BaseFapiVisaClient::ExchangeFailed)
+    fail_exchange(attempt, reason: "redemption_failed", error: e.class.name, detail:)
+  end
+
+  def exchange_ordinary(attempt, code, sender)
     redemption = @visa.redeem(code:, redirect_uri: @redirect_uri, verifier: attempt.verifier, sender:)
     verification = OidcOpIdTokenVerifier.new(
       id_token: redemption.id_token, client_id: @attempt_model::CLIENT_ID, realm: @attempt_model::REALM,
@@ -96,11 +116,6 @@ class BaseFapiLoginExchangeOperation
       outcome: :verified, attempt_id: attempt.id, claims: verification.payload,
       id_token: redemption.id_token, refresh_credential: redemption.refresh_credential,
     )
-  rescue BaseFapiVisaClient::ExchangeFailed, OidcOpJwksClient::FetchError,
-         Oidc::AcmeServiceOrigin::ConfigurationUnavailable => e
-    # ExchangeFailed messages are fixed literals in BaseFapiVisaClient and tell its checks apart.
-    detail = e.message if e.is_a?(BaseFapiVisaClient::ExchangeFailed)
-    fail_exchange(attempt, reason: "redemption_failed", error: e.class.name, detail:)
   end
 
   # Logs only the fixed reason, the verifier's error/detail codes or the exception class, never

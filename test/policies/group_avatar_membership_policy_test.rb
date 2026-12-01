@@ -12,7 +12,7 @@ class GroupAvatarMembershipPolicyTest < ActiveSupport::TestCase
     @bootstrap = BaseSelectorBootstrapAuthority.call(surface: :app, principal: @user)
     @group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: @bootstrap.account.public_id,
+      persona_public_id: @bootstrap.account.public_id,
       name: "Membership policy group",
       state: "active",
     )
@@ -25,7 +25,7 @@ class GroupAvatarMembershipPolicyTest < ActiveSupport::TestCase
     Actor.install_context!(
       tld: :app,
       selection: Actor::SelectedContext.new(
-        account_public_id: @bootstrap.account.public_id,
+        persona_public_id: @bootstrap.account.public_id,
         collective_public_id: @bootstrap.collective.public_id,
         collective_unit_public_id: @bootstrap.unit.public_id,
       ),
@@ -74,7 +74,7 @@ class GroupAvatarMembershipPolicyTest < ActiveSupport::TestCase
 
   test "non-owner and wrong account are denied" do
     wrong_group = AvatarGroup.create!(
-      account_surface: "app", account_public_id: "other-account", name: "Other", state: "active",
+      account_surface: "app", persona_public_id: "other-account", name: "Other", state: "active",
     )
     AvatarGroupOwnershipPeriod.create!(
       avatar_group: wrong_group, owner_surface: "app",

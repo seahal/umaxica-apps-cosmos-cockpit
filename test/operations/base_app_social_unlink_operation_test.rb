@@ -40,13 +40,20 @@ class BaseAppSocialUnlinkOperationTest < ActionDispatch::IntegrationTest
       client: @actor, provider: "google", issuer: "https://accounts.google.com", subject: @actor.public_id,
       audience: "google-client", verification_authority: "verified-ceremony", verified_at: @now,
     )
+    # The unlink route verifies stealth Turnstile before the writer; these tests exercise the writer.
+    TurnstileVerifierStub.challenge_enabled = true
+    TurnstileVerifierStub.challenge_response = { "success" => true }
   end
 
   teardown do
+    TurnstileVerifierStub.challenge_enabled = false
+    TurnstileVerifierStub.challenge_response = nil
     if @actor
+      ClientChronicle.where(subject_type: "Client", subject_id: @actor.id.to_s).delete_all
       ClientSocialAuditOutbox.where(owner_ref: @actor.public_id).delete_all
       ClientExternalIdentity.where(client_id: @actor.id).delete_all
       ClientEmail.where(user_id: @actor.id).delete_all
+      ClientTelephone.where(user_id: @actor.id).delete_all
       passkeys = ClientPasskey.where(user_id: @actor.id)
       ClientPasskeyCredentialRecord.where(client_passkey_id: passkeys.select(:id)).delete_all
       passkeys.delete_all
@@ -139,6 +146,9 @@ class BaseAppSocialUnlinkOperationTest < ActionDispatch::IntegrationTest
     assert_redirected_to path
     assert_equal "unlinked", @google.reload.state
     assert_equal ["unlinked"], ClientSocialAuditOutbox.where(identity_ref: @google.id.to_s).pluck(:event_name)
+    assert_equal 1, ClientChronicle.where(
+      subject_type: "Client", subject_id: @actor.id.to_s, event_id: ClientChronicleEvent::SOCIAL_UNLINKED,
+    ).count
     assert @session.reload.active?(now: @now)
   ensure
     ActionController::Base.allow_forgery_protection = original_forgery_protection
@@ -186,7 +196,35 @@ class BaseAppSocialUnlinkOperationTest < ActionDispatch::IntegrationTest
     assert_not ClientSocialAuditOutbox.exists?(identity_ref: @google.id.to_s)
   end
 
-  test "a verified passkey can protect unlink when it has a signed credential record" do
+  test "unlink is refused when a confirmed Secret would be the only other way to sign in" do
+    @actor.client_telephones.create!(
+      number: "+819012345684", user_identity_telephone_status_id: ClientTelephoneStatus::VERIFIED,
+      binding_finalized_at: @now,
+    )
+    issuance = ClientSecretIssuance.create!(
+      client: @actor, origin_operation_id: SecureRandom.uuid, origin: "manual", attempt_number: 1,
+      browser_session_ref: "social-unlink-secret", planned_count: 1, expires_at: @now + 5.minutes,
+      presented_at: @now - 1.minute, confirmed_at: @now,
+    )
+    secret = ClientSecretCredential.create!(
+      client: @actor, issuance:, name: "Social unlink Secret",
+      password_digest: Argon2::Password.create(SecureRandom.base58(32)), confirmed_at: @now,
+    )
+
+    RpBaseAppRecord.stub(:database_now, @now) do
+      assert_equal :blocked, BaseAppSocialUnlinkOperation.call(
+        actor: @actor, session: @session, evidence: @evidence, provider: "google",
+      )
+    end
+
+    assert_predicate @google.reload, :active?
+    assert_not ClientSocialAuditOutbox.exists?(identity_ref: @google.id.to_s)
+  ensure
+    ClientSecretCredential.where(id: secret.id).delete_all if secret
+    ClientSecretIssuance.where(id: issuance.id).delete_all if issuance
+  end
+
+  test "unlink requires a verified contact even with a signed passkey record" do
     passkey = @actor.client_passkeys.create!(
       webauthn_id: SecureRandom.uuid, public_key: "social-unlink-key", uv_verified_at: @now,
     )
@@ -198,6 +236,16 @@ class BaseAppSocialUnlinkOperationTest < ActionDispatch::IntegrationTest
       ClientPasskeyCredentialRecord.create!(
         client_passkey: passkey, credential_record_jwt: "signed-fixture",
         credential_record_digest: SecureRandom.hex(32), version: 1, created_at: @now,
+      )
+
+      assert_equal :blocked, BaseAppSocialUnlinkOperation.call(
+        actor: @actor, session: @session, evidence: @evidence, provider: "google",
+      )
+      assert_predicate @google.reload, :active?
+
+      @actor.client_telephones.create!(
+        number: "+819012345681", user_identity_telephone_status_id: ClientTelephoneStatus::VERIFIED,
+        binding_finalized_at: @now,
       )
 
       assert_equal :unlinked, BaseAppSocialUnlinkOperation.call(
@@ -286,6 +334,10 @@ class BaseAppSocialUnlinkOperationTest < ActionDispatch::IntegrationTest
     ClientPasskeyCredentialRecord.create!(
       client_passkey: passkey, credential_record_jwt: "signed-fixture",
       credential_record_digest: SecureRandom.hex(32), version: 1, created_at: @now,
+    )
+    @actor.client_telephones.create!(
+      number: "+819012345682", user_identity_telephone_status_id: ClientTelephoneStatus::VERIFIED,
+      binding_finalized_at: @now,
     )
     outcome =
       while_unlink_holds_client_lock do

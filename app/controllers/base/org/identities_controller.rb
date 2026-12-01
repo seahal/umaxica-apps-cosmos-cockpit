@@ -39,6 +39,10 @@ module Base
             ],
           },
           {
+            heading: t("base.shared.identity.sections.experience"),
+            items: [identity_hub_link(:experience, base_org_identity_experience_path(ri: params[:ri]))],
+          },
+          {
             heading: t("base.shared.identity.sections.security"),
             items: identity_security_items,
           },

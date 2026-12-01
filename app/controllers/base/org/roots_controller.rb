@@ -5,26 +5,14 @@ module Base
   module Org
     class RootsController < Base::Org::ApplicationController
       include ::SurfaceInertiaPage
-      include ::SessionBoundaryNotFound
 
-      AUTHENTICATION_MODE = :open
+      AUTHENTICATION_MODE = :private
 
       layout "base/org/inertia"
       inertia_share chrome: -> { surface_chrome }
       inertia_share clear_history: -> { session[:inertia_clear_history] == true }
 
-      declare_authentication_mode! :private, only: :show
-      skip_before_action :set_preferences_cookie, only: %i(index show)
-
       public
-
-      def index
-        response.headers["Cache-Control"] = "private, no-store"
-        return render_authenticated_home_forbidden if logged_in?
-
-        render inertia: true, props: root_landing_props,
-               clear_history: session[:inertia_clear_history] == true
-      end
 
       def show
         response.headers["Cache-Control"] = "private, no-store"
@@ -39,7 +27,7 @@ module Base
 
       # JSON keeps its existing in-request context; browser pages use the shared redirect.
       def set_region
-        return super unless request.format.json? && %w(index show).include?(action_name)
+        return super unless request.format.json?
 
         params[:ri] = normalized_param_ri.presence || get_region
       end
@@ -60,12 +48,12 @@ module Base
         {
           title: t("base.shared.dashboard.title"),
           description: t("base.shared.dashboard.description"),
+          menu: {
+            heading: t("base.shared.dashboard.sections.menu_links"),
+            current_identity: dashboard_current_identity,
+            items: menu_links,
+          },
           sections: [
-            {
-              heading: t("base.shared.dashboard.sections.menu_links"),
-              current_identity: dashboard_current_identity,
-              items: menu_links,
-            },
             { heading: t("base.shared.dashboard.sections.primary_links"), items: primary_links },
             administration_section,
           ].compact,
@@ -93,7 +81,7 @@ module Base
         result = AvatarAuthorityClient.new(
           surface: "org",
           rp_session: browser_rp_access_state.rp_session,
-          persona: Actor.selection.account_public_id,
+          persona: Actor.selection.persona_public_id,
           selection: Actor.selection,
         ).dashboard_identity
         raise ActiveRecord::RecordNotFound, "selected org Persona is not available to this principal" if
@@ -109,6 +97,10 @@ module Base
 
       def menu_links
         [
+          {
+            label: t("base.experience_cutover.account_experience"),
+            href: base_org_identity_experience_path(ri: params[:ri]),
+          },
           { label: t("base.shared.dashboard.links.preference"), href: base_org_identity_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.switcher"), href: base_org_switcher_path(ri: params[:ri]) },
         ]
@@ -122,14 +114,6 @@ module Base
           { label: t("base.shared.dashboard.links.identity"), href: base_org_identity_path(ri: params[:ri]) },
           { label: t("base.shared.dashboard.links.offline"), href: base_org_pwa_offline_path(ri: params[:ri]) },
         ]
-      end
-
-      def root_landing_props
-        {
-          title: nil,
-          heading: "Base Org",
-          description: t("landing.thin_endpoint"),
-        }
       end
     end
   end

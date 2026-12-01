@@ -48,9 +48,10 @@ complete provider subjects. Refer to the approved secret inventory instead.
 
 | Runbook                                                                             | Covers                                                                                                                  |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [Base App social link verification](base-app-social-link.md)                        | Google and Apple readiness, handoff recipient keys and the browser exposure gate                                         |
+| [Base App social link verification](base-app-social-link.md)                        | Google and Apple readiness, handoff recipient keys and the browser exposure gate                                        |
 | [ChainSeal key rotation](chain-seal-key-rotation.md)                                | ChainSeal ES384 key rotation and emergency revocation                                                                   |
 | [Device session token integrity rollout](device-session-token-integrity-rollout.md) | Precondition checks and migration order for device session and token reference constraints                              |
+| [Display Snapshot key rotation](display-snapshot-key-rotation.md)                   | Shared Governance key rotation and KMS signing estimate                                                                 |
 | [Jump RT key rotation](jump-rt-key-rotation.md)                                     | Governance's shared PS256 key use for Jump redirect tokens and gateway return-key revocation                            |
 | [JWT key rotation](jwt-key-rotation.md)                                             | Governance's shared PS256 key set rotation for first-party JWTs                                                         |
 | [Operator capability](operator-capability.md)                                       | Bootstrap, grant, revocation and audit procedures for org administrative capabilities                                   |

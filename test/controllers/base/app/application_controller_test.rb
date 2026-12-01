@@ -12,6 +12,7 @@ module Base
 
         assert_includes controller.class, RateLimit
         assert_includes controller.class, ::PreferenceGlobal
+        assert_includes controller.class, ::BaseExperienceContext
         assert_includes controller.class, ::AuthorizationClient
         assert_includes controller.class, ::VerificationClient
         assert_includes controller.class, ActionPolicy::Controller
@@ -23,10 +24,13 @@ module Base
         callbacks = ApplicationController._process_action_callbacks
         before_filters = callbacks.select { |c| c.kind == :before }.map(&:filter)
 
-        assert_includes before_filters, :set_preferences_cookie
+        assert_not_includes before_filters, :set_preferences_cookie
         assert_includes before_filters, :resolve_param_context
         assert_includes before_filters, :set_region
         assert_includes before_filters, :set_color_theme
+        after_filters = callbacks.select { |callback| callback.kind == :after }.map(&:filter)
+
+        assert_includes after_filters, :refresh_base_display_snapshot
       end
 
       def test_has_correct_callback_order
@@ -36,11 +40,12 @@ module Base
         expected_order = %i(
           set_current_context
           reset_flash
-          set_preferences_cookie
           resolve_param_context
           set_region
           set_current_actor
           apply_localization_preferences
+          set_locale
+          set_timezone
           set_color_theme
           enforce_withdrawal_gate!
           enforce_verification_if_required
@@ -50,8 +55,6 @@ module Base
         expected_order.each_cons(2) do |first, second|
           first_idx = before_filters.index(first)
           second_idx = before_filters.index(second)
-
-          next unless first_idx && second_idx
 
           assert_operator first_idx, :<, second_idx,
                           "#{first} should come before #{second}"

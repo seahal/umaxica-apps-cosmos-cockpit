@@ -565,6 +565,7 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
 
       assert_equal "completed", result.fetch("result")
       assert_equal ref, result.fetch("sub")
+      assert_equal 0, result.fetch("authentication_epoch")
       passkey = ClientPasskey.includes(:credential_record).find_by!(webauthn_id: attributes.fetch("cid"))
 
       assert_equal Digest::SHA256.hexdigest(record), passkey.credential_record.credential_record_digest
@@ -694,6 +695,9 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
         user: client, number: telephone, user_identity_telephone_status_id: ClientTelephoneStatus::VERIFIED,
         binding_finalized_at: Client.database_now,
       )
+      token = request_token(
+        operation: "secret_authentication", attributes: attributes.merge("identifier" => telephone),
+      )
       with_rate_limit_counters do
         5.times do
           attempt = request_token(
@@ -704,28 +708,19 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
           assert_response :ok
           assert_equal "not_active", decode_response_claims.fetch("result")
         end
-        limited = request_token(
-          operation: "secret_authentication", attributes: attributes.merge("identifier" => telephone),
-        )
-        post(@path, params: { request_jwt: limited }, as: :json, headers: machine_headers)
+
+        assert_nil credential.reload.consumed_at
+
+        post(@path, params: { request_jwt: token }, as: :json, headers: machine_headers)
 
         assert_response :ok
-        assert_equal "not_active", decode_response_claims.fetch("result")
-        assert_nil credential.reload.consumed_at
+        claims = decode_response_claims
+
+        assert_equal "verified", claims.fetch("result")
+        assert_equal client.public_id, claims.fetch("sub")
+        assert_equal client.authentication_epoch, claims.fetch("authentication_epoch")
+        assert credential.reload.consumed_at
       end
-
-      token = request_token(
-        operation: "secret_authentication", attributes: attributes.merge("identifier" => telephone),
-      )
-      post(@path, params: { request_jwt: token }, as: :json, headers: machine_headers)
-
-      assert_response :ok
-      claims = decode_response_claims
-
-      assert_equal "verified", claims.fetch("result")
-      assert_equal client.public_id, claims.fetch("sub")
-      assert_equal client.authentication_epoch, claims.fetch("authentication_epoch")
-      assert credential.reload.consumed_at
 
       [token, request_token(operation: "secret_authentication", attributes:)].each do |replay|
         post(@path, params: { request_jwt: replay }, as: :json, headers: machine_headers)
@@ -778,48 +773,56 @@ class Base::App::Api::V0::ClientAuthenticationProofsControllerTest < ActionDispa
     end
   end
 
-  test "authenticates an active social binding once and refuses a released binding" do
-    client, = active_client_with_passkey
-    attributes = {
-      "mth" => "apple",
-      "piss" => "https://appleid.apple.com",
-      "idf" => "fixture.#{SecureRandom.hex(8)}",
-      "paud" => "app.example.registration",
-      "prf" => Time.current.to_i,
-    }
-    identity = ClientExternalIdentity.create!(
-      client:, provider: "apple", issuer: attributes.fetch("piss"),
-      subject: attributes.fetch("idf"), audience: attributes.fetch("paud"),
-      verification_authority: "fixture", verified_at: Time.current,
-    )
-    token = request_token(operation: "social_authentication", attributes:)
-    jwks = FakeJwksClient.new(@key.public_key)
+  { "apple" => "https://appleid.apple.com", "google" => "https://accounts.google.com" }.each do |provider, issuer|
+    test "NORMAL authenticates linked #{provider} without contacts and refuses a released binding" do
+      client = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
 
-    OidcOpJwksClient.stub(:for_jwks_uri, ->(_uri) { jwks }) do
-      post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
+      assert_empty client.client_emails
+      assert_empty client.client_telephones
+      attributes = {
+        "mth" => provider,
+        "piss" => issuer,
+        "idf" => (provider == "google") ? SecureRandom.random_number(10**20).to_s.rjust(
+          21,
+          "1",
+        ) : "fixture.#{SecureRandom.hex(8)}",
+        "paud" => (provider == "google") ? "fixture.apps.googleusercontent.com" : "app.example.registration",
+        "prf" => Time.current.to_i,
+      }
+      identity = ClientExternalIdentity.create!(
+        client:, provider:, issuer: attributes.fetch("piss"),
+        subject: attributes.fetch("idf"), audience: attributes.fetch("paud"),
+        verification_authority: "fixture", verified_at: Time.current,
+      )
+      token = request_token(operation: "social_authentication", attributes:)
+      jwks = FakeJwksClient.new(@key.public_key)
 
-      assert_response :ok
-      claims = decode_response_claims
+      OidcOpJwksClient.stub(:for_jwks_uri, ->(_uri) { jwks }) do
+        post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
 
-      assert_equal "verified", claims.fetch("result")
-      assert_equal client.public_id, claims.fetch("sub")
-      assert_equal client.authentication_epoch, claims.fetch("authentication_epoch")
-      assert_predicate identity.reload.last_authenticated_at, :present?
+        assert_response :ok
+        claims = decode_response_claims
 
-      post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
+        assert_equal "verified", claims.fetch("result")
+        assert_equal client.public_id, claims.fetch("sub")
+        assert_equal client.authentication_epoch, claims.fetch("authentication_epoch")
+        assert_predicate identity.reload.last_authenticated_at, :present?
 
-      assert_response :ok
-      assert_equal "not_active", decode_response_claims.fetch("result")
+        post @path, params: { request_jwt: token }, as: :json, headers: machine_headers
 
-      identity.release!
-      fresh = request_token(operation: "social_authentication", attributes:)
-      post @path, params: { request_jwt: fresh }, as: :json, headers: machine_headers
+        assert_response :ok
+        assert_equal "not_active", decode_response_claims.fetch("result")
 
-      assert_response :ok
-      denied = decode_response_claims
+        identity.release!
+        fresh = request_token(operation: "social_authentication", attributes:)
+        post @path, params: { request_jwt: fresh }, as: :json, headers: machine_headers
 
-      assert_equal "not_active", denied.fetch("result")
-      assert_not denied.key?("sub")
+        assert_response :ok
+        denied = decode_response_claims
+
+        assert_equal "not_active", denied.fetch("result")
+        assert_not denied.key?("sub")
+      end
     end
   end
 

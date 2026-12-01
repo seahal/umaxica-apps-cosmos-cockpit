@@ -169,7 +169,7 @@ module ActorSupport
     return Actor::SelectedContext::NULL if token.blank?
 
     Actor::SelectedContext.new(
-      account_public_id: token.try(:selected_account_public_id),
+      persona_public_id: token.try(:selected_account_public_id),
       collective_public_id: token.try(:selected_collective_public_id),
       collective_unit_public_id: token.try(:selected_collective_unit_public_id),
       avatar_public_id: token.try(:selected_avatar_public_id),

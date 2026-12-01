@@ -61,11 +61,11 @@ module Base
               authorize!(::AvatarGroup, to: :create?)
               group = GroupManagement::Create.call(
                 account_surface: "app",
-                account_public_id: Actor.selection.account_public_id,
+                persona_public_id: Actor.selection.persona_public_id,
                 owner_surface: "app",
                 owner_collective_public_id: Actor.selection.collective_public_id,
                 actor: avatar_actor,
-                subject_public_id: Actor.selection.account_public_id,
+                subject_public_id: Actor.selection.persona_public_id,
                 name: group_params.fetch(:name),
                 description: group_params[:description],
               )
@@ -79,8 +79,8 @@ module Base
                 attributes: group_params,
                 actor: avatar_actor,
                 surface: "app",
-                subject_public_id: Actor.selection.account_public_id,
-                account_public_id: Actor.selection.account_public_id,
+                subject_public_id: Actor.selection.persona_public_id,
+                persona_public_id: Actor.selection.persona_public_id,
               )
               render json: { group: serialize_group(group) }
             end
@@ -91,8 +91,8 @@ module Base
                 group: @group,
                 actor: avatar_actor,
                 surface: "app",
-                subject_public_id: Actor.selection.account_public_id,
-                account_public_id: Actor.selection.account_public_id,
+                subject_public_id: Actor.selection.persona_public_id,
+                persona_public_id: Actor.selection.persona_public_id,
               )
               head :no_content
             end
@@ -113,7 +113,7 @@ module Base
               {
                 public_id: group.public_id,
                 account_surface: group.account_surface,
-                account_public_id: group.account_public_id,
+                persona_public_id: group.persona_public_id,
                 name: group.name,
                 description: group.description,
                 state: group.state,

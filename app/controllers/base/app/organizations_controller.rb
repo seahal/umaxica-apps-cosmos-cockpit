@@ -26,7 +26,7 @@ module Base
           title: "Organizations",
           body: "organizations",
           empty: "None available",
-          entries: switcher_authority.available_organizations.map { |row| serialize_organization(row.public_id) },
+          entries: switcher_authority.available_organizations.map { |row| serialize_organization(row) },
           create_action: { label: "Create Organization" },
           up_link: dashboard_up_link,
         }
@@ -37,8 +37,8 @@ module Base
         authorize!(organization, to: :show?, with: OrganizationPolicy)
 
         render inertia: true, props: {
-          title: "Organization",
-          body: "organization",
+          title: organization.name,
+          body: t("base.app.navigation.organization_description"),
           up_link: { label: t("actions.up"), href: base_app_organizations_path(ri: params[:ri]) },
           links: organization_group_links(organization) + organization_membership_links(organization),
         }
@@ -62,29 +62,14 @@ module Base
       def organization_membership_links(organization)
         return [] unless allowed_to?(:index?, organization, with: OrganizationMembershipPolicy)
 
-        org_ref = organization.public_id
-        links = [{ label: t("base.app.navigation.memberships"),
-                   href: base_app_organization_memberships_path(org_ref, ri: params[:ri]), }]
-        if allowed_to?(:new?, organization, with: OrganizationMembershipPolicy)
-          links << { label: t("base.app.navigation.new_membership"),
-                     href: new_base_app_organization_membership_path(org_ref, ri: params[:ri]), }
-        end
-        organization.persona_memberships.order(:id).each do |row|
-          next unless allowed_to?(:show?, row, with: OrganizationMembershipPolicy)
-
-          id = row.id
-          links << { label: t("base.app.navigation.membership", id:),
-                     href: base_app_organization_membership_path(org_ref, id, ri: params[:ri]), }
-          next unless allowed_to?(:edit?, row, with: OrganizationMembershipPolicy)
-
-          links << { label: t("base.app.navigation.edit_membership", id:),
-                     href: edit_base_app_organization_membership_path(org_ref, id, ri: params[:ri]), }
-        end
-        links
+        [{ label: t("base.app.navigation.memberships"),
+           href: base_app_organization_memberships_path(organization.public_id, ri: params[:ri]), }]
       end
 
-      def serialize_organization(public_id)
-        { public_id:, label: public_id, href: base_app_organization_path(public_id, ri: params[:ri]) }
+      def serialize_organization(organization)
+        { public_id: organization.public_id,
+          label: organization.name,
+          href: base_app_organization_path(organization.public_id, ri: params[:ri]), }
       end
     end
   end

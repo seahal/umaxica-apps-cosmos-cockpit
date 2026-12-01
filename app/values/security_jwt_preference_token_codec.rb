@@ -8,7 +8,7 @@ class SecurityJwtPreferenceTokenCodec
   JWT_ALGORITHM = SecurityJwtRfc9068AccessTokenProfile::ALGORITHM
   ANONYMOUS_REALM_TOKEN_TTL = 400.days
   ANONYMOUS_REALM_TOKEN_MAX_BYTES = 3 * 1024
-  TOKEN_TYPE = "JWT"
+  TOKEN_TYPE = "umaxica-preference+jwt"
   AudienceMismatchError = Class.new(StandardError)
 
   # --- WU-7 section 4.2: the anonymous com writer claims shape -------------------

@@ -7,6 +7,7 @@ module OidcRpLogoutLauncher
   extend ActiveSupport::Concern
 
   include OidcRpRoutePath
+  include DisplaySnapshotCookie
 
   # Required private hooks: rp_client_id, rp_resource_type, rp_log_surface, rp_op_origin,
   # rp_record_class, rp_session_class, rp_notice_face, and rp_sign_out_completion_path.
@@ -295,6 +296,7 @@ module OidcRpLogoutLauncher
       OidcRpBrowserCredentialContract.refresh_cookie_deletion_options,
     )
     clear_rp_cell_session_cookie!
+    clear_display_snapshot!(realm: rp_notice_face)
   end
 
   def clear_request_authentication_state!

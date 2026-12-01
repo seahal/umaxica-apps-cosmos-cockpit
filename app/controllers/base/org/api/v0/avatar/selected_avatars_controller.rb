@@ -56,7 +56,7 @@ module Base
               moniker = params.fetch(:avatar, {}).permit(:moniker)[:moniker]
               result =
                 AvatarOwnerMembershipLockService.call(
-                  actor: avatar_actor, surface: "org", subject_public_id: Actor.selection.account_public_id,
+                  actor: avatar_actor, surface: "org", subject_public_id: Actor.selection.persona_public_id,
                   owner_collective_public_id: observed.owner_collective_public_id, permission: "avatar.update",
                 ) do
                   ::Avatar.transaction do

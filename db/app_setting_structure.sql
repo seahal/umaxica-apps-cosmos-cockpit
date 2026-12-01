@@ -52,6 +52,152 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
+-- Name: app_browser_affinities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_browser_affinities (
+    id bigint NOT NULL,
+    host character varying(253) NOT NULL,
+    reference_digest bytea NOT NULL,
+    last_sign_in_method character varying NOT NULL,
+    state character varying DEFAULT 'active'::character varying NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT browser_record_state CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'invalidated'::character varying])::text[]))),
+    CONSTRAINT browser_reference_digest_size CHECK ((octet_length(reference_digest) = 32))
+);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN id SET (pg_attver=15013485296);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN host SET (pg_attver=15013485296);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN reference_digest SET (pg_attver=15013485296);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN last_sign_in_method SET (pg_attver=15013485296);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN state SET (pg_attver=15013485296);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN expires_at SET (pg_attver=15013485296);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN created_at SET (pg_attver=15013485296);
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN updated_at SET (pg_attver=15013485296);
+
+
+--
+-- Name: app_browser_affinities_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_browser_affinities_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_browser_affinities_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_browser_affinities_id_seq OWNED BY public.app_browser_affinities.id;
+
+
+--
+-- Name: app_browser_consents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_browser_consents (
+    id bigint NOT NULL,
+    host character varying(253) NOT NULL,
+    reference_digest bytea NOT NULL,
+    consented boolean DEFAULT false NOT NULL,
+    functional boolean DEFAULT false NOT NULL,
+    performant boolean DEFAULT false NOT NULL,
+    targetable boolean DEFAULT false NOT NULL,
+    policy_version character varying NOT NULL,
+    decided_at timestamp with time zone NOT NULL,
+    state character varying DEFAULT 'active'::character varying NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT browser_record_state CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'invalidated'::character varying])::text[]))),
+    CONSTRAINT browser_reference_digest_size CHECK ((octet_length(reference_digest) = 32))
+);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN id SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN host SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN reference_digest SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN consented SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN functional SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN performant SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN targetable SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN policy_version SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN decided_at SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN state SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN expires_at SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN created_at SET (pg_attver=15013439280);
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN updated_at SET (pg_attver=15013439280);
+
+
+--
+-- Name: app_browser_consents_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_browser_consents_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_browser_consents_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_browser_consents_id_seq OWNED BY public.app_browser_consents.id;
+
+
+--
+-- Name: app_browser_experiences; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_browser_experiences (
+    id bigint NOT NULL,
+    host character varying(253) NOT NULL,
+    reference_digest bytea NOT NULL,
+    explicit_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    state character varying DEFAULT 'active'::character varying NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT browser_explicit_values_object CHECK ((jsonb_typeof(explicit_values) = 'object'::text)),
+    CONSTRAINT browser_record_state CHECK (((state)::text = ANY ((ARRAY['active'::character varying, 'invalidated'::character varying])::text[]))),
+    CONSTRAINT browser_reference_digest_size CHECK ((octet_length(reference_digest) = 32))
+);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN id SET (pg_attver=15013397288);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN host SET (pg_attver=15013397288);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN reference_digest SET (pg_attver=15013397288);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN explicit_values SET (pg_attver=15013397288);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN state SET (pg_attver=15013397288);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN expires_at SET (pg_attver=15013397288);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN created_at SET (pg_attver=15013397288);
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN updated_at SET (pg_attver=15013397288);
+
+
+--
+-- Name: app_browser_experiences_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_browser_experiences_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_browser_experiences_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_browser_experiences_id_seq OWNED BY public.app_browser_experiences.id;
+
+
+--
 -- Name: app_preference_adult_content_gate_options; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1064,6 +1210,27 @@ ALTER TABLE ONLY public.schema_migrations ALTER COLUMN version SET (pg_attver=12
 
 
 --
+-- Name: app_browser_affinities id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_browser_affinities ALTER COLUMN id SET DEFAULT nextval('public.app_browser_affinities_id_seq'::regclass);
+
+
+--
+-- Name: app_browser_consents id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_browser_consents ALTER COLUMN id SET DEFAULT nextval('public.app_browser_consents_id_seq'::regclass);
+
+
+--
+-- Name: app_browser_experiences id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_browser_experiences ALTER COLUMN id SET DEFAULT nextval('public.app_browser_experiences_id_seq'::regclass);
+
+
+--
 -- Name: app_preference_adult_content_gate_options id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -1264,6 +1431,30 @@ ALTER TABLE ONLY public.app_preference_web_pushes ALTER COLUMN id SET DEFAULT ne
 --
 
 ALTER TABLE ONLY public.app_preferences ALTER COLUMN id SET DEFAULT nextval('public.app_preferences_id_seq'::regclass);
+
+
+--
+-- Name: app_browser_affinities app_browser_affinities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_browser_affinities
+    ADD CONSTRAINT app_browser_affinities_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: app_browser_consents app_browser_consents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_browser_consents
+    ADD CONSTRAINT app_browser_consents_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: app_browser_experiences app_browser_experiences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_browser_experiences
+    ADD CONSTRAINT app_browser_experiences_pkey PRIMARY KEY (id);
 
 
 --
@@ -1512,6 +1703,48 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 ALTER TABLE ONLY public.schema_migrations
     ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (version);
+
+
+--
+-- Name: index_app_browser_affinities_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_browser_affinities_on_expires_at ON public.app_browser_affinities USING btree (expires_at);
+
+
+--
+-- Name: index_app_browser_affinities_on_host_and_reference_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_browser_affinities_on_host_and_reference_digest ON public.app_browser_affinities USING btree (host, reference_digest);
+
+
+--
+-- Name: index_app_browser_consents_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_browser_consents_on_expires_at ON public.app_browser_consents USING btree (expires_at);
+
+
+--
+-- Name: index_app_browser_consents_on_host_and_reference_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_browser_consents_on_host_and_reference_digest ON public.app_browser_consents USING btree (host, reference_digest);
+
+
+--
+-- Name: index_app_browser_experiences_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_app_browser_experiences_on_expires_at ON public.app_browser_experiences USING btree (expires_at);
+
+
+--
+-- Name: index_app_browser_experiences_on_host_and_reference_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_browser_experiences_on_host_and_reference_digest ON public.app_browser_experiences USING btree (host, reference_digest);
 
 
 --
@@ -1962,6 +2195,7 @@ ALTER TABLE ONLY public.app_preference_adult_content_gates
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261129235000'),
 ('20261031220000'),
 ('20261031201205'),
 ('20261031191202'),

@@ -23,8 +23,8 @@ module Base
       end
 
       def show
-        account = switcher_authority.find_account(params.expect(:id)) || raise(ActiveRecord::RecordNotFound)
-        authorize!(account, to: :show?, with: AccountPolicy)
+        agent = switcher_authority.find_persona(params.expect(:id)) || raise(ActiveRecord::RecordNotFound)
+        authorize!(agent, to: :show?, with: PersonaPolicy)
 
         render inertia: true, props: { title: "Account", body: "account" }
       end

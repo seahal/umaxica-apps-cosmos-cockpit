@@ -14,6 +14,7 @@ vi.mock("@inertiajs/react", () => ({
   createInertiaApp: vi.fn(() => Promise.reject(new Error("test inertia error"))),
   // The entrypoint globs every page of its surface, and the features behind them navigate.
   router: { on: vi.fn(() => () => {}) },
+  http: { onRequest: vi.fn() },
 }));
 
 // `createInertiaApp`'s real declaration is a three-overload union keyed on `render`/`setup`, so
@@ -177,7 +178,8 @@ describe("Base Inertia step-up challenge handling", () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(location.assign).toHaveBeenCalledWith(
-      "https://base.example.test/verification?return_target=%2Fidentity%2Fpasskeys%2Fpasskey-1&ri=jp",
+      "https://base.example.test/verification?" +
+        "return_target=%2Fidentity%2Fpasskeys%2Fpasskey-1&cancel_target=%2Fidentity%2Fpasskeys%2Fpasskey-1&ri=jp",
     );
 
     errorSpy.mockRestore();
@@ -229,31 +231,17 @@ describe("document theme across visits", () => {
     delete document.documentElement.dataset["theme"];
   });
 
-  test("applies the cookie theme on boot and again whenever the cookie changes", async () => {
-    // Without the root element the boot rejection is reported rather than thrown, which is what
-    // this test wants: the theme wiring runs before `createInertiaApp` is ever called.
+  test("Base preserves the server-rendered theme when a legacy cookie disagrees", async () => {
     document.body.innerHTML = "";
-    const nonceMeta = document.createElement("meta");
-    nonceMeta.setAttribute("property", "csp-nonce");
-    nonceMeta.nonce = "test-nonce";
-    document.head.append(nonceMeta);
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    document.documentElement.dataset["theme"] = "light";
     document.cookie = "ct=dr; path=/";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await bootSurfaceInertiaApp({}, "base/app");
+    await cookieStore.set({ name: "ct", value: "sy" });
 
-    // The cookie read is asynchronous through the Cookie Store API, so the attribute is written a
-    // tick after boot returns rather than during it.
-    await vi.waitFor(() => expect(document.documentElement.dataset["theme"]).toBe("dark"));
-
-    // The theme preference screen writes the cookie server-side, and the cookie store reports that
-    // write directly - no visit has to happen for the document to learn its colours changed.
-    await cookieStore.set({ name: "ct", value: "li" });
-
-    await vi.waitFor(() => expect(document.documentElement.dataset["theme"]).toBe("light"));
-
+    expect(document.documentElement.dataset["theme"]).toBe("light");
     errorSpy.mockRestore();
-    nonceMeta.remove();
   });
 
   test("omits the nonce when the layout published an empty one", async () => {

@@ -8,10 +8,10 @@ require "test_helper"
 # authentication callbacks, and responses the FQDN availability gate ends before the action runs.
 # Explicit opt-ins (sitemap, JWKS) keep their public cache contract.
 class DefaultNoStoreBaseTest < ActionDispatch::IntegrationTest
-  test "Base app ApplicationController root page is no-store" do
+  test "Base app ApplicationController browser page is no-store" do
     host!("base.app.localhost")
 
-    get("/", params: { ri: "jp" })
+    get("/browser", params: { ri: "jp" })
 
     assert_response :success
     assert_includes response.headers.fetch("Cache-Control"), "no-store"
@@ -36,10 +36,10 @@ class DefaultNoStoreBaseTest < ActionDispatch::IntegrationTest
     assert_equal "no-store", response.headers.fetch("Cache-Control")
   end
 
-  test "Base com ApplicationController root page is no-store" do
+  test "Base com ApplicationController browser page is no-store" do
     host!("base.com.localhost")
 
-    get("/", params: { ri: "jp" })
+    get("/browser", params: { ri: "jp" })
 
     assert_response :success
     assert_includes response.headers.fetch("Cache-Control"), "no-store"
@@ -49,16 +49,16 @@ class DefaultNoStoreBaseTest < ActionDispatch::IntegrationTest
     Flipper.disable(FqdnAvailabilityRegistry.flag_name_for(:base_corporate))
     host!("base.com.localhost")
 
-    get("/", params: { ri: "jp" })
+    get("/browser", params: { ri: "jp" })
 
     assert_response :service_unavailable
     assert_equal "no-store", response.headers.fetch("Cache-Control")
   end
 
-  test "Base org ApplicationController root page is no-store" do
+  test "Base org ApplicationController browser page is no-store" do
     host!("base.org.localhost")
 
-    get("/", params: { ri: "jp" })
+    get("/browser", params: { ri: "jp" })
 
     assert_response :success
     assert_includes response.headers.fetch("Cache-Control"), "no-store"

@@ -6,7 +6,7 @@ class AvatarGroupOwnershipPeriodSourceTest < ActiveSupport::TestCase
   test "uses the legacy period before cutover and the concrete period after cutover" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "group-source-account",
+      persona_public_id: "group-source-account",
       name: "Group source",
       state: "active",
     )
@@ -36,7 +36,7 @@ class AvatarGroupOwnershipPeriodSourceTest < ActiveSupport::TestCase
 
       post_cutover_group = AvatarGroup.create!(
         account_surface: "org",
-        account_public_id: "post-cutover-account",
+        persona_public_id: "post-cutover-account",
         name: "Post-cutover group",
         state: "active",
       )

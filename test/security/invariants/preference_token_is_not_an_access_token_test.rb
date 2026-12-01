@@ -5,11 +5,9 @@ require "test_helper"
 
 module Security
   module Invariants
-    # The preference token is issued to anonymous browsers and carries a session-like `sid`.
-    # Authentication and authorization must read only the verified access token, so a preference
-    # token presented in any access-token position never signs anyone in.
+    # A signed display projection must never satisfy an identity endpoint.
     class PreferenceTokenIsNotAnAccessTokenTest < ActionDispatch::IntegrationTest
-      test "a preference token in the access cookie does not authenticate a protected route" do
+      test "a display snapshot in the access cookie does not authenticate a protected route" do
         host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
         host! host
         https!
@@ -19,17 +17,17 @@ module Security
               headers: { "Accept" => "application/json", "Content-Type" => "application/json" }
 
         assert_response :ok
-        preference_token = cookies[PreferenceCookieName.anonymous_jwt]
+        display_snapshot = response.cookies.fetch(DisplaySnapshotCookie::NAME)
 
-        assert_predicate preference_token, :present?
+        assert_predicate display_snapshot, :present?
 
-        cookies[AuthenticationCookieName.access] = preference_token
-        get base_app_identity_url(ri: "jp", host: host), headers: { "Accept" => "application/json" }
+        cookies[AuthenticationCookieName.access] = display_snapshot
+        get "/api/v0/identity/notification/web_push", headers: { "Accept" => "application/json" }
 
         assert_response :unauthorized
       end
 
-      test "a preference token sent as a bearer token does not authenticate a protected route" do
+      test "a display snapshot sent as a bearer token does not authenticate a protected route" do
         host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
         host! host
         https!
@@ -39,12 +37,12 @@ module Security
               headers: { "Accept" => "application/json", "Content-Type" => "application/json" }
 
         assert_response :ok
-        preference_token = cookies[PreferenceCookieName.anonymous_jwt]
+        display_snapshot = response.cookies.fetch(DisplaySnapshotCookie::NAME)
 
-        assert_predicate preference_token, :present?
+        assert_predicate display_snapshot, :present?
 
-        get base_app_identity_url(ri: "jp", host: host),
-            headers: { "Accept" => "application/json", "Authorization" => "Bearer #{preference_token}" }
+        get "/api/v0/identity/notification/web_push",
+            headers: { "Accept" => "application/json", "Authorization" => "Bearer #{display_snapshot}" }
 
         assert_response :unauthorized
       end

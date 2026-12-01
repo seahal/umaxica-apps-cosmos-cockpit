@@ -31,6 +31,136 @@ ALTER TABLE ONLY public.ar_internal_metadata ALTER COLUMN updated_at SET (pg_att
 
 
 --
+-- Name: base_sign_in_completion_receipts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.base_sign_in_completion_receipts (
+    id bigint NOT NULL,
+    completion_id bigint NOT NULL,
+    rp_session_id bigint NOT NULL,
+    committed_at timestamp with time zone NOT NULL,
+    CONSTRAINT base_sign_in_finite_commit_time CHECK (isfinite(committed_at))
+);
+ALTER TABLE ONLY public.base_sign_in_completion_receipts ALTER COLUMN id SET (pg_attver=38932292664);
+ALTER TABLE ONLY public.base_sign_in_completion_receipts ALTER COLUMN completion_id SET (pg_attver=38932292664);
+ALTER TABLE ONLY public.base_sign_in_completion_receipts ALTER COLUMN rp_session_id SET (pg_attver=38932292664);
+ALTER TABLE ONLY public.base_sign_in_completion_receipts ALTER COLUMN committed_at SET (pg_attver=38932292664);
+
+
+--
+-- Name: base_sign_in_completion_receipts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.base_sign_in_completion_receipts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: base_sign_in_completion_receipts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.base_sign_in_completion_receipts_id_seq OWNED BY public.base_sign_in_completion_receipts.id;
+
+
+--
+-- Name: base_sign_in_completions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.base_sign_in_completions (
+    id bigint NOT NULL,
+    public_id character varying(21) NOT NULL,
+    login_attempt_id uuid NOT NULL,
+    reservation_public_id character varying NOT NULL,
+    subject_ref character varying NOT NULL,
+    browser_reference_digest bytea NOT NULL,
+    state character varying NOT NULL,
+    deadline_at timestamp with time zone NOT NULL,
+    revision bigint DEFAULT 0 NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT base_sign_in_browser_digest_size CHECK ((octet_length(browser_reference_digest) = 32)),
+    CONSTRAINT base_sign_in_finite_deadline CHECK (isfinite(deadline_at)),
+    CONSTRAINT base_sign_in_revision CHECK ((revision >= 0)),
+    CONSTRAINT base_sign_in_state CHECK (((state)::text = ANY ((ARRAY['review'::character varying, 'selection'::character varying, 'activating'::character varying, 'completed'::character varying, 'cancelled'::character varying, 'expired'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN id SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN public_id SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN login_attempt_id SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN reservation_public_id SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN subject_ref SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN browser_reference_digest SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN state SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN deadline_at SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN revision SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN created_at SET (pg_attver=38932199592);
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN updated_at SET (pg_attver=38932199592);
+
+
+--
+-- Name: base_sign_in_completions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.base_sign_in_completions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: base_sign_in_completions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.base_sign_in_completions_id_seq OWNED BY public.base_sign_in_completions.id;
+
+
+--
+-- Name: base_sign_in_staging; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.base_sign_in_staging (
+    id bigint NOT NULL,
+    completion_id bigint NOT NULL,
+    review_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    selection jsonb DEFAULT '[]'::jsonb NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT base_sign_in_review_values CHECK ((jsonb_typeof(review_values) = 'object'::text)),
+    CONSTRAINT base_sign_in_selection CHECK ((jsonb_typeof(selection) = 'array'::text))
+);
+ALTER TABLE ONLY public.base_sign_in_staging ALTER COLUMN id SET (pg_attver=38932254672);
+ALTER TABLE ONLY public.base_sign_in_staging ALTER COLUMN completion_id SET (pg_attver=38932254672);
+ALTER TABLE ONLY public.base_sign_in_staging ALTER COLUMN review_values SET (pg_attver=38932254672);
+ALTER TABLE ONLY public.base_sign_in_staging ALTER COLUMN selection SET (pg_attver=38932254672);
+ALTER TABLE ONLY public.base_sign_in_staging ALTER COLUMN created_at SET (pg_attver=38932254672);
+ALTER TABLE ONLY public.base_sign_in_staging ALTER COLUMN updated_at SET (pg_attver=38932254672);
+
+
+--
+-- Name: base_sign_in_staging_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.base_sign_in_staging_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: base_sign_in_staging_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.base_sign_in_staging_id_seq OWNED BY public.base_sign_in_staging.id;
+
+
+--
 -- Name: rp_base_org_session_avatar_selections; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -77,17 +207,17 @@ ALTER SEQUENCE public.rp_base_org_session_avatar_selections_id_seq OWNED BY publ
 CREATE TABLE public.rp_base_org_session_selections (
     id bigint NOT NULL,
     rp_session_id bigint NOT NULL,
-    account_public_id character varying(21) NOT NULL,
+    persona_public_id character varying(21) CONSTRAINT rp_base_org_session_selections_account_public_id_not_null NOT NULL,
     organization_public_id character varying(21) NOT NULL,
     organization_unit_public_id character varying(21) CONSTRAINT rp_base_org_session_selecti_organization_unit_public_i_not_null NOT NULL,
     selected_at timestamp(6) with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
-    CONSTRAINT chk_rp_base_org_selection_public_ids CHECK (((char_length((account_public_id)::text) = 21) AND (char_length((organization_public_id)::text) = 21) AND (char_length((organization_unit_public_id)::text) = 21)))
+    CONSTRAINT chk_rp_base_org_selection_public_ids CHECK (((char_length((persona_public_id)::text) = 21) AND (char_length((organization_public_id)::text) = 21) AND (char_length((organization_unit_public_id)::text) = 21)))
 );
 ALTER TABLE ONLY public.rp_base_org_session_selections ALTER COLUMN id SET (pg_attver=130554840);
 ALTER TABLE ONLY public.rp_base_org_session_selections ALTER COLUMN rp_session_id SET (pg_attver=130563448);
-ALTER TABLE ONLY public.rp_base_org_session_selections ALTER COLUMN account_public_id SET (pg_attver=130564072);
+ALTER TABLE ONLY public.rp_base_org_session_selections ALTER COLUMN persona_public_id SET (pg_attver=130564072);
 ALTER TABLE ONLY public.rp_base_org_session_selections ALTER COLUMN organization_public_id SET (pg_attver=130564720);
 ALTER TABLE ONLY public.rp_base_org_session_selections ALTER COLUMN organization_unit_public_id SET (pg_attver=130565352);
 ALTER TABLE ONLY public.rp_base_org_session_selections ALTER COLUMN selected_at SET (pg_attver=130565984);
@@ -857,6 +987,27 @@ ALTER TABLE ONLY public.schema_migrations ALTER COLUMN version SET (pg_attver=12
 
 
 --
+-- Name: base_sign_in_completion_receipts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_completion_receipts ALTER COLUMN id SET DEFAULT nextval('public.base_sign_in_completion_receipts_id_seq'::regclass);
+
+
+--
+-- Name: base_sign_in_completions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_completions ALTER COLUMN id SET DEFAULT nextval('public.base_sign_in_completions_id_seq'::regclass);
+
+
+--
+-- Name: base_sign_in_staging id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_staging ALTER COLUMN id SET DEFAULT nextval('public.base_sign_in_staging_id_seq'::regclass);
+
+
+--
 -- Name: rp_base_org_session_avatar_selections id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -981,6 +1132,30 @@ ALTER TABLE ONLY public.rp_step_up_states ALTER COLUMN id SET DEFAULT nextval('p
 
 ALTER TABLE ONLY public.ar_internal_metadata
     ADD CONSTRAINT ar_internal_metadata_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: base_sign_in_completion_receipts base_sign_in_completion_receipts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_completion_receipts
+    ADD CONSTRAINT base_sign_in_completion_receipts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: base_sign_in_completions base_sign_in_completions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_completions
+    ADD CONSTRAINT base_sign_in_completions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: base_sign_in_staging base_sign_in_staging_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_staging
+    ADD CONSTRAINT base_sign_in_staging_pkey PRIMARY KEY (id);
 
 
 --
@@ -1305,6 +1480,62 @@ CREATE UNIQUE INDEX idx_rp_step_up_states_state_digest ON public.rp_step_up_stat
 
 
 --
+-- Name: index_base_sign_in_completion_receipts_on_completion_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_base_sign_in_completion_receipts_on_completion_id ON public.base_sign_in_completion_receipts USING btree (completion_id);
+
+
+--
+-- Name: index_base_sign_in_completion_receipts_on_rp_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_base_sign_in_completion_receipts_on_rp_session_id ON public.base_sign_in_completion_receipts USING btree (rp_session_id);
+
+
+--
+-- Name: index_base_sign_in_completions_on_browser_reference_digest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_base_sign_in_completions_on_browser_reference_digest ON public.base_sign_in_completions USING btree (browser_reference_digest);
+
+
+--
+-- Name: index_base_sign_in_completions_on_login_attempt_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_base_sign_in_completions_on_login_attempt_id ON public.base_sign_in_completions USING btree (login_attempt_id);
+
+
+--
+-- Name: index_base_sign_in_completions_on_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_base_sign_in_completions_on_public_id ON public.base_sign_in_completions USING btree (public_id);
+
+
+--
+-- Name: index_base_sign_in_completions_on_reservation_public_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_base_sign_in_completions_on_reservation_public_id ON public.base_sign_in_completions USING btree (reservation_public_id);
+
+
+--
+-- Name: index_base_sign_in_completions_on_state_and_deadline_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_base_sign_in_completions_on_state_and_deadline_at ON public.base_sign_in_completions USING btree (state, deadline_at);
+
+
+--
+-- Name: index_base_sign_in_staging_on_completion_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_base_sign_in_staging_on_completion_id ON public.base_sign_in_staging USING btree (completion_id);
+
+
+--
 -- Name: index_rp_event_receipts_on_op_session_binding_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1389,6 +1620,14 @@ CREATE INDEX index_rp_step_up_states_on_state_id ON public.rp_step_up_states USI
 
 
 --
+-- Name: base_sign_in_completion_receipts fk_rails_1b23810ffc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_completion_receipts
+    ADD CONSTRAINT fk_rails_1b23810ffc FOREIGN KEY (completion_id) REFERENCES public.base_sign_in_completions(id);
+
+
+--
 -- Name: rp_session_step_up_evidences fk_rails_2f4a39f660; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1405,6 +1644,14 @@ ALTER TABLE ONLY public.rp_step_up_states
 
 
 --
+-- Name: base_sign_in_staging fk_rails_412453509b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_staging
+    ADD CONSTRAINT fk_rails_412453509b FOREIGN KEY (completion_id) REFERENCES public.base_sign_in_completions(id);
+
+
+--
 -- Name: rp_step_up_state_transitions fk_rails_42bc1ac3a0; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1418,6 +1665,14 @@ ALTER TABLE ONLY public.rp_step_up_state_transitions
 
 ALTER TABLE ONLY public.rp_step_up_audit_outboxes
     ADD CONSTRAINT fk_rails_544d18ae9b FOREIGN KEY (delivery_state_id) REFERENCES public.rp_step_up_audit_outbox_delivery_states(id);
+
+
+--
+-- Name: base_sign_in_completions fk_rails_766f8ece7d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_completions
+    ADD CONSTRAINT fk_rails_766f8ece7d FOREIGN KEY (login_attempt_id) REFERENCES public.rp_login_attempts(id);
 
 
 --
@@ -1458,6 +1713,14 @@ ALTER TABLE ONLY public.rp_session_refresh_tokens
 
 ALTER TABLE ONLY public.rp_step_up_state_transitions
     ADD CONSTRAINT fk_rails_bcea73ea8c FOREIGN KEY (to_state_id) REFERENCES public.rp_step_up_state_statuses(id);
+
+
+--
+-- Name: base_sign_in_completion_receipts fk_rails_eccff72a87; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.base_sign_in_completion_receipts
+    ADD CONSTRAINT fk_rails_eccff72a87 FOREIGN KEY (rp_session_id) REFERENCES public.rp_sessions(id);
 
 
 --
@@ -1531,6 +1794,8 @@ ALTER TABLE ONLY public.rp_session_authentication_evidences
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201063001'),
+('20261130124100'),
 ('20261120222151'),
 ('20261120160201'),
 ('20261120160200'),

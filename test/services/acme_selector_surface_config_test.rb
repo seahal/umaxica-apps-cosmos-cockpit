@@ -18,16 +18,16 @@ class AcmeSelectorSurfaceConfigTest < ActiveSupport::TestCase
     assert_equal :user_id, config.rp_account_foreign_key
     assert_equal ClientIdentity, config.identity_class
     assert_equal ClientIdentityState, config.identity_state_class
-    assert_equal ClientPersona, config.account_class
-    assert_equal PersonaAssignment, config.account_assignment_class
-    assert_equal :persona_id, config.account_assignment_account_key
-    assert_equal :client_identity_id, config.account_assignment_identity_key
+    assert_equal ClientPersona, config.persona_class
+    assert_equal PersonaAssignment, config.persona_assignment_class
+    assert_equal :persona_id, config.persona_assignment_persona_key
+    assert_equal :client_identity_id, config.persona_assignment_identity_key
     assert_equal Enterprise, config.collective_class
     assert_equal EnterpriseUnit, config.unit_class
     assert_equal PersonaMembership, config.membership_class
     assert_equal :required, config.avatar_mode
     assert config.provision_default_avatar
-    assert_equal "Persona01", config.account_title
+    assert_equal "Persona01", config.persona_title
     assert_equal "Org01", config.collective_title
   end
 
@@ -40,16 +40,16 @@ class AcmeSelectorSurfaceConfigTest < ActiveSupport::TestCase
     assert_equal :staff_id, config.rp_account_foreign_key
     assert_equal OperatorIdentity, config.identity_class
     assert_equal OperatorIdentityState, config.identity_state_class
-    assert_equal Agent, config.account_class
-    assert_equal AgentAssignment, config.account_assignment_class
-    assert_equal :agent_id, config.account_assignment_account_key
-    assert_equal :operator_identity_id, config.account_assignment_identity_key
+    assert_equal Agent, config.persona_class
+    assert_equal AgentAssignment, config.persona_assignment_class
+    assert_equal :agent_id, config.persona_assignment_persona_key
+    assert_equal :operator_identity_id, config.persona_assignment_identity_key
     assert_equal Bureau, config.collective_class
     assert_equal BureauUnit, config.unit_class
     assert_equal AgentMembership, config.membership_class
     assert_equal :optional, config.avatar_mode
     assert_not config.provision_default_avatar
-    assert_equal "Agent01", config.account_title
+    assert_equal "Agent01", config.persona_title
     assert_equal "Org01", config.collective_title
   end
 

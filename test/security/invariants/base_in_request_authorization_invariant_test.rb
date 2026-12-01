@@ -6,7 +6,7 @@ require "test_helper"
 # read in the browser request. Each migrated page is listed here so a relay client cannot return.
 class BaseInRequestAuthorizationInvariantTest < ActiveSupport::TestCase
   IN_REQUEST_PATHS = %w(
-    app/controllers/base/app/accounts_controller.rb
+    app/controllers/base/app/personas_controller.rb
     app/controllers/base/app/organizations_controller.rb
     app/controllers/base/org/accounts_controller.rb
     app/controllers/base/org/organizations_controller.rb

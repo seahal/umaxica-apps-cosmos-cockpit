@@ -9,6 +9,17 @@ and the approved Preference decisions recorded in
 Amended for the Experience redesign on 2026-11-04 by `five.md` C3-C4. The original WU-9 write/copy
 behavior below is historical where it conflicts with this amendment.
 
+## Amendment 2026-11-29: Base Experience write ownership
+
+Accepted for [Phase 1](../specs/base-experience-cutover/spec.md). Base App, Com, and Org own Browser
+Experience writes on their respective hosts. Base App and Org own Account Experience writes for
+their authenticated accounts. Each writer has a fixed target. A session-state mismatch refuses the
+request before any Experience write.
+
+Visa consumes a read-only display projection. The projection grants no write authority. Phase 1
+preserves Auth and Visa session issuance and introduces no Experience copy at registration, sign-in,
+or sign-out. Registration initialization and pre-session review remain separate Phase 2 work.
+
 ## Amendment 2026-11-04: separate Experience ownership
 
 Base and Visa do not copy Account Experience into Browser Experience or vice versa during

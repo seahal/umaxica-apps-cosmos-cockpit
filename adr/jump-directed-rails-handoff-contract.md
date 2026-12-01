@@ -202,6 +202,10 @@ and test the shared key is owned by `JitSecurityJwtLocalKeysetInstaller` and per
 environment markers. The repository key set is described in
 [`cosmos-jwt-ps256-and-op-signing-in-aws-kms.md`](cosmos-jwt-ps256-and-op-signing-in-aws-kms.md).
 
+Display Snapshot uses the same Governance signing key set. Its protected type is distinct from Jump,
+whose inbound verifier accepts only its exact configured type. See the
+[Display Snapshot architecture](../docs/architecture/display-snapshot.md).
+
 The Jump trust contract is the binding of three things: the issuer public origin, that issuer's
 active signing key, and the public key published at that origin's `/.well-known/jwks.json`. The
 Rails environment name is not part of it. Development may therefore present a canonical origin such

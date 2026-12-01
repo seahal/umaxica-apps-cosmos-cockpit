@@ -8,7 +8,7 @@ class AvatarGroupConcreteOwnershipPeriodTest < ActiveSupport::TestCase
   test "direct SQL cannot change or delete concrete Group ownership history" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "concrete-group-account-#{SecureRandom.hex(4)}",
+      persona_public_id: "concrete-group-account-#{SecureRandom.hex(4)}",
       name: "Concrete Group",
       state: "active",
     )
@@ -45,7 +45,7 @@ class AvatarGroupConcreteOwnershipPeriodTest < ActiveSupport::TestCase
   test "direct SQL cannot truncate concrete Group ownership history" do
     group = AvatarGroup.create!(
       account_surface: "org",
-      account_public_id: "truncate-group-account-#{SecureRandom.hex(4)}",
+      persona_public_id: "truncate-group-account-#{SecureRandom.hex(4)}",
       name: "Truncate Group",
       state: "active",
     )
@@ -69,7 +69,7 @@ class AvatarGroupConcreteOwnershipPeriodTest < ActiveSupport::TestCase
   test "current? distinguishes the open period from a closed historical period" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "period-state-account-#{SecureRandom.hex(4)}",
+      persona_public_id: "period-state-account-#{SecureRandom.hex(4)}",
       name: "Period state",
       state: "active",
     )

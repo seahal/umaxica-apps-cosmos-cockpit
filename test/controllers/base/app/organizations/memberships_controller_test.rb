@@ -19,19 +19,36 @@ class Base::App::Organizations::MembershipsControllerTest < ActionDispatch::Inte
     assert_equal "/sign", URI.parse(response.location).path
   end
 
-  test "membership lists, details and forms use Governance owner authority" do
-    original = @membership.reload.attributes
+  test "membership list and detail show the organization and unit without an outbound connection" do
+    refuse_connection = ->(**) { raise RuntimeError, "Governance must not call itself over HTTP" }
 
-    [base_app_organization_memberships_url(@organization, ri: "jp", host: @host),
-     base_app_organization_membership_url(@organization, @membership.id, ri: "jp", host: @host),
-     new_base_app_organization_membership_url(@organization, ri: "jp", host: @host),
-     edit_base_app_organization_membership_url(@organization, @membership.id, ri: "jp", host: @host),].each do |path|
-      get path, headers: @headers
+    OutboundHttp::Connection.stub(:build, refuse_connection) do
+      get base_app_organization_memberships_url(@organization, ri: "jp", host: @host), headers: @headers
 
       assert_response :success
       assert_includes response.headers["Cache-Control"], "no-store"
+      assert_equal @bootstrap.collective.name, inertia_props.fetch("body")
+      assert_equal [@membership.enterprise_unit.name], inertia_props.fetch("entries").pluck("label")
+      assert_not inertia_props.key?("create_action")
+
+      get base_app_organization_membership_url(@organization, @membership.id, ri: "jp", host: @host), headers: @headers
+
+      assert_response :success
+      assert_includes response.headers["Cache-Control"], "no-store"
+      assert_equal @membership.enterprise_unit.name, inertia_props.fetch("title")
+      assert_includes inertia_props.fetch("body"), @bootstrap.collective.name
+      assert_not inertia_props.key?("action_link")
     end
-    assert_equal original, @membership.reload.attributes
+  end
+
+  test "the membership detail does not resolve a record from another organization" do
+    other = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    foreign = BaseSelectorBootstrapAuthority.call(surface: :app, principal: other)
+    foreign_membership = foreign.collective.persona_memberships.find_by!(persona: foreign.account)
+
+    get base_app_organization_membership_url(@organization, foreign_membership.id, host: @host), headers: @headers
+
+    assert_response :not_found
   end
 
   test "unsupported membership writes preserve Governance-owned rows" do

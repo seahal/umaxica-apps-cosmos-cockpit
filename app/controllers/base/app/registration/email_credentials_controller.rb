@@ -8,8 +8,6 @@ module Base
       class EmailCredentialsController < Base::App::BareController
         AUTHENTICATION_MODE = :bare
 
-        skip_forgery_protection only: :create
-
         public
 
         def create

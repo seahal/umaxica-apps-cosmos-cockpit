@@ -36,7 +36,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
         app_origin = base_app_origin
         rails_rt = JumpRtIssuer.call(
           namespace: "BASE_APP",
-          url: "#{app_origin}/",
+          url: "#{app_origin}/browser",
           dst: "internal",
           now: @now,
           jti: "rails-jti",
@@ -48,7 +48,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
 
         https!
         prime_jump_jwks_cache
-        get "#{app_origin}/", params: { rt: returned_rt }
+        get "#{app_origin}/browser", params: { rt: returned_rt }
       end
     end
 
@@ -63,11 +63,11 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     token = sign_return_token(
       aud: app_origin,
       src: JumpRtSurface.issuer_origin("BASE_APP"),
-      url: "#{app_origin}/?ok=1",
+      url: "#{app_origin}/browser?ok=1",
     )
 
     prime_jump_jwks_cache
-    get "#{app_origin}/", params: { ok: "1", rt: token }
+    get "#{app_origin}/browser", params: { ok: "1", rt: token }
 
     assert_response :bad_request
     assert_nil response.location
@@ -77,7 +77,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     app_origin = base_app_origin
     https!
 
-    get "#{app_origin}/", params: { rt: "not-a-jwt" }
+    get "#{app_origin}/browser", params: { rt: "not-a-jwt" }
 
     assert_response :bad_request
   end
@@ -117,10 +117,10 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     token = sign_return_token(
       aud: app_origin,
       src: "#{JumpRtSurface.issuer_origin("BASE_APP")}/unexpected",
-      url: "#{app_origin}/?ok=1",
+      url: "#{app_origin}/browser?ok=1",
     )
     prime_jump_jwks_cache
-    get "#{app_origin}/", params: { ok: "1", rt: token }
+    get "#{app_origin}/browser", params: { ok: "1", rt: token }
 
     assert_response :bad_request
     assert_nil response.location
@@ -134,7 +134,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     previous_logger = Rails.logger
     Rails.logger = ActiveSupport::Logger.new(log_io)
     begin
-      get("#{app_origin}/", params: { rt: token })
+      get("#{app_origin}/browser", params: { rt: token })
     ensure
       Rails.logger = previous_logger
     end
@@ -150,12 +150,12 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
   # step or follow a downstream redirect parameter.
   test "an unapproved Jump return cannot follow a downstream redirect parameter" do
     origin = base_app_origin
-    url = "#{origin}/?redirect_uri=https%3A%2F%2Fevil.example%2Fcb&ri=us"
+    url = "#{origin}/browser?redirect_uri=https%3A%2F%2Fevil.example%2Fcb&ri=us"
     token = sign_return_token(aud: origin, src: JumpRtSurface.issuer_origin("BASE_APP"), url: url)
     prime_jump_jwks_cache
     host! URI.parse(origin).host
     https!
-    get "/", params: { redirect_uri: "https://evil.example/cb", ri: "us", rt: token }
+    get "/browser", params: { redirect_uri: "https://evil.example/cb", ri: "us", rt: token }
 
     assert_response :bad_request
     assert_nil response.location
@@ -163,11 +163,11 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
 
   test "a Jump return whose source edge is not approved is rejected even with a valid signature" do
     origin = base_app_origin
-    token = sign_return_token(aud: origin, src: "https://jp.umaxica.com", url: "#{origin}/?ri=us")
+    token = sign_return_token(aud: origin, src: "https://jp.umaxica.com", url: "#{origin}/browser?ri=us")
     prime_jump_jwks_cache
     host! URI.parse(origin).host
     https!
-    get "/", params: { ri: "us", rt: token }
+    get "/browser", params: { ri: "us", rt: token }
 
     assert_response :bad_request
   end
@@ -177,12 +177,12 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     token = sign_return_token(
       aud: origin,
       src: JumpRtSurface.issuer_origin("BASE_APP"),
-      url: "#{origin}/?ri=us&tag=b&tag=a&q=a%2Bb",
+      url: "#{origin}/browser?ri=us&tag=b&tag=a&q=a%2Bb",
     )
     prime_jump_jwks_cache
     host! URI.parse(origin).host
     https!
-    get "/?ri=us&tag=b&rt=#{token}&tag=a&q=a%2Bb"
+    get "/browser?ri=us&tag=b&rt=#{token}&tag=a&q=a%2Bb"
 
     assert_response :bad_request
     assert_nil response.location
@@ -199,12 +199,12 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
       token = sign_return_token(
         aud: origin,
         src: JumpRtSurface.issuer_origin("BASE_APP"),
-        url: "#{origin}/?ri=us&tag=b&tag=a",
+        url: "#{origin}/browser?ri=us&tag=b&tag=a",
       )
       prime_jump_jwks_cache
       host! URI.parse(origin).host
       https!
-      get "/?#{format(query_format, token: token)}"
+      get "/browser?#{format(query_format, token: token)}"
 
       assert_response :bad_request
     end
@@ -213,7 +213,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
   test "a request whose only return token key is nested is rejected before the normal flow" do
     host! URI.parse(base_app_origin).host
     https!
-    get "/?rt%5B%5D=a.b.c"
+    get "/browser?rt%5B%5D=a.b.c"
 
     assert_response :bad_request
   end
@@ -225,13 +225,13 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     token = sign_return_token(
       aud: base_origin,
       src: JumpRtSurface.issuer_origin("BASE_APP"),
-      url: "#{base_origin}/api/v0/preferences/theme",
+      url: "#{base_origin}/api/v0/guest/experience/theme",
     )
     prime_jump_jwks_cache
     https!
 
     patch(
-      "#{base_origin}/api/v0/preferences/theme?rt=#{Rack::Utils.escape(token)}",
+      "#{base_origin}/api/v0/guest/experience/theme?rt=#{Rack::Utils.escape(token)}",
       headers: {
         "Origin" => base_origin,
         "Sec-Fetch-Site" => "same-origin",
@@ -300,7 +300,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
     assert_equal "jump-redirect", payload.fetch("sub")
     assert_equal "internal", payload.fetch("dst")
     assert_equal "reuse", payload.fetch("rpl")
-    assert_equal "#{base_app_origin}/", payload.fetch("url")
+    assert_equal "#{base_app_origin}/browser", payload.fetch("url")
 
     return_rt = sign_return_token(
       aud: base_app_origin,
@@ -311,7 +311,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
       nbf: @now.to_i,
       exp: @now.to_i + 30,
     )
-    "#{base_app_origin}/?#{Rack::Utils.build_query(rt: return_rt)}"
+    "#{base_app_origin}/browser?#{Rack::Utils.build_query(rt: return_rt)}"
   end
 
   def prime_jump_jwks_cache
@@ -334,7 +334,7 @@ class JumpRtReturnVerificationTest < ActionDispatch::IntegrationTest
       src: JumpRtSurface.issuer_origin("BASE_APP"),
       dst: "internal",
       rpl: "reuse",
-      url: "#{base_app_origin}/",
+      url: "#{base_app_origin}/browser",
     }.merge(overrides)
 
     JWT.encode(payload, @jump_private_key, "PS256", { typ: "JWT", kid: "jump-test" })

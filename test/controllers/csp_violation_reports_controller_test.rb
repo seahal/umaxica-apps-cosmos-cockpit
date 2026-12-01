@@ -45,10 +45,11 @@ class CspViolationReportsControllerTest < ActionDispatch::IntegrationTest
     base = open_session
     base.host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
     base.https!
-    base.get(base_app_root_path(ri: "jp"))
+    base.get(base_app_browser_path(ri: "jp"))
 
     assert_equal 200, base.response.status
-    refute_includes base.response.cookies.keys, "XSRF-TOKEN", "inertia_rails must not issue the unprefixed XSRF-TOKEN cookie"
+    assert_not_includes base.response.cookies.keys, "XSRF-TOKEN",
+                        "inertia_rails must not issue the unprefixed XSRF-TOKEN cookie"
   ensure
     ActionController::Base.allow_forgery_protection = previous_protection
   end
@@ -187,13 +188,13 @@ class CspViolationReportsControllerTest < ActionDispatch::IntegrationTest
     assert called
   end
 
-  test "ordinary state-changing endpoint still rejects tokenless post when forgery protection is enabled" do
+  test "ordinary state-changing endpoint still rejects tokenless PATCH when forgery protection is enabled" do
     host! ENV.fetch("PUBLIC_BASE_SERVICE_URL", "base.app.localhost")
 
     with_forgery_protection do
       # This is explicitly a cross-site request without a token; Base also requires a token
       # for same-origin state changes.
-      patch "/preference/cookie?ri=jp", headers: { "Sec-Fetch-Site" => "cross-site" }
+      patch "/browser/consent?ri=jp", headers: { "Sec-Fetch-Site" => "cross-site" }
     end
 
     assert_response :unprocessable_content

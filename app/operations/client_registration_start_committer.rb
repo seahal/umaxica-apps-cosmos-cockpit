@@ -21,8 +21,11 @@ class ClientRegistrationStartCommitter
   end
   public_class_method :call!
 
-  def initialize(claims:, browser_secret_digest:, new_browser_secret_digest:)
+  def initialize(claims:, browser_secret_digest:, new_browser_secret_digest:,
+                 experience_host: nil, experience_reference: nil)
     @claims = claims
+    @experience_host = experience_host
+    @experience_reference = experience_reference
     @browser_secret_digest = browser_secret_digest
     @new_browser_secret_digest = new_browser_secret_digest
     @method_key = claims.fetch("mth")
@@ -73,6 +76,9 @@ class ClientRegistrationStartCommitter
     registration = ClientRegistrationTransitionWriter.start!(
       method_id:, identifier_digest:, identifier: normalized_identifier, birthdate: claims.fetch("bdt"),
       access_ceremony_digest: claims.fetch("cer"), browser_secret_digest: new_browser_secret_digest,
+    )
+    ClientRegistrationExperienceOriginRecorder.call(
+      registration:, host: @experience_host, browser_reference: @experience_reference,
     )
     if registration.credential_required?
       return ClientRegistrationAnswerResult.new(reason: "started", registration:)

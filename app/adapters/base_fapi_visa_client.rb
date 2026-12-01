@@ -145,7 +145,52 @@ class BaseFapiVisaClient
     end
   end
 
+  def redeem_reservation(code:, redirect_uri:, verifier:, sender:)
+    pending_request(:reservation, { code:, redirect_uri:, code_verifier: verifier }, sender:)
+  end
+
+  def activate_reservation(reservation:, completion:, revision:, sender:)
+    pending_request(:activation, { reservation:, completion:, revision: }, sender:)
+  end
+
+  def activation_refresh_credential(response, started_at:)
+    parse_refresh_credential(response, started_at:) ||
+      raise(ExchangeFailed, "Visa returned no activation refresh credential")
+  end
+
+  def cancel_reservation(reservation:, revision:, sender:)
+    pending_request(:cancellation, { reservation:, revision: }, sender:)
+  end
+
+  def report_reservation_disposition(reservation:, completion:, base_outcome:, receipt:, sender:)
+    pending_request(:disposition, { reservation:, completion:, base_outcome:, receipt: }, sender:)
+  end
+
   private
+
+  def pending_request(resource, fields, sender:)
+    deadline do
+      path = {
+        reservation: "/oauth/base_sign_in/reservation",
+        activation: "/oauth/base_sign_in/activation",
+        cancellation: "/oauth/base_sign_in/cancellation",
+        disposition: "/oauth/base_sign_in/disposition",
+      }.fetch(resource)
+      endpoint = "#{@origin.origin}#{path}"
+      verify_sender!(sender)
+      key = JitSecurityJwtKeyring.private_key_for(sender.version)
+      raise ExchangeFailed, "Base FAPI private signing key is unavailable" unless key
+
+      claims = { jti: SecureRandom.uuid, iat: Time.current.to_i, htm: "POST", htu: endpoint }
+      proof = JWT.encode(claims, key, "PS256", { typ: "dpop+jwt", jwk: public_jwk(sender.version) })
+      response, body = post(endpoint, fields, headers: { "DPoP" => proof }, assertion_header: true)
+      verify_sender!(sender)
+      raise Unavailable, "Visa pending decision is unavailable" if response.status.between?(500, 599)
+      raise ExchangeFailed, "Visa pending request was refused" unless response.status.between?(200, 299)
+
+      body
+    end
+  end
 
   def refresh_result(status, body, started_at:)
     if status == 400 && body["error"] == "invalid_grant"
@@ -236,7 +281,7 @@ class BaseFapiVisaClient
     post(endpoint, fields, headers: { "DPoP" => proof })
   end
 
-  def post(endpoint, fields, headers: {}, step_up_expectation: nil, check_availability: false)
+  def post(endpoint, fields, headers: {}, step_up_expectation: nil, check_availability: false, assertion_header: false)
     assertion = OidcClientAssertionJwt.issue(client_id: @client_id, issuer_origin: @origin, step_up_expectation:)
     raise ExchangeFailed, "Base FAPI client assertion is unavailable" if assertion.blank?
 
@@ -245,9 +290,13 @@ class BaseFapiVisaClient
       url: destination, open_timeout: HTTP_BUDGET, read_timeout: HTTP_BUDGET, write_timeout: HTTP_BUDGET,
       require_https: OutboundHttp::LocalBackChannel.require_https?(destination),
     )
-    form = fields.merge(
-      client_id: @client_id, client_assertion_type: OidcClientAssertionJwt::ASSERTION_TYPE, client_assertion: assertion,
-    )
+    form = fields.merge(client_id: @client_id)
+    if assertion_header
+      headers = headers.merge("X-Client-Assertion" => assertion, "Content-Type" => "application/json")
+      form = JSON.generate(form)
+    else
+      form = form.merge(client_assertion_type: OidcClientAssertionJwt::ASSERTION_TYPE, client_assertion: assertion)
+    end
     body = +""
     response =
       connection.post(destination, form, headers) do |request|

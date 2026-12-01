@@ -727,13 +727,9 @@ module PreferenceWriteBoundary
     public
 
     def authorize_writer!(controller:, action:, surface_key:, operation:, realm_model:)
-      authorization = authorize!(surface_key:, operation:, realm_model:)
-      operation = authorization.fetch(:operation)
-      allowed_callers = writer_callers(surface_key:, operation:, action:)
-      return authorization if allowed_callers.include?(controller)
-
+      authorize!(surface_key:, operation:, realm_model:)
       raise UnsupportedSurfaceError,
-            "#{controller}##{action} is not an authorized #{surface_key} preference writer"
+            "#{controller}##{action} cannot write retired #{surface_key} Preference records"
     end
 
     # Authorize a write against the closed contract. `surface_key` is the string the controller's
@@ -765,86 +761,6 @@ module PreferenceWriteBoundary
       end
 
       surface.slice(:realm).merge(operation:)
-    end
-
-    private
-
-    def writer_callers(surface_key:, operation:, action:)
-      case surface_key
-      when "base/com" then base_com_writer_callers(operation:, action:)
-      when "base/app" then base_app_writer_callers(operation:, action:)
-      when "base/org" then base_org_writer_callers(operation:, action:)
-      else []
-      end
-    end
-
-    def base_com_writer_callers(operation:, action:)
-      return [Base::Com::Preference::CustomizationsController] if operation == :reset && action == "destroy"
-      return [] unless operation == :save && action == "update"
-
-      [
-        Base::Com::Api::V0::Preferences::CookiesController,
-        Base::Com::Api::V0::Preferences::ThemesController,
-        Base::Com::Api::V0::Preferences::WebPushesController,
-        Base::Com::Preference::CookiesController,
-        Base::Com::Preference::ThemesController,
-        Base::Com::Preference::CurrenciesController,
-        Base::Com::Preference::CalendarsController,
-        Base::Com::Preference::ClocksController,
-        Base::Com::Preference::MotionsController,
-        Base::Com::Preference::DensitiesController,
-        Base::Com::Preference::PaginationsController,
-        Base::Com::Preference::LanguagesController,
-        Base::Com::Preference::TimezonesController,
-        Base::Com::Preference::RegionsController,
-        Base::Com::Preference::ScreensController,
-      ]
-    end
-
-    def base_app_writer_callers(operation:, action:)
-      return [Base::App::Preference::CustomizationsController] if operation == :reset && action == "destroy"
-      return [] unless operation == :save && action == "update"
-
-      [
-        Base::App::Api::V0::Preferences::CookiesController,
-        Base::App::Api::V0::Preferences::ThemesController,
-        Base::App::Api::V0::Preferences::WebPushesController,
-        Base::App::Preference::CookiesController,
-        Base::App::Preference::ThemesController,
-        Base::App::Preference::CurrenciesController,
-        Base::App::Preference::CalendarsController,
-        Base::App::Preference::ClocksController,
-        Base::App::Preference::MotionsController,
-        Base::App::Preference::DensitiesController,
-        Base::App::Preference::PaginationsController,
-        Base::App::Preference::LanguagesController,
-        Base::App::Preference::TimezonesController,
-        Base::App::Preference::RegionsController,
-        Base::App::Preference::ScreensController,
-      ]
-    end
-
-    def base_org_writer_callers(operation:, action:)
-      return [Base::Org::Preference::CustomizationsController] if operation == :reset && action == "destroy"
-      return [] unless operation == :save && action == "update"
-
-      [
-        Base::Org::Api::V0::Preferences::CookiesController,
-        Base::Org::Api::V0::Preferences::ThemesController,
-        Base::Org::Api::V0::Preferences::WebPushesController,
-        Base::Org::Preference::CookiesController,
-        Base::Org::Preference::ThemesController,
-        Base::Org::Preference::CurrenciesController,
-        Base::Org::Preference::CalendarsController,
-        Base::Org::Preference::ClocksController,
-        Base::Org::Preference::MotionsController,
-        Base::Org::Preference::DensitiesController,
-        Base::Org::Preference::PaginationsController,
-        Base::Org::Preference::LanguagesController,
-        Base::Org::Preference::TimezonesController,
-        Base::Org::Preference::RegionsController,
-        Base::Org::Preference::ScreensController,
-      ]
     end
   end
 end

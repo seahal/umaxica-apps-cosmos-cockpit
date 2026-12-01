@@ -29,11 +29,11 @@ class GroupAvatarMembershipPolicy < ApplicationPolicy
 
     surface = Actor.tld&.to_s
     selection = Actor.selection
-    account_public_id = selection.account_public_id
+    persona_public_id = selection.persona_public_id
     return false unless %w(app org).include?(surface)
     return false unless [Client, Operator].any? { |principal_class| user.is_a?(principal_class) }
     return false unless group.account_surface == surface &&
-      group.account_public_id == account_public_id && account_public_id.present?
+      group.persona_public_id == persona_public_id && persona_public_id.present?
 
     group_owner = group.current_ownership_period
     return false unless group_owner && group_owner.owner_surface == surface
@@ -43,7 +43,7 @@ class GroupAvatarMembershipPolicy < ApplicationPolicy
     AvatarPermissionResolver.call(
       actor: user,
       surface: surface,
-      subject_public_id: account_public_id,
+      subject_public_id: persona_public_id,
       owner_collective_public_id: group_owner.owner_collective_public_id,
       permission: permission,
       avatar: avatar,

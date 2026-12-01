@@ -69,3 +69,5 @@ Rails.application.config.filter_parameters += [
   /(?:\A|_)uid\z/i,
   /\Astate\z/i,
 ]
+
+Rails.application.config.filter_redirect += ["/sign/in/session_delivery?reference="]

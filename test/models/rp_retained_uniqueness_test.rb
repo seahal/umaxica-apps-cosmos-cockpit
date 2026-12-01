@@ -51,7 +51,7 @@ class RpRetainedUniquenessTest < ActiveSupport::TestCase
         client_id: session_model::CLIENT_ID, subject: "subject",
       )
       attributes = {
-        account_public_id: "a" * 21,
+        persona_public_id: "a" * 21,
         organization_public_id: "b" * 21,
         organization_unit_public_id: "c" * 21,
         selected_at: now,
@@ -75,10 +75,10 @@ class RpRetainedUniquenessTest < ActiveSupport::TestCase
         selection_model.transaction(requires_new: true) { duplicate.save!(validate: false) }
       end
       independent = selection_model.create!(attributes.merge(rp_session: sessions.last))
-      first.update!(account_public_id: "z" * 21)
+      first.update!(persona_public_id: "z" * 21)
 
-      assert_equal "z" * 21, first.reload.account_public_id
-      assert_equal "a" * 21, independent.reload.account_public_id
+      assert_equal "z" * 21, first.reload.persona_public_id
+      assert_equal "a" * 21, independent.reload.persona_public_id
       independent.rp_session = sessions.first
 
       assert_not independent.valid?
@@ -99,7 +99,7 @@ class RpRetainedUniquenessTest < ActiveSupport::TestCase
     )
     session = RpBaseOrgSession.create!(op_session_binding: binding, absolute_expires_at: now + 1.day)
     actor_selection = RpBaseOrgSessionSelection.create!(
-      rp_session: session, account_public_id: "a" * 21, organization_public_id: "b" * 21,
+      rp_session: session, persona_public_id: "a" * 21, organization_public_id: "b" * 21,
       organization_unit_public_id: "c" * 21, selected_at: now,
     )
     attributes = { actor_selection: actor_selection, avatar_public_id: "d" * 21, selected_at: now }

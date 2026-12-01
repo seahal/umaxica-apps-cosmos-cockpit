@@ -11,7 +11,7 @@ class OwnershipAndStatusGateSweepTest < ActiveSupport::TestCase
   fixtures :clients, :client_statuses, :client_visibilities, :operators, :operator_statuses
 
   test "a record type the account gate does not serve is never shown" do
-    assert_not AccountPolicy.new(Object.new, user: clients(:one)).show?
+    assert_not PersonaPolicy.new(Object.new, user: clients(:one)).show?
   end
 
   test "a record type the organization gate does not serve is never shown" do

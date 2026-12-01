@@ -78,7 +78,7 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
     rp_session = RpBaseAppSession.find_by!(public_id: rp_session_id)
     selection = RpBaseAppSessionSelection.find_by!(rp_session_id: rp_session.id)
 
-    assert_equal candidate.fetch(:public).fetch(:account_public_id), selection.account_public_id
+    assert_equal candidate.fetch(:public).fetch(:persona_public_id), selection.persona_public_id
   end
 
   test "switcher update follows html redirect on success" do
@@ -181,7 +181,7 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
     BaseSelectorAuthority.select(
       surface: :app, principal: @user, session: @token,
       params: {
-        account_public_id: bootstrap.account.public_id,
+        persona_public_id: bootstrap.account.public_id,
         organization_public_id: bootstrap.collective.public_id,
         organization_unit_public_id: bootstrap.unit.public_id,
         avatar_public_id: bootstrap.avatar&.public_id,
@@ -191,14 +191,14 @@ class Base::App::SwitchersControllerTest < ActionDispatch::IntegrationTest
 
   def current_context_snapshot
     RpBaseAppSessionSelection.find_by!(rp_session_id: @token.id).slice(
-      "account_public_id", "organization_public_id", "organization_unit_public_id", "avatar_public_id",
+      "persona_public_id", "organization_public_id", "organization_unit_public_id", "avatar_public_id",
     )
   end
 
   def assert_context_unchanged!(current_context)
     selection = RpBaseAppSessionSelection.find_by!(rp_session_id: @token.id)
 
-    assert_equal current_context["account_public_id"], selection.account_public_id
+    assert_equal current_context["persona_public_id"], selection.persona_public_id
     assert_equal current_context["organization_public_id"], selection.organization_public_id
     assert_equal current_context["organization_unit_public_id"], selection.organization_unit_public_id
     assert_equal current_context["avatar_public_id"], selection.avatar_public_id

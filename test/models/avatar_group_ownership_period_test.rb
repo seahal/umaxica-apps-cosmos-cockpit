@@ -7,7 +7,7 @@ class AvatarGroupOwnershipPeriodTest < ActiveSupport::TestCase
   test "accepts app and org ownership and rejects com" do
     group = AvatarGroup.create!(
       account_surface: "com",
-      account_public_id: "account-public-id",
+      persona_public_id: "account-public-id",
       name: "Independently managed group",
       state: "active",
     )
@@ -40,7 +40,7 @@ class AvatarGroupOwnershipPeriodTest < ActiveSupport::TestCase
   test "requires a collective public id and keeps one current owner period" do
     group = AvatarGroup.create!(
       account_surface: "org",
-      account_public_id: "account-public-id",
+      persona_public_id: "account-public-id",
       name: "Owned group",
       state: "active",
     )
@@ -59,7 +59,7 @@ class AvatarGroupOwnershipPeriodTest < ActiveSupport::TestCase
     missing_collective = AvatarGroupOwnershipPeriod.new(
       avatar_group: AvatarGroup.new(
         account_surface: "app",
-        account_public_id: "account-public-id",
+        persona_public_id: "account-public-id",
         name: "Missing owner",
         state: "active",
       ),

@@ -14,44 +14,41 @@ class CopyrightYearTimezoneTest < ActionDispatch::IntegrationTest
 
   NEW_YEAR_STRADDLE = Time.utc(2026, 12, 31, 20, 0, 0) # 2026 in New York, 2027 in Tokyo
 
-  SURFACES = [
-    { name: "base_app",
-      host: ENV.fetch("PUBLIC_BASE_SERVICE_URL", "base.app.localhost"),
-      url_method: :base_app_preference_url, },
-    { name: "base_org",
-      host: ENV.fetch("PUBLIC_BASE_STAFF_URL", "base.org.localhost"),
-      url_method: :base_org_preference_url, },
-    { name: "base_com",
-      host: ENV.fetch("PUBLIC_BASE_CORPORATE_URL", "base.com.localhost"),
-      url_method: :base_com_preference_url, },
-  ].freeze
+  SURFACES = begin
+    hosts = Rails.configuration.x.boot_config.fetch(:hosts)
+    {
+      "base_app" => hosts.base_service.host,
+      "base_org" => hosts.base_staff.host,
+      "base_com" => hosts.base_corporate.host,
+    }
+  end.freeze
 
   setup do
     https!
   end
 
-  SURFACES.each do |surface|
-    test "#{surface[:name]} renders the copyright year in the requested timezone" do
-      host!(surface[:host])
+  SURFACES.each do |surface, host|
+    test "#{surface} renders the copyright year in the requested timezone" do
+      host!(host)
 
       travel_to(NEW_YEAR_STRADDLE) do
-        get public_send(surface[:url_method], ri: "jp", tz: "america/new_york")
+        get "/guest/experience", params: { ri: "jp", tz: "america/new_york" }
 
         assert_response :success
         assert_equal "2026", rendered_copyright_year
 
-        get public_send(surface[:url_method], ri: "jp", tz: "asia/tokyo")
+        get "/guest/experience", params: { ri: "jp", tz: "asia/tokyo" }
 
         assert_response :success
         assert_equal "2027", rendered_copyright_year
       end
     end
 
-    test "#{surface[:name]} ignores an unknown tz value rather than failing" do
-      host!(surface[:host])
+    test "#{surface} ignores an unknown tz value rather than failing" do
+      host!(host)
 
       travel_to(NEW_YEAR_STRADDLE) do
-        get public_send(surface[:url_method], ri: "jp", tz: "Invalid/Zone")
+        get "/guest/experience", params: { ri: "jp", tz: "Invalid/Zone" }
 
         follow_redirect! while response.redirect?
 
@@ -62,10 +59,10 @@ class CopyrightYearTimezoneTest < ActionDispatch::IntegrationTest
   end
 
   test "the request time zone does not leak into the next request" do
-    host!(SURFACES.first[:host])
+    host!(SURFACES.fetch("base_app"))
     original = Time.zone.name
 
-    get public_send(SURFACES.first[:url_method], ri: "jp", tz: "america/new_york")
+    get "/guest/experience", params: { ri: "jp", tz: "america/new_york" }
 
     assert_response :success
     assert_equal original, Time.zone.name

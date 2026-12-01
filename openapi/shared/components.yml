@@ -41,10 +41,8 @@ responses:
         schema:
           $ref: "#/schemas/Problem"
 
-  ForeignPreferenceToken:
-    description: >-
-      The request presented a preference access token minted for another host or audience. A request
-      that presents no preference token is not refused.
+  AuthenticationRequired:
+    description: This host requires a valid signed-in Base session.
     content:
       application/problem+json:
         schema:
@@ -83,6 +81,20 @@ responses:
       application/problem+json:
         schema:
           $ref: "#/schemas/Problem"
+
+headers:
+  NoStore:
+    description: The response carries browser- or account-specific settings.
+    schema:
+      type: string
+      enum: [no-store]
+
+securitySchemes:
+  BaseSession:
+    type: apiKey
+    in: cookie
+    name: __Host-rp-session
+    description: A current session issued for this Base host. The browser supplies its own cookie.
 
 schemas:
   Problem:
@@ -150,7 +162,54 @@ schemas:
     properties:
       show_banner:
         type: boolean
-        description: True when the caller has not recorded cookie consent.
+        description: True when this browser has no valid saved choice.
+
+  ConsentFlag:
+    oneOf:
+      - type: boolean
+      - type: integer
+        enum: [0, 1]
+      - type: string
+        enum: ["0", "1", "true", "false", "TRUE", "FALSE", "t", "f", "T", "F"]
+
+  ConsentWrite:
+    type: object
+    oneOf:
+      - required: [consented]
+        properties:
+          consented:
+            $ref: "#/schemas/ConsentFlag"
+      - required: [cookie]
+        not:
+          required: [consented]
+          properties:
+            consented: {}
+        properties:
+          cookie:
+            type: object
+            required: [consented]
+            properties:
+              consented:
+                $ref: "#/schemas/ConsentFlag"
+              functional:
+                $ref: "#/schemas/ConsentFlag"
+              performant:
+                $ref: "#/schemas/ConsentFlag"
+              targetable:
+                $ref: "#/schemas/ConsentFlag"
+
+  ConsentReceipt:
+    type: object
+    required: [cookie]
+    properties:
+      cookie:
+        type: object
+        required: [consented, functional, performant, targetable]
+        properties:
+          consented: { type: boolean }
+          functional: { type: boolean }
+          performant: { type: boolean }
+          targetable: { type: boolean }
 
   ColorTheme:
     type: object
@@ -158,9 +217,34 @@ schemas:
     properties:
       theme:
         type: string
-        description:
-          Stored color-theme code (`li`/`dr`/`sy`) or the canonical option
-          (`light`/`dark`/`system`).
+        description: Saved color theme (light, dark, or system).
+        enum: [li, dr, sy]
+
+  ColorThemeWrite:
+    type: object
+    required: [theme]
+    properties:
+      theme:
+        type: string
+        description: The case-insensitive theme name or its short code.
+        pattern: "^([lL][iI][gG][hH][tT]|[dD][aA][rR][kK]|[sS][yY][sS][tT][eE][mM]|[lL][iI]|[dD][rR]|[sS][yY])$"
+        example: dark
+
+  WebPushSetting:
+    type: object
+    required: [web_push]
+    properties:
+      web_push:
+        type: string
+        enum: [unset, enabled, disabled]
+
+  WebPushWrite:
+    type: object
+    required: [web_push]
+    properties:
+      web_push:
+        type: string
+        enum: [enabled, disabled]
 
   CheckStatus:
     type: object

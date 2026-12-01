@@ -10,6 +10,7 @@ module Tech
       include ::JumpRtReturnVerification
       include ::Session
       include ::PreferenceGlobal
+      include ::DisplaySnapshotCookie
       include ::BrowserRpAuthentication
       include ::BrowserRpUnsafeRequestGuard
       include ::AuthenticationWithdrawalGate
@@ -62,14 +63,12 @@ module Tech
       before_action :verify_jump_return_rt!, if: :jump_return_rt_request?
       before_action :set_current_context
       before_action :reset_flash
-      before_action :set_preferences_cookie
       before_action :resolve_param_context
       before_action :set_region
       before_action :set_current_actor
       before_action :apply_localization_preferences
       before_action :set_locale
       before_action :set_timezone
-      before_action :set_color_theme
       before_action :enforce_verification_if_required
       before_action :enforce_access_policy!
       before_action :enforce_tech_access!, if: :tech_private_action?
@@ -85,6 +84,22 @@ module Tech
       public :browser_rp_client_id, :browser_rp_resource_type
 
       private
+
+      def cookie_context
+        saved = tech_display_snapshot || {}
+        { ri: saved["region"], tz: saved["timezone"] }.compact
+      end
+
+      def resolved_current_preference(_resource)
+        values = DisplaySnapshotResolver.call(snapshot: tech_display_snapshot, query: request.query_parameters)
+        Actor::Preference.new(**values.symbolize_keys.except(:screen))
+      end
+
+      def tech_display_snapshot
+        return @tech_display_snapshot if defined?(@tech_display_snapshot)
+
+        @tech_display_snapshot = read_display_snapshot(realm: :org)
+      end
 
       def tech_private_action?
         self.class.authentication_mode_for(action_name) == :private

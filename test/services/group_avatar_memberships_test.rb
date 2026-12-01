@@ -42,7 +42,7 @@ class GroupAvatarMembershipsTest < ActiveSupport::TestCase
 
       assert_equal "removed", membership.reload.state
       assert_equal 2, membership.position
-      assert_equal context.fetch(:bootstrap).account.public_id, context.fetch(:group).reload.account_public_id
+      assert_equal context.fetch(:bootstrap).account.public_id, context.fetch(:group).reload.persona_public_id
       assert_instance_of AvatarGroupConcreteOwnershipPeriod, context.fetch(:group).current_ownership_period
       assert_instance_of AvatarEnterpriseOwnershipPeriod, context.fetch(:avatar).current_ownership_period
 
@@ -199,7 +199,7 @@ class GroupAvatarMembershipsTest < ActiveSupport::TestCase
     bootstrap = BaseSelectorBootstrapAuthority.call(surface: :app, principal: actor)
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: bootstrap.account.public_id,
+      persona_public_id: bootstrap.account.public_id,
       name: "Authorized Group",
       state: "active",
     )
@@ -216,13 +216,13 @@ class GroupAvatarMembershipsTest < ActiveSupport::TestCase
       actor: actor,
       surface: "app",
       subject_public_id: bootstrap.account.public_id,
-      account_public_id: bootstrap.account.public_id,
+      persona_public_id: bootstrap.account.public_id,
       bootstrap: bootstrap,
     }
   end
 
   def authorization_arguments(context)
-    context.slice(:actor, :surface, :subject_public_id, :account_public_id)
+    context.slice(:actor, :surface, :subject_public_id, :persona_public_id)
   end
 
   def attach_arguments(context)

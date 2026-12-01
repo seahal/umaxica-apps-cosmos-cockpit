@@ -70,7 +70,7 @@ class AvatarOwnershipCutoverOperationTest < ActiveSupport::TestCase
   test "blocks cutover when an existing Group is omitted from the bounded selection" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "cutover-selection-account",
+      persona_public_id: "cutover-selection-account",
       name: "Cutover selection group",
       state: "active",
     )

@@ -56,7 +56,7 @@ class Base::App::SelectorControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal 1, BaseSelectorAuthority.new(surface: :app, principal: @user, session: rp_session)
       .selectable_candidates.length
-    assert_equal candidate.account.public_id, selection.account_public_id
+    assert_equal candidate.account.public_id, selection.persona_public_id
   end
 
   test "freshly provisioned identity is automatically selected when it has one candidate" do
@@ -116,7 +116,7 @@ class Base::App::SelectorControllerTest < ActionDispatch::IntegrationTest
     selection = RpBaseAppSessionSelection.find_by!(rp_session_id: rp_session.id)
 
     assert_equal 1, candidates.size
-    assert_equal candidates.first.dig(:public, :account_public_id), selection.account_public_id
+    assert_equal candidates.first.dig(:public, :persona_public_id), selection.persona_public_id
   end
 
   test "html selector request for an already selected session redirects to switcher" do
@@ -143,7 +143,6 @@ class Base::App::SelectorControllerTest < ActionDispatch::IntegrationTest
         headers: http_headers_3
 
     assert_redirected_to base_app_identity_switcher_path(ri: "jp")
-    assert_not_equal base_app_root_path(ri: "jp"), URI.parse(response.location).request_uri
     assert_equal @external_session_ref, RpBaseAppSession.includes(:op_session_binding).find_by!(
       public_id: @base_browser_rp_session_public_ids.fetch(
         [RpBaseAppSession::CLIENT_ID, @user.public_id, @external_session_ref],
@@ -242,7 +241,7 @@ class Base::App::SelectorControllerTest < ActionDispatch::IntegrationTest
     rp_session = RpBaseAppSession.includes(:op_session_binding).find_by!(public_id: rp_session_id)
     selection = RpBaseAppSessionSelection.find_by!(rp_session_id: rp_session.id)
 
-    assert_equal candidate.fetch(:public).fetch(:account_public_id), selection.account_public_id
+    assert_equal candidate.fetch(:public).fetch(:persona_public_id), selection.persona_public_id
     assert_equal @external_session_ref, RpBaseAppSession.includes(:op_session_binding).find_by!(
       public_id: @base_browser_rp_session_public_ids.fetch(
         [RpBaseAppSession::CLIENT_ID, @user.public_id, @external_session_ref],
@@ -259,7 +258,7 @@ class Base::App::SelectorControllerTest < ActionDispatch::IntegrationTest
           )
         end
       patch base_app_selector_url(host: @host),
-            params: { account_public_id: "invalid" },
+            params: { persona_public_id: "invalid" },
             headers: http_headers_0,
             as: :json
     end

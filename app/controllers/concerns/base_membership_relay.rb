@@ -12,7 +12,7 @@ module BaseMembershipRelay
     @membership_authority ||= MembershipAuthorityClient.new(
       surface: self.class.const_get(:MEMBERSHIP_SURFACE, false),
       rp_session: browser_rp_access_state.rp_session,
-      persona: Actor.selection.account_public_id,
+      persona: Actor.selection.persona_public_id,
     )
   end
 

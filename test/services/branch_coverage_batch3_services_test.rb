@@ -15,11 +15,11 @@ class BranchCoverageBatch3ServicesTest < ActiveSupport::TestCase
 
         def principal = nil
 
-        def accounts = []
+        def personas = []
       end
     error =
       assert_raises(AcmeSelectableContext::InvalidSelection) do
-        klass.new.persist_selection!({ public: { account_public_id: "a" } })
+        klass.new.persist_selection!({ public: { persona_public_id: "a" } })
       end
     assert_equal "session_required", error.message
   end

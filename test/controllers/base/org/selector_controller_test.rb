@@ -31,7 +31,7 @@ class Base::Org::SelectorControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :see_other
     assert_equal base_org_dashboard_path(ri: "jp"), URI(response.location).request_uri
-    assert_equal candidate.account.public_id, rp_selection.fetch(:account_public_id)
+    assert_equal candidate.account.public_id, rp_selection.fetch(:persona_public_id)
     assert_equal @external_session_ref, rp_session.op_session_binding.sid
   end
 
@@ -56,7 +56,7 @@ class Base::Org::SelectorControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "selected", response.parsed_body.fetch("status")
     assert_equal selected.except(:avatar_public_id).stringify_keys, rp_selection.slice(
-      :account_public_id, :organization_public_id, :organization_unit_public_id,
+      :persona_public_id, :organization_public_id, :organization_unit_public_id,
     )
     assert_equal @external_session_ref, rp_session.op_session_binding.sid
   end
@@ -75,7 +75,7 @@ class Base::Org::SelectorControllerTest < ActionDispatch::IntegrationTest
     assert_response :conflict
     assert_equal "already_selected", response.parsed_body.fetch("status")
     assert_equal first.except(:avatar_public_id).stringify_keys, rp_selection.slice(
-      :account_public_id, :organization_public_id, :organization_unit_public_id,
+      :persona_public_id, :organization_public_id, :organization_unit_public_id,
     )
   end
 
@@ -112,7 +112,7 @@ class Base::Org::SelectorControllerTest < ActionDispatch::IntegrationTest
 
   def rp_selection
     RpBaseOrgSessionSelection.find_by!(rp_session_id: rp_session.id).slice(
-      :account_public_id, :organization_public_id, :organization_unit_public_id,
+      :persona_public_id, :organization_public_id, :organization_unit_public_id,
     )
   end
 
@@ -132,7 +132,7 @@ class Base::Org::SelectorControllerTest < ActionDispatch::IntegrationTest
       metadata: {},
       starts_at: Time.current,
     }
-    attributes[config.membership_account_association] = bootstrap.account
+    attributes[config.membership_persona_association] = bootstrap.account
     attributes[config.membership_collective_association] = bootstrap.collective
     attributes[config.membership_unit_association] = unit
     config.membership_class.create!(**attributes)

@@ -31,6 +31,17 @@ class RpFirstMethodEnrollmentTest < ActiveSupport::TestCase
     assert_not complete("totp", result_ref)
     assert_not complete("email", result_ref, browser: SecureRandom.urlsafe_base64(32))
 
+    other_actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    other_session = seed_rp_browser_session(
+      client: OidcClientRegistry.find!("base-app-ww"), actor: @client,
+      sid: SecureRandom.uuid, absolute_expires_at: 1.hour.from_now,
+    )
+
+    assert_no_difference ["ClientEmail.count", "ClientContactAuditOutbox.count"] do
+      assert_not complete("email", result_ref, actor: other_actor)
+      assert_not complete("email", result_ref, session: other_session)
+    end
+
     assert_difference ["ClientEmail.count", "ClientContactAuditOutbox.count"], 1 do
       assert complete("email", result_ref)
       assert complete("email", result_ref)
@@ -53,6 +64,19 @@ class RpFirstMethodEnrollmentTest < ActiveSupport::TestCase
 
     assert_not complete("email", result_ref)
     assert_empty @client.client_emails
+  end
+
+  test "first-method admission rejects a different actor or an unrelated RP session" do
+    other_actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    other_session = seed_rp_browser_session(
+      client: OidcClientRegistry.find!("base-app-ww"), actor: other_actor,
+      sid: SecureRandom.uuid, absolute_expires_at: 1.hour.from_now,
+    )
+
+    assert_no_difference "ClientFirstMethodEnrollment.count" do
+      assert_nil issue("email", actor: other_actor)
+      assert_nil issue("email", session: other_session)
+    end
   end
 
   test "an administrative invalidation after admission prevents later proof" do
@@ -82,6 +106,17 @@ class RpFirstMethodEnrollmentTest < ActiveSupport::TestCase
                 "totp_at" => proof_time, },
     )
 
+    other_actor = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE)
+    other_session = seed_rp_browser_session(
+      client: OidcClientRegistry.find!("base-app-ww"), actor: @client,
+      sid: SecureRandom.uuid, absolute_expires_at: 1.hour.from_now,
+    )
+
+    assert_no_difference "ClientTotpCredential.count" do
+      assert_not complete("totp", result.fetch("result_ref"), actor: other_actor)
+      assert_not complete("totp", result.fetch("result_ref"), session: other_session)
+    end
+
     assert_difference "ClientTotpCredential.count", 1 do
       assert complete("totp", result.fetch("result_ref"))
       assert complete("totp", result.fetch("result_ref"))
@@ -106,8 +141,8 @@ class RpFirstMethodEnrollmentTest < ActiveSupport::TestCase
 
   private
 
-  def issue(method)
-    RpFirstMethodEnrollment.issue(actor: @client, session: @session, method:, browser_binding: @browser)
+  def issue(method, actor: @client, session: @session)
+    RpFirstMethodEnrollment.issue(actor:, session:, method:, browser_binding: @browser)
   end
 
   def admit(reference, method, ceremony: @ceremony)
@@ -129,7 +164,7 @@ class RpFirstMethodEnrollmentTest < ActiveSupport::TestCase
     )
   end
 
-  def complete(method, reference, browser: @browser)
-    RpFirstMethodEnrollment.complete(actor: @client, session: @session, method:, browser_binding: browser, reference:)
+  def complete(method, reference, browser: @browser, actor: @client, session: @session)
+    RpFirstMethodEnrollment.complete(actor:, session:, method:, browser_binding: browser, reference:)
   end
 end

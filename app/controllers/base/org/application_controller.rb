@@ -13,7 +13,6 @@ module Base
       include ::Session
 
       include ::PreferenceGlobal
-      include ::BasePreferenceActorProjection
 
       include ::BrowserRpAuthentication
       include ::BrowserRpUnsafeRequestGuard
@@ -28,6 +27,7 @@ module Base
       include ActionPolicy::Controller
       include ::ActorSupport
       include ::Finisher
+      include ::BaseExperienceContext
       include ::SurfaceChrome
 
       PREFERENCE_WRITE_CONTEXT = {
@@ -82,13 +82,11 @@ module Base
       before_action :verify_jump_return_rt!, if: :jump_return_rt_request?
       before_action :set_current_context
       before_action :reset_flash
-      before_action :set_preferences_cookie
       before_action :resolve_param_context
       before_action :set_region
 
       before_action :enforce_withdrawal_gate!
       before_action :set_current_actor
-      before_action :hydrate_base_preference_actor_state
 
       before_action :enforce_second_passkey_gate!, unless: :unavailable_authenticated_rp_root_feature
       before_action :apply_localization_preferences
@@ -97,6 +95,7 @@ module Base
       before_action :set_color_theme
       before_action :enforce_verification_if_required, unless: :unavailable_authenticated_rp_root_feature
       before_action :enforce_access_policy!
+      after_action :refresh_base_display_snapshot
       before_action :set_current_observability
       prepend_around_action :with_actor_lifecycle
 
@@ -121,6 +120,8 @@ module Base
       end
 
       private
+
+      def experience_realm = :org
 
       def refuse_root_token_feature_in_rp_cell!
         feature = unavailable_authenticated_rp_root_feature

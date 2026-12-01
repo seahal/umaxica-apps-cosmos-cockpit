@@ -5,7 +5,7 @@ require "test_helper"
 class RpBaseOrgSessionAvatarSelectionTest < ActiveSupport::TestCase
   test "accepts a 21-character Avatar public ID for a selected actor context" do
     actor_selection = RpBaseOrgSessionSelection.new(
-      account_public_id: "a" * 21,
+      persona_public_id: "a" * 21,
       organization_public_id: "b" * 21,
       organization_unit_public_id: "c" * 21,
       selected_at: Time.current,
@@ -21,7 +21,7 @@ class RpBaseOrgSessionAvatarSelectionTest < ActiveSupport::TestCase
 
   test "rejects an Avatar public ID longer than its database column" do
     actor_selection = RpBaseOrgSessionSelection.new(
-      account_public_id: "a" * 21,
+      persona_public_id: "a" * 21,
       organization_public_id: "b" * 21,
       organization_unit_public_id: "c" * 21,
       selected_at: Time.current,
@@ -38,7 +38,7 @@ class RpBaseOrgSessionAvatarSelectionTest < ActiveSupport::TestCase
 
   test "rejects a malformed 21-character Avatar public ID" do
     actor_selection = RpBaseOrgSessionSelection.new(
-      account_public_id: "a" * 21,
+      persona_public_id: "a" * 21,
       organization_public_id: "b" * 21,
       organization_unit_public_id: "c" * 21,
       selected_at: Time.current,

@@ -1,6 +1,0 @@
-stateDiagram-v2
-    [*] --> active: consume Access proof and issue
-    active --> signed_out: sign out
-    active --> revoked: recover or terminate withdrawal
-    signed_out --> [*]
-    revoked --> [*]

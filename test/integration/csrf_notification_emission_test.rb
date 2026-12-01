@@ -44,10 +44,10 @@ class CsrfNotificationEmissionTest < ActionDispatch::IntegrationTest
   end
 
   test "a cross-site PATCH is blocked and emits csrf_request_blocked with a usable payload" do
-    prepare_base_preference_entry!
+    prepare_guest_experience_entry!
     events =
       capture_csrf_events do
-        patch_cross_site_preference
+        patch_cross_site_experience
       end
 
     blocked = events.find { |event| event.name == "csrf_request_blocked.action_controller" }
@@ -59,8 +59,8 @@ class CsrfNotificationEmissionTest < ActionDispatch::IntegrationTest
   end
 
   test "the subscriber records a blocked request without logging the request or message" do
-    prepare_base_preference_entry!
-    output = capture_logs { patch_cross_site_preference }
+    prepare_guest_experience_entry!
+    output = capture_logs { patch_cross_site_experience }
 
     assert_match "security.csrf.request_blocked", output,
                  "The subscriber must turn the Rails event into an application log event."
@@ -99,8 +99,8 @@ class CsrfNotificationEmissionTest < ActionDispatch::IntegrationTest
   RESCUE_FROM_LINE_MARKER = "rescue_from handled"
 
   test "a blocked request is recorded once, by the subscriber, with no framework CSRF warning" do
-    prepare_base_preference_entry!
-    output = capture_logs { patch_cross_site_preference }
+    prepare_guest_experience_entry!
+    output = capture_logs { patch_cross_site_experience }
 
     assert_equal 1, output.scan("security.csrf.request_blocked").size,
                  "The blocked request must be recorded exactly once."
@@ -118,17 +118,17 @@ class CsrfNotificationEmissionTest < ActionDispatch::IntegrationTest
 
   private
 
-  def patch_cross_site_preference
+  def patch_cross_site_experience
     with_forgery_protection do
       patch(
-        "/preference/theme",
+        "/guest/experience/theme",
         params: { ri: "jp" },
         headers: { "Origin" => "https://attacker.example", "Sec-Fetch-Site" => "cross-site" },
       )
     end
   end
 
-  def prepare_base_preference_entry!
+  def prepare_guest_experience_entry!
     host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
     https!
   end

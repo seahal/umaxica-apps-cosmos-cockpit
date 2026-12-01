@@ -37,7 +37,7 @@ class CrossSurfaceIsolationTest < ActionDispatch::IntegrationTest
       .fetch(:accounts).fetch(0)
     patch base_app_selector_url(ri: "jp", host: APP_HOST),
           params: {
-            account_public_id: app_candidate.fetch(:public_id),
+            persona_public_id: app_candidate.fetch(:public_id),
             organization_public_id: app_candidate.dig(:organization, :public_id),
             organization_unit_public_id: app_candidate.dig(:organization, :unit_public_id),
             avatar_public_id: app_candidate.dig(:avatar, :public_id),
@@ -60,7 +60,7 @@ class CrossSurfaceIsolationTest < ActionDispatch::IntegrationTest
       .fetch(:accounts).fetch(0)
     patch base_org_selector_url(ri: "jp", host: ORG_HOST),
           params: {
-            account_public_id: org_candidate.fetch(:public_id),
+            persona_public_id: org_candidate.fetch(:public_id),
             organization_public_id: org_candidate.dig(:organization, :public_id),
             organization_unit_public_id: org_candidate.dig(:organization, :unit_public_id),
           },

@@ -31,6 +31,18 @@ Production browser requests use public surface hosts. Development requests may a
 Access-protected tunnel or a private local ingress; host authorization admits only the configured
 current surface hosts for those paths.
 
+For HTTPS browser writes, the origin Rails reconstructs must match the browser `Origin` (scheme,
+host, and port). Preserve the external origin at the proxy and configure `TRUSTED_PROXIES` for the
+proxy's actual TCP peer address. Use an exact address when possible. For a host-native listener
+reached by a proxy through IPv4 loopback, that address is `127.0.0.1/32`. Do not use a broad range
+to make CSRF errors disappear. Restart Rails after changing its boot environment.
+
+A same-origin browser request can still receive HTTP 422 when the proxy makes Rails reconstruct a
+different origin. Check forwarding before changing CSRF configuration. For Base Experience writes,
+also provision the three realm-specific Display Snapshot signing and verification key pairs in the
+development environment. A missing signing key fails separately, after CSRF verification. Keep
+development keys out of version control and separate from test and deployed keys.
+
 ## Trust boundaries
 
 - Cloudflare Access authenticates the operator before the request reaches development tools or

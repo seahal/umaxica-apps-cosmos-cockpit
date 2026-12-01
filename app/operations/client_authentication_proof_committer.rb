@@ -460,7 +460,8 @@ class ClientAuthenticationProofCommitter
       registration_id: answer.registration&.public_id,
       user_handle: nil,
       deadline: nil,
-      authentication_epoch: nil,
+      # A replay must not gain the current epoch after the completed account is revoked.
+      authentication_epoch: (ClientRegistrationAccountCreator::INITIAL_AUTHENTICATION_EPOCH if answer.completion),
     )
   end
   private_class_method :registration_credential!

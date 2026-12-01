@@ -79,7 +79,7 @@ module Base
           title: "Switcher",
           up_link: dashboard_up_link,
           current: current && {
-            account_public_id: current[:account_public_id],
+            persona_public_id: current[:persona_public_id],
             organization_public_id: current[:organization_public_id],
             organization_unit_public_id: current[:organization_unit_public_id],
             avatar_public_id: current[:avatar_public_id],
@@ -91,7 +91,7 @@ module Base
 
       def serialize_candidate(candidate)
         {
-          account_public_id: candidate[:public_id],
+          persona_public_id: candidate[:public_id],
           organization_public_id: candidate.dig(:organization, :public_id),
           avatar_public_id: candidate.dig(:avatar, :public_id),
         }
@@ -101,7 +101,7 @@ module Base
         @switcher_authority ||= AvatarAuthorityClient.new(
           surface: "app",
           rp_session: browser_rp_access_state.rp_session,
-          persona: Actor.selection.account_public_id,
+          persona: Actor.selection.persona_public_id,
           selection: Actor.selection,
         )
       end
@@ -136,10 +136,11 @@ module Base
         # request carries (`ri`, the Turnstile token). Permitting without narrowing would
         # report those as unpermitted, which they are not - they are simply not ours.
         keys = %i(
-          account_public_id organization_public_id organization_unit_public_id
+          organization_public_id organization_unit_public_id
           collective_public_id collective_unit_public_id avatar_public_id
         )
         params.slice(*keys).permit(*keys).to_h.symbolize_keys
+          .merge(persona_public_id: PersonaPublicIdResolver.call(params))
       end
     end
   end

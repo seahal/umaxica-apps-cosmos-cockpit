@@ -26,7 +26,7 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
 
   test "authenticated group reads use Governance Avatar authority without changing group records" do
     group = GroupManagement::Create.call(
-      account_surface: "app", account_public_id: @bootstrap.account.public_id,
+      account_surface: "app", persona_public_id: @bootstrap.account.public_id,
       owner_surface: "app", owner_collective_public_id: @bootstrap.collective.public_id,
       actor: @user, subject_public_id: @bootstrap.account.public_id, name: "Existing",
     )
@@ -57,7 +57,7 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
   test "organization detail links to groups owned by that organization and current account" do
     organization = @bootstrap.collective
     group = GroupManagement::Create.call(
-      account_surface: "app", account_public_id: @bootstrap.account.public_id,
+      account_surface: "app", persona_public_id: @bootstrap.account.public_id,
       owner_surface: "app", owner_collective_public_id: organization.public_id,
       actor: @user, subject_public_id: @bootstrap.account.public_id, name: "Included",
     )
@@ -68,7 +68,7 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
     other_group =
       AvatarGroup.transaction do
         group_from_other_owner = AvatarGroup.create!(
-          account_surface: "app", account_public_id: @bootstrap.account.public_id,
+          account_surface: "app", persona_public_id: @bootstrap.account.public_id,
           name: "Different owner", state: "active",
         )
         AvatarGroupOwnershipPeriodSource.create!(
@@ -133,7 +133,7 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
 
   test "group update and archival without CSRF proof preserve existing data" do
     group = AvatarGroup.create!(
-      account_surface: "app", account_public_id: @bootstrap.account.public_id, name: "Existing", state: "active",
+      account_surface: "app", persona_public_id: @bootstrap.account.public_id, name: "Existing", state: "active",
     )
     original = group.attributes
     ActionController::Base.allow_forgery_protection = true
@@ -152,7 +152,7 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
 
   test "membership writes without CSRF proof are refused without mutation" do
     group = AvatarGroup.create!(
-      account_surface: "app", account_public_id: @bootstrap.account.public_id, name: "Existing", state: "active",
+      account_surface: "app", persona_public_id: @bootstrap.account.public_id, name: "Existing", state: "active",
     )
     membership = GroupAvatarMembership.create!(
       avatar_group: group, avatar: @bootstrap.avatar, role: "member", position: 1, state: "active",
@@ -180,9 +180,9 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "group account-management scope accepts app and org" do
-    assert_predicate AvatarGroup.new(account_surface: "app", account_public_id: "a", name: "App", state: "active"),
+    assert_predicate AvatarGroup.new(account_surface: "app", persona_public_id: "a", name: "App", state: "active"),
                      :valid?
-    assert_predicate AvatarGroup.new(account_surface: "org", account_public_id: "o", name: "Org", state: "active"),
+    assert_predicate AvatarGroup.new(account_surface: "org", persona_public_id: "o", name: "Org", state: "active"),
                      :valid?
   end
 
@@ -197,7 +197,7 @@ class Base::App::GroupsControllerTest < ActionDispatch::IntegrationTest
     selection = BaseSelectorAuthority.select(
       surface: :app, principal: @user, session:,
       params: {
-        account_public_id: @bootstrap.account.public_id,
+        persona_public_id: @bootstrap.account.public_id,
         organization_public_id: @bootstrap.collective.public_id,
         organization_unit_public_id: @bootstrap.unit.public_id,
         avatar_public_id: @bootstrap.avatar.public_id,

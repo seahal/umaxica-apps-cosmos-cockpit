@@ -5,13 +5,13 @@ module GroupAvatarMemberships
   class Detach < ApplicationService
     AuthorizationDenied = AvatarOwnerMembershipLockService::AuthorizationDenied
 
-    def initialize(membership:, actor:, surface:, subject_public_id:, account_public_id:)
+    def initialize(membership:, actor:, surface:, subject_public_id:, persona_public_id:)
       super()
       @membership = membership
       @actor = actor
       @surface = surface.to_s
       @subject_public_id = subject_public_id.to_s
-      @account_public_id = account_public_id.to_s
+      @persona_public_id = persona_public_id.to_s
     end
 
     public
@@ -56,12 +56,12 @@ module GroupAvatarMemberships
 
     private
 
-    attr_reader :membership, :actor, :surface, :subject_public_id, :account_public_id
+    attr_reader :membership, :actor, :surface, :subject_public_id, :persona_public_id
 
     def authorize_group_owner!(group, avatar, observed_group_owner)
-      unless %w(app org).include?(surface) && account_public_id.present? &&
-          account_public_id == subject_public_id && group.account_surface == surface &&
-          group.account_public_id == account_public_id
+      unless %w(app org).include?(surface) && persona_public_id.present? &&
+          persona_public_id == subject_public_id && group.account_surface == surface &&
+          group.persona_public_id == persona_public_id
         raise AuthorizationDenied, "group account scope does not match actor context"
       end
 

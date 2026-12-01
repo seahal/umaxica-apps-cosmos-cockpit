@@ -167,7 +167,7 @@ class BaseSelectorSingleWriteHttpTest < ActionDispatch::IntegrationTest
       metadata: {},
       starts_at: Time.current,
     }
-    attributes[config.membership_account_association] = @bootstrap.account
+    attributes[config.membership_persona_association] = @bootstrap.account
     attributes[config.membership_collective_association] = @bootstrap.collective
     attributes[config.membership_unit_association] = @second_unit
     config.membership_class.create!(**attributes)
@@ -219,13 +219,13 @@ class BaseSelectorSingleWriteHttpTest < ActionDispatch::IntegrationTest
 
   def expected_selection(candidate)
     candidate.fetch(:public).slice(
-      :account_public_id, :organization_public_id, :organization_unit_public_id, :avatar_public_id,
+      :persona_public_id, :organization_public_id, :organization_unit_public_id, :avatar_public_id,
     ).compact.transform_keys(&:to_s)
   end
 
   def persisted_selection
     selection_model.find_by!(rp_session_id: @rp_session.id).attributes.slice(
-      "account_public_id", "organization_public_id", "organization_unit_public_id", "avatar_public_id",
+      "persona_public_id", "organization_public_id", "organization_unit_public_id", "avatar_public_id",
     ).compact
   end
 

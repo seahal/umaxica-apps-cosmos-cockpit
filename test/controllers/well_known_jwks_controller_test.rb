@@ -58,6 +58,14 @@ class WellKnownJwksControllerTest < ActionDispatch::IntegrationTest
       assert_not_includes key.keys, "d"
       assert_not_includes key.keys, "k"
       assert_not_includes key.keys, "pem"
+      realm = namespace.delete_prefix("BASE_").downcase
+      token = DisplaySnapshotCodec.encode({ "theme" => "dark" }, realm:, now: Time.current)
+      header = JitSecurityJwtRegistry.parse_header(token)
+
+      assert_equal key.fetch("kid"), header.fetch("kid")
+      assert_equal "umaxica-display-snapshot+jwt", header.fetch("typ")
+      assert_equal "PS256", header.fetch("alg")
+      assert_empty JitSecurityJwtRegistry.issuers.keys.grep(/\Adisplay_snapshot:/)
     end
   end
 

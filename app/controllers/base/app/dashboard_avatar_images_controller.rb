@@ -13,8 +13,6 @@ module Base
       DEFAULT_IMAGE_PATH = Rails.root.join("app/assets/images/base/default_avatar.png").freeze
       DEFAULT_IMAGE_ETAG = "base-default-avatar-v1"
 
-      skip_before_action :set_preferences_cookie
-
       public
 
       # R5-WU14: the image comes from the Avatar owner; this RP only applies its cache validation.
@@ -23,7 +21,7 @@ module Base
           AvatarAuthorityClient.new(
             surface: "app",
             rp_session: browser_rp_access_state.rp_session,
-            persona: Actor.selection.account_public_id,
+            persona: Actor.selection.persona_public_id,
             selection: Actor.selection,
           ).selected_image
         authorize!(

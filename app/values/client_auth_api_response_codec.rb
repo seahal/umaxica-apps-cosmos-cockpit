@@ -30,7 +30,7 @@ module ClientAuthApiResponseCodec
     ["settings_passkey_candidate", "candidate_received"] => %w(result_ref),
     ["registration_start", "started"] => %w(sub registration_id user_handle deadline),
     ["registration_start", "completed"] => %w(sub registration_id),
-    ["registration_credential", "completed"] => %w(sub registration_id),
+    ["registration_credential", "completed"] => %w(authentication_epoch sub registration_id),
   }.freeze
 
   def encode(operation:, request_id:, issuer:, audience:, result:, attributes: {}, now: Time.current)

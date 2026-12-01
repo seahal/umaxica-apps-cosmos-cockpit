@@ -22,7 +22,6 @@ class BaseAppOidcCallbackTest < ActionDispatch::IntegrationTest
   CLIENT_ID = "base-app-ww"
 
   VisaHost = Data.define(:host)
-  VisaHosts = Data.define(:base_service, :base_corporate, :base_staff, :visa_service, :visa_staff, :tech_staff)
 
   [42, 43, 44, 2_049].each do |length|
     test "the App FAPI callback accepts the code format only at 43 characters, given #{length}" do
@@ -184,14 +183,7 @@ class BaseAppOidcCallbackTest < ActionDispatch::IntegrationTest
 
   def with_visa_service_config
     current_hosts = Rails.configuration.x.boot_config.fetch(:hosts)
-    hosts = VisaHosts.new(
-      base_service: current_hosts.base_service,
-      base_corporate: current_hosts.base_corporate,
-      base_staff: current_hosts.base_staff,
-      tech_staff: current_hosts.tech_staff,
-      visa_service: VisaHost.new("visa.umaxica.app"),
-      visa_staff: current_hosts.visa_staff,
-    )
+    hosts = current_hosts.with(visa_service: VisaHost.new("visa.umaxica.app"))
     boot_config = Rails.configuration.x.boot_config.merge(hosts:)
     Rails.configuration.x.stub(:boot_config, boot_config) { yield }
   end

@@ -48,7 +48,7 @@ class AvatarAuthorityClientOperationsTest < ActiveSupport::TestCase
 
   test "avatar index and member reads preserve selected owner context" do
     selection = Actor::SelectedContext.new(
-      account_public_id: "persona-public-id",
+      persona_public_id: "persona-public-id",
       collective_public_id: "organization-public-id",
       collective_unit_public_id: "unit-public-id",
       avatar_public_id: "avatar-public-id",
@@ -237,7 +237,7 @@ class AvatarAuthorityClientOperationsTest < ActiveSupport::TestCase
 
   test "switcher reads and updates use the organization context" do
     selection = Actor::SelectedContext.new(
-      account_public_id: "operator-public-id",
+      persona_public_id: "operator-public-id",
       collective_public_id: "organization-public-id",
       collective_unit_public_id: "unit-public-id",
       avatar_public_id: "avatar-public-id",

@@ -55,7 +55,7 @@ class AvatarGroupPolicy < ApplicationPolicy
 
     relation.where(
       account_surface: surface,
-      account_public_id: Actor.selection.account_public_id,
+      persona_public_id: Actor.selection.persona_public_id,
       id: owner_group_ids,
     )
   end
@@ -65,12 +65,12 @@ class AvatarGroupPolicy < ApplicationPolicy
     selection = Actor.selection
     record.is_a?(AvatarGroup) &&
       record.account_surface == surface &&
-      record.account_public_id == selection.account_public_id
+      record.persona_public_id == selection.persona_public_id
   end
 
   def selected_owner_permission?(permission)
     selection = Actor.selection
-    return false unless selection.account_public_id.present? && selection.collective_public_id.present?
+    return false unless selection.persona_public_id.present? && selection.collective_public_id.present?
 
     permission_for(surface: group_surface, collective_public_id: selection.collective_public_id, permission: permission)
   end
@@ -95,7 +95,7 @@ class AvatarGroupPolicy < ApplicationPolicy
     AvatarPermissionResolver.call(
       actor: user,
       surface: surface,
-      subject_public_id: Actor.selection.account_public_id,
+      subject_public_id: Actor.selection.persona_public_id,
       owner_collective_public_id: collective_public_id,
       permission: permission,
     )

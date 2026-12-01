@@ -1123,6 +1123,8 @@ ja:
       を設定してください。
   base:
     app:
+      guest:
+        title: ゲストダッシュボード
       credential_lists:
         operation_title: 認証情報の管理
         operation_unavailable: 現在、この操作はご利用いただけません。
@@ -1175,6 +1177,7 @@ ja:
           max_bytes: 名前は UTF-8 で最大 %{count} バイトです。
           max_graphemes: 名前は最大 %{count} 文字です。
       identity:
+        contact_methods: 連絡手法
         log_out_session: このセッションをログアウト
         log_out_other_sessions: ほかの Base App セッションをログアウト
         mfa_challenge: "MFA チャレンジ"
@@ -1183,6 +1186,7 @@ ja:
         mfa_mode_normal: "セキュリティモード：通常"
         mfa_success_sign_out: "追加認証に成功すると、このサイトからログアウトします。"
         rp_sessions_description: "このアカウントでサインイン中の Base App セッションを表示します。"
+        social_connections: ソーシャル連携
         emails:
           registrations:
             edit:
@@ -1237,10 +1241,12 @@ ja:
         groups: グループ
         groups_empty: グループはありません
         membership: メンバーシップ %{id}
+        membership_detail_description: "%{organization}での所属情報です。"
         membership_unavailable: メンバーシップ管理はまだ利用できません。
         memberships: メンバーシップ
         memberships_empty: メンバーシップはありません
         new_membership: メンバーシップの新規作成
+        organization_description: この組織のグループやあなたの所属情報を確認できます。
         telephone_registration: 電話番号の確認登録
       preference:
         currency:
@@ -1877,6 +1883,62 @@ ja:
         update_success: 設定を更新しました
       roots:
         message: 組織用アカウントと各種設定へ進みます。
+    experience_cutover:
+      account_experience: アカウントの表示と言語
+      affinity: 保存された選択
+      affinity_description: このウェブサイトで選択肢の表示順に使われる履歴を消去できます。
+      back: 戻る
+      browser_experience: ブラウザーの表示と言語
+      browser_settings: ブラウザー設定
+      consent: Cookie の設定
+      consent_description: このウェブサイトで使用を許可する任意の Cookie を選択できます。
+      consent_functional: 機能 Cookie
+      consent_necessary: 必須 Cookie
+      consent_performance: パフォーマンス Cookie
+      consent_save_failed: Cookie の設定を保存できませんでした。もう一度お試しください。
+      consent_targeting: ターゲティング Cookie
+      edit_consent: Cookie の設定を編集
+      invalid_choice: 選択可能な項目を選んでください。
+      items:
+        calendar: 日付の形式
+        clock: 時刻の形式
+        currency: 通貨
+        density: 表示密度
+        language: 言語
+        motion: アニメーション
+        pagination: 1ページあたりの表示件数
+        region: 地域
+        screen: 画面
+        theme: テーマ
+        timezone: タイムゾーン
+      japan: 日本
+      notifications: 通知
+      reset: 設定をリセット
+      groups:
+        region: 地域
+        regional_formats: 言語と地域の形式
+        display: 見た目と表示
+        browser: ブラウザー
+        notifications: 通知
+        reset: リセット
+      reset_account_title: アカウントの表示設定をリセット
+      reset_account_description: アカウントの表示と言語を既定値に戻します。ブラウザーの設定は変更しません。
+      reset_affinity_title: 保存された選択をリセット
+      reset_consent_title: Cookie の設定をリセット
+      reset_consent_description:
+        このウェブサイトで保存した Cookie の選択を消去します。許可する任意の Cookie を選び直せます。
+      reset_confirmation: この設定をリセットします。
+      resetting: リセット中…
+      save: 保存
+      signed_in_required: この設定にアクセスするには、サインインしてください。
+      signed_out_required: この設定にアクセスするには、サインアウトしてください。
+      standard_screen: 標準画面
+      submitting: 保存中…
+      united_states: 米国
+      web_push: ウェブプッシュ通知
+      web_push_disabled: 無効
+      web_push_enabled: 有効
+      web_push_unset: 未設定
     shared:
       dashboard:
         description: ログイン済み
@@ -1893,6 +1955,7 @@ ja:
           offline: オフライン
           oidc_discovery: OIDC ディスカバリー
           organization: 組織
+          persona: ペルソナ
           preference: 設定
           root: トップ
           selector: セレクター
@@ -1943,6 +2006,7 @@ ja:
           unknown_device: 不明なデバイス
           unknown_location: 場所を確認できません
         links:
+          experience: 表示と言語
           activities: アクティビティ
           birthdate: 生年月日
           emails: メール
@@ -1984,6 +2048,7 @@ ja:
           promotional: プロモーションメール
           locked: このアドレスの確認後に配信設定を変更できます。
         sections:
+          experience: 表示設定
           account: アカウント
           external_services: 外部サービス
           profile: プロフィール
@@ -2002,9 +2067,9 @@ ja:
           emergency: 緊急アクセス
           empty: 有効なセッションはありません。
           expires_at_description: このセッションはこの時刻に終了します。この期限は延長されません。
+          loading: セッションを読み込んでいます…
           normal: 通常
           revoke: 終了
-          loading: セッションを読み込んでいます…
           title: セッション
           unavailable: セッションを読み込めませんでした。ページを再読み込みしてお試しください。
           unknown_device: 不明なデバイス
@@ -2028,6 +2093,30 @@ ja:
         heading: ロビー
         sign_in: ログイン
         title: ロビー
+    sign_in_completion:
+      account_choice: アカウントの設定
+      adopt_browser_choice: ブラウザーの設定を使う
+      app_selection_title: アバターを選択
+      bootstrap: 最初のペルソナを作成
+      browser_choice: ブラウザーの設定
+      cancel: サインインを取り消す
+      confirmation_description: 選択内容を確認し、サインインを完了してください。
+      confirmation_title: サインインの確認
+      confirm: サインインを完了
+      continue: 続ける
+      empty_selection: 現在選択できる項目はありません。
+      expired: サインインの有効期限が切れました。最初からやり直してください。
+      invalid_review: 設定が変更されました。最新の設定を確認してください。
+      invalid_selection: 選択した項目は利用できなくなりました。選び直してください。
+      keep_account_choice: アカウントの設定を維持
+      org_selection_title: 組織を選択
+      review_description: アカウントで使用する表示設定を選んでください。
+      review_title: 表示設定を確認
+      selection_description: サインイン後に使用する項目を選んでください。
+      selection_label: 選択可能な項目
+      skip_review: 確認をスキップ
+      submitting: 処理中…
+      unavailable: サインインを完了できませんでした。もう一度お試しください。
   billings:
     signed_in_required: ログインが必要です。
   com_document_categories:
@@ -2430,8 +2519,6 @@ ja:
   jump:
     redirector:
       unavailable: このジャンプリンクは利用できません。
-  landing:
-    thin_endpoint: 下の操作を選んで、次の手順へ進みます。
   languages:
     english: English
     japanese: 日本語

@@ -50,8 +50,8 @@ class BaseRouteContractTest < ActionDispatch::IntegrationTest
         method: :get,
       )
 
-      assert_equal "base/app/roots", recognized[:controller]
-      assert_equal "index", recognized[:action]
+      # Home is retired: `/` falls through to the unknown-host catch-all (404).
+      assert_equal "unknown_hosts", recognized[:controller]
 
       recognized = Rails.application.routes.recognize_path(
         "http://#{host}/health",
@@ -192,8 +192,8 @@ class BaseRouteContractTest < ActionDispatch::IntegrationTest
   test "base com route contract" do
     recognized = Rails.application.routes.recognize_path("http://#{BASE_COM_HOST}/", method: :get)
 
-    assert_equal "base/com/roots", recognized[:controller]
-    assert_equal "index", recognized[:action]
+    # Home is retired: `/` falls through to the unknown-host catch-all (404).
+    assert_equal "unknown_hosts", recognized[:controller]
 
     {
       "/health" => "base/com/healths",
@@ -233,8 +233,8 @@ class BaseRouteContractTest < ActionDispatch::IntegrationTest
       method: :get,
     )
 
-    assert_equal "base/org/roots", recognized[:controller]
-    assert_equal "index", recognized[:action]
+    # Home is retired: `/` falls through to the unknown-host catch-all (404).
+    assert_equal "unknown_hosts", recognized[:controller]
 
     recognized = Rails.application.routes.recognize_path(
       "http://#{BASE_ORG_HOST}/health",

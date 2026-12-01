@@ -25,16 +25,18 @@ module Base
       include ::Session
       include ::PreferenceGlobal
       include ::ComAnonymousActorContext
-      include ::BasePreferenceActorProjection
 
       include ::SignErrorResponses
       include ::Finisher
+      include ::BaseExperienceContext
+      include ::SurfaceChrome
 
       AUTHENTICATION_MODE = :deny_all
 
       prepend_before_action :enforce_fqdn_availability!
 
       layout "base/com/inertia"
+      inertia_share chrome: -> { surface_chrome }
 
       allow_browser versions: :modern
 
@@ -50,19 +52,16 @@ module Base
         store: rate_limit_store,
         with: -> { render_rate_limited(retry_after: 60) },
       )
-      before_action :reject_ambiguous_preference_cookies!
       before_action :set_anonymous_context
       before_action :reset_flash
-      before_action :set_preferences_cookie
-      before_action :hydrate_anonymous_preferences
-      before_action :repair_anonymous_display_cookies
-      before_action :hydrate_base_preference_actor_state
       before_action :resolve_param_context
       before_action :set_region
+      before_action :hydrate_anonymous_preferences
       before_action :apply_localization_preferences
       before_action :set_locale
       before_action :set_timezone
       before_action :set_color_theme
+      after_action :refresh_base_display_snapshot
       before_action :set_current_observability
       prepend_around_action :with_anonymous_context_lifecycle
 
@@ -76,121 +75,9 @@ module Base
 
       private
 
-      def set_preferences_cookie
-        super if request.get? || request.head?
-      end
+      def experience_realm = :com
 
-      def cookie_context
-        context = super
-        region = anonymous_com_actor_region
-        region ? context.merge(ri: region) : context
-      end
-
-      def anonymous_com_actor_region
-        return @anonymous_com_actor_region if defined?(@anonymous_com_actor_region)
-        return unless (request.get? || request.head?) && @preference_payload.is_a?(Hash)
-
-        @anonymous_com_actor_region =
-          with_preference_connection(:writing) do
-            ComPreference.transaction do
-              preference = ComPreference.lock.find_by(
-                public_id: @preference_payload.fetch("sub"), status_id: ComPreferenceStatus::ACTIVE,
-              )
-              now = ComPreference.database_now
-              next unless preference&.issuance_active_at?(now: now) && now.to_i < @preference_payload.fetch("exp")
-
-              region = ComPreferenceRegion.find_by(preference_id: preference.id)
-              next unless region
-
-              case region.option_id
-              when ComPreferenceRegionOption::JP then "jp"
-              when ComPreferenceRegionOption::US then "us"
-              else raise PreferenceBase::ResolutionError, "unknown com preference region"
-              end
-            end
-          end
-      rescue ActiveRecord::ActiveRecordError, PreferenceBase::ResolutionError => e
-        Rails.logger.error(JitLogEvent.format("preference.actor_region.read_failed", error_class: e.class.name))
-        @anonymous_com_actor_region = nil
-      end
-
-      def repair_anonymous_display_cookies
-        return unless request.get? || request.head?
-        return unless @preference_payload.is_a?(Hash) && @preferences.is_a?(ComPreference)
-
-        signed = @preference_payload.fetch("preferences")
-        language = cookies[PreferenceIoKeys::Cookies::LANGUAGE]
-        experience = cookies[PreferenceCookieName.anonymous_experience]
-        return if language == signed["language"] &&
-          valid_anonymous_experience_cookie?(experience, signed.except("language"))
-
-        log_invalid_display_cookies(language, experience, signed)
-
-        snapshot = nil
-        expires_at = Time.at(@preference_payload.fetch("exp")).utc
-        with_preference_connection(:writing) do
-          @preferences.with_lock do
-            now = ComPreference.database_now
-            next unless @preferences.issuance_active_at?(now: now)
-            next unless now < expires_at
-
-            snapshot = build_preferences_payload(@preferences)
-            raise PreferenceBase::ResolutionError, "invalid display preference snapshot" unless
-              SecurityJwtPreferenceTokenCodec.valid_display_snapshot?(snapshot)
-          end
-        end
-        return unless snapshot
-
-        cookies[PreferenceIoKeys::Cookies::LANGUAGE] =
-          anonymous_com_cookie_options(expires_at: expires_at, httponly: false).merge(value: snapshot.fetch("language"))
-        cookies[PreferenceCookieName.anonymous_experience] =
-          anonymous_com_cookie_options(expires_at: expires_at, httponly: false)
-            .merge(value: snapshot.except("language").to_json)
-      rescue ActiveRecord::ActiveRecordError, PreferenceBase::ResolutionError => e
-        handle_display_repair_failure(e)
-      end
-
-      def log_invalid_display_cookies(language, experience, signed)
-        invalid_language = language.present? &&
-          !SecurityJwtPreferenceTokenCodec.valid_display_snapshot?(signed.merge("language" => language))
-        invalid_experience = experience.present? &&
-          !valid_anonymous_experience_shape?(experience, signed.fetch("language"))
-        return unless invalid_language || invalid_experience
-
-        Rails.logger.error(JitLogEvent.format("preference.display_cookie.invalid", request_id: request.request_id))
-      end
-
-      def valid_anonymous_experience_shape?(value, language)
-        return false unless value.is_a?(String)
-        return false if value.bytesize > SecurityJwtPreferenceTokenCodec::ANONYMOUS_REALM_TOKEN_MAX_BYTES
-
-        parsed = JSON.parse(value, allow_duplicate_key: false)
-        return false unless parsed.is_a?(Hash) && !parsed.key?("language")
-
-        SecurityJwtPreferenceTokenCodec.valid_display_snapshot?(parsed.merge("language" => language))
-      rescue JSON::ParserError
-        false
-      end
-
-      def handle_display_repair_failure(error)
-        Rails.logger.error(JitLogEvent.format("preference.display_repair.failed", error_class: error.class.name))
-        detach_preference_credential!
-      end
-
-      def reject_ambiguous_preference_cookies!
-        names = [
-          PreferenceCookieName.anonymous_jwt, PreferenceCookieName.anonymous_experience,
-          PreferenceBrowserBinding::COOKIE_NAME, PreferenceIoKeys::Cookies::LANGUAGE,
-        ]
-        cookie_header = request.headers["Cookie"].to_s
-        presented = cookie_header.split(";").map { |part| part.strip.partition("=").first }
-        head :bad_request if names.any? { |name| presented.count(name) > 1 }
-      end
-
-      # Com display cookies are issued only by the explicit preference write boundary.
-      def preference_display_cookie_write_request?
-        false
-      end
+      def chrome_banner(_domain) = nil
 
       def require_authenticity_token_for_unsafe_request!
         return unless protect_against_forgery?

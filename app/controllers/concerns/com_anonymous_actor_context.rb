@@ -60,11 +60,7 @@ module ComAnonymousActorContext
   end
 
   def hydrate_anonymous_preferences
-    load_access_token_payload if (request.get? || request.head?) && !@preference_payload.is_a?(Hash)
-    return unless @preference_payload.is_a?(Hash) && @preference_payload["aud"] == "com"
-
-    preference = Actor::Preference.from_jwt(effective_context.stringify_keys)
-    Actor.install_context!(preferences: preference_with_request_overlay(preference))
+    Actor.install_context!(preferences: resolved_current_preference(nil))
   end
 
   # Time.zone is thread-local, so a zone set for one request would otherwise stay on the thread and

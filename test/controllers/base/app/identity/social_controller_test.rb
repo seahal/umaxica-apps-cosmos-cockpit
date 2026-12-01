@@ -355,4 +355,60 @@ class Base::App::Identity::SocialControllerTest < ActionDispatch::IntegrationTes
   ensure
     ActionController::Base.allow_forgery_protection = original_forgery_protection
   end
+
+  test "unlink after step-up requires Turnstile and records one SOCIAL_UNLINKED activity" do
+    binding = ClientExternalIdentity.create!(
+      client: @client, provider: "apple", issuer: "https://appleid.apple.com", subject: "unlink-turnstile-subject",
+      audience: "unlink-turnstile-audience", verification_authority: "verified-ceremony",
+      verified_at: Time.current, state: "account_deleted",
+    )
+    headers = as_user_headers(@client, host: @host, select_available_app_persona: false)
+    Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
+    StepUpEvidenceResolver.stub(:call, Object.new) { get(edit_base_app_identity_social_path("apple", ri: "jp")) }
+
+    assert_response :success
+    assert_equal "execute", inertia_props.dig("form", "turnstile", "mode")
+    path = base_app_identity_social_path("apple", ri: "jp")
+    unlinked =
+      -> {
+        ClientChronicle.where(subject_id: @client.id.to_s, event_id: ClientChronicleEvent::SOCIAL_UNLINKED).count
+      }
+
+    TurnstileVerifierStub.challenge_enabled = true
+    StepUpEvidenceResolver.stub(:call, Object.new) do
+      StepUpEvidenceVerifier.stub(:call, true) do
+        TurnstileVerifierStub.challenge_response = { "success" => false }
+        assert_no_difference [-> { ClientSocialAuditOutbox.count }, unlinked] do
+          delete(path)
+        end
+
+        assert_response :unprocessable_content
+        assert_equal I18n.t("turnstile_error"), inertia_props.fetch("error")
+        assert_nil binding.reload.released_at
+
+        # The operation owns its transactions (covered by base_app_social_unlink_operation_test.rb);
+        # here only its outcome matters: the activity is written for :unlinked and for nothing else.
+        TurnstileVerifierStub.challenge_response = { "success" => true }
+
+        BaseAppSocialUnlinkOperation.stub(:call, :blocked) do
+          assert_no_difference unlinked do
+            delete(path)
+          end
+        end
+
+        assert_response :unprocessable_content
+
+        BaseAppSocialUnlinkOperation.stub(:call, :unlinked) do
+          assert_difference unlinked, 1 do
+            delete(path)
+          end
+        end
+
+        assert_response :see_other
+      end
+    end
+  ensure
+    TurnstileVerifierStub.challenge_enabled = false
+    TurnstileVerifierStub.challenge_response = nil
+  end
 end

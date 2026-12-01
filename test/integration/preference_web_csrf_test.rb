@@ -10,21 +10,21 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
 
     patch(
-      base_app_api_v0_preferences_theme_path, params: { theme: "dark" },
-                                              headers: {
-                                                "Accept" => "application/json",
-                                                "Sec-Fetch-Site" => "cross-site",
-                                              }, as: :json,
+      base_app_api_v0_guest_experience_theme_path, params: { theme: "dark" },
+                                                   headers: {
+                                                     "Accept" => "application/json",
+                                                     "Sec-Fetch-Site" => "cross-site",
+                                                   }, as: :json,
     )
 
     assert_response :forbidden
 
     patch(
-      base_app_api_v0_preferences_cookie_path, params: { consented: true },
-                                               headers: {
-                                                 "Accept" => "application/json",
-                                                 "Sec-Fetch-Site" => "cross-site",
-                                               }, as: :json,
+      base_app_api_v0_browser_consent_path, params: { consented: true },
+                                            headers: {
+                                              "Accept" => "application/json",
+                                              "Sec-Fetch-Site" => "cross-site",
+                                            }, as: :json,
     )
 
     assert_response :forbidden
@@ -42,21 +42,21 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     host!(ENV.fetch("PUBLIC_BASE_CORPORATE_URL"))
 
     patch(
-      base_com_api_v0_preferences_theme_path, params: { theme: "dark" },
-                                              headers: {
-                                                "Accept" => "application/json",
-                                                "Sec-Fetch-Site" => "cross-site",
-                                              }, as: :json,
+      base_com_api_v0_guest_experience_theme_path, params: { theme: "dark" },
+                                                   headers: {
+                                                     "Accept" => "application/json",
+                                                     "Sec-Fetch-Site" => "cross-site",
+                                                   }, as: :json,
     )
 
     assert_response :forbidden
 
     patch(
-      base_com_api_v0_preferences_cookie_path, params: { consented: true },
-                                               headers: {
-                                                 "Accept" => "application/json",
-                                                 "Sec-Fetch-Site" => "cross-site",
-                                               }, as: :json,
+      base_com_api_v0_browser_consent_path, params: { consented: true },
+                                            headers: {
+                                              "Accept" => "application/json",
+                                              "Sec-Fetch-Site" => "cross-site",
+                                            }, as: :json,
     )
 
     assert_response :forbidden
@@ -74,21 +74,21 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     host!(ENV.fetch("PUBLIC_BASE_STAFF_URL"))
 
     patch(
-      base_org_api_v0_preferences_theme_path, params: { theme: "dark" },
-                                              headers: {
-                                                "Accept" => "application/json",
-                                                "Sec-Fetch-Site" => "cross-site",
-                                              }, as: :json,
+      base_org_api_v0_guest_experience_theme_path, params: { theme: "dark" },
+                                                   headers: {
+                                                     "Accept" => "application/json",
+                                                     "Sec-Fetch-Site" => "cross-site",
+                                                   }, as: :json,
     )
 
     assert_response :forbidden
 
     patch(
-      base_org_api_v0_preferences_cookie_path, params: { consented: true },
-                                               headers: {
-                                                 "Accept" => "application/json",
-                                                 "Sec-Fetch-Site" => "cross-site",
-                                               }, as: :json,
+      base_org_api_v0_browser_consent_path, params: { consented: true },
+                                            headers: {
+                                              "Accept" => "application/json",
+                                              "Sec-Fetch-Site" => "cross-site",
+                                            }, as: :json,
     )
 
     assert_response :forbidden
@@ -104,9 +104,9 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = true
 
     endpoints = [
-      [ENV.fetch("PUBLIC_BASE_SERVICE_URL"), base_app_api_v0_preferences_theme_path],
-      [ENV.fetch("PUBLIC_BASE_CORPORATE_URL"), base_com_api_v0_preferences_theme_path],
-      [ENV.fetch("PUBLIC_BASE_STAFF_URL"), base_org_api_v0_preferences_theme_path],
+      [ENV.fetch("PUBLIC_BASE_SERVICE_URL"), base_app_api_v0_guest_experience_theme_path],
+      [ENV.fetch("PUBLIC_BASE_CORPORATE_URL"), base_com_api_v0_guest_experience_theme_path],
+      [ENV.fetch("PUBLIC_BASE_STAFF_URL"), base_org_api_v0_guest_experience_theme_path],
     ]
 
     endpoints.each do |host, path|
@@ -136,9 +136,9 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = true
 
     [
-      [ENV.fetch("PUBLIC_BASE_SERVICE_URL"), base_app_api_v0_preferences_theme_path],
-      [ENV.fetch("PUBLIC_BASE_CORPORATE_URL"), base_com_api_v0_preferences_theme_path],
-      [ENV.fetch("PUBLIC_BASE_STAFF_URL"), base_org_api_v0_preferences_theme_path],
+      [ENV.fetch("PUBLIC_BASE_SERVICE_URL"), base_app_api_v0_guest_experience_theme_path],
+      [ENV.fetch("PUBLIC_BASE_CORPORATE_URL"), base_com_api_v0_guest_experience_theme_path],
+      [ENV.fetch("PUBLIC_BASE_STAFF_URL"), base_org_api_v0_guest_experience_theme_path],
     ].each do |host, path|
       host!(host)
       patch(
@@ -166,9 +166,9 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = true
 
     [
-      [ENV.fetch("PUBLIC_BASE_SERVICE_URL"), base_app_api_v0_preferences_theme_path],
-      [ENV.fetch("PUBLIC_BASE_CORPORATE_URL"), base_com_api_v0_preferences_theme_path],
-      [ENV.fetch("PUBLIC_BASE_STAFF_URL"), base_org_api_v0_preferences_theme_path],
+      [ENV.fetch("PUBLIC_BASE_SERVICE_URL"), base_app_api_v0_guest_experience_theme_path],
+      [ENV.fetch("PUBLIC_BASE_CORPORATE_URL"), base_com_api_v0_guest_experience_theme_path],
+      [ENV.fetch("PUBLIC_BASE_STAFF_URL"), base_org_api_v0_guest_experience_theme_path],
     ].each do |host, path|
       host!(host)
       patch(
@@ -198,7 +198,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     host!(host)
 
     patch(
-      base_app_api_v0_preferences_theme_path,
+      base_app_api_v0_guest_experience_theme_path,
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -233,7 +233,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
       "https://#{host}:444",
     ].each do |origin|
       patch(
-        base_app_api_v0_preferences_theme_path,
+        base_app_api_v0_guest_experience_theme_path,
         params: { theme: "dark" },
         headers: {
           "Accept" => "application/json",
@@ -261,7 +261,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     host!(host)
 
     patch(
-      base_app_api_v0_preferences_theme_path,
+      base_app_api_v0_guest_experience_theme_path,
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -288,7 +288,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     https!
 
     # The anonymous Preference page establishes the browser's Rails CSRF session.
-    get(base_app_preference_path(ri: "jp"), headers: { "Accept" => "text/html" })
+    get(base_app_guest_experience_path(ri: "jp"), headers: { "Accept" => "text/html" })
 
     assert_response :success
     token = response.body[/name="csrf-token" content="([^"]+)"/, 1]
@@ -297,7 +297,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     assert_predicate token, :present?
 
     patch(
-      base_app_api_v0_preferences_theme_path(ri: "jp"),
+      base_app_api_v0_guest_experience_theme_path(ri: "jp"),
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -311,7 +311,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     patch(
-      base_app_api_v0_preferences_theme_path(ri: "jp"),
+      base_app_api_v0_guest_experience_theme_path(ri: "jp"),
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -340,7 +340,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     host!(host)
 
     patch(
-      base_app_api_v0_preferences_theme_path,
+      base_app_api_v0_guest_experience_theme_path,
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -369,7 +369,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     https!
 
     # The anonymous Preference page establishes the browser's Rails CSRF session.
-    get(base_app_preference_path(ri: "jp"), headers: { "Accept" => "text/html" })
+    get(base_app_guest_experience_path(ri: "jp"), headers: { "Accept" => "text/html" })
 
     assert_response :success
     token = response.body[/name="csrf-token" content="([^"]+)"/, 1]
@@ -378,7 +378,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     assert_predicate token, :present?
 
     patch(
-      base_app_api_v0_preferences_theme_path(ri: "jp"),
+      base_app_api_v0_guest_experience_theme_path(ri: "jp"),
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -396,7 +396,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     second_session.host!(host)
     second_session.https!
     second_session.patch(
-      base_app_api_v0_preferences_theme_path(ri: "jp"),
+      base_app_api_v0_guest_experience_theme_path(ri: "jp"),
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -410,7 +410,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     assert_equal 403, second_session.response.status
 
     patch(
-      base_app_api_v0_preferences_theme_path(ri: "jp"),
+      base_app_api_v0_guest_experience_theme_path(ri: "jp"),
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",
@@ -425,7 +425,7 @@ class PreferenceWebCsrfTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
 
     patch(
-      base_app_api_v0_preferences_theme_path(ri: "jp"),
+      base_app_api_v0_guest_experience_theme_path(ri: "jp"),
       params: { theme: "dark" },
       headers: {
         "Accept" => "application/json",

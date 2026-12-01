@@ -39,17 +39,12 @@ class BaseRpEntrypointsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "Base roots render their control-plane homes" do
-    host! BASE_APP_HOST
-    get "/", params: { ri: "jp" }
+  test "Base App and Base Org have no Home page" do
+    [BASE_APP_HOST, BASE_ORG_HOST].each do |host|
+      host! host
+      get "/", params: { ri: "jp" }
 
-    assert_response :success
-    assert_equal "base/app/roots/index", inertia_component
-
-    host! BASE_ORG_HOST
-    get "/", params: { ri: "jp" }
-
-    assert_response :success
-    assert_equal "base/org/roots/index", inertia_component
+      assert_response :not_found, host
+    end
   end
 end

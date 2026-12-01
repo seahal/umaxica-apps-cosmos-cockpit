@@ -3664,6 +3664,82 @@ ALTER SEQUENCE public.operators_id_seq OWNED BY public.operators.id;
 
 
 --
+-- Name: org_account_experiences; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.org_account_experiences (
+    id bigint NOT NULL,
+    actor_id bigint NOT NULL,
+    explicit_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT account_explicit_values_object CHECK ((jsonb_typeof(explicit_values) = 'object'::text))
+);
+ALTER TABLE ONLY public.org_account_experiences ALTER COLUMN id SET (pg_attver=15043011208);
+ALTER TABLE ONLY public.org_account_experiences ALTER COLUMN actor_id SET (pg_attver=15043011208);
+ALTER TABLE ONLY public.org_account_experiences ALTER COLUMN explicit_values SET (pg_attver=15043011208);
+ALTER TABLE ONLY public.org_account_experiences ALTER COLUMN created_at SET (pg_attver=15043011208);
+ALTER TABLE ONLY public.org_account_experiences ALTER COLUMN updated_at SET (pg_attver=15043011208);
+
+
+--
+-- Name: org_account_experiences_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.org_account_experiences_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: org_account_experiences_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.org_account_experiences_id_seq OWNED BY public.org_account_experiences.id;
+
+
+--
+-- Name: org_account_notifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.org_account_notifications (
+    id bigint NOT NULL,
+    actor_id bigint NOT NULL,
+    web_push_state character varying DEFAULT 'unset'::character varying NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT account_web_push_state CHECK (((web_push_state)::text = ANY ((ARRAY['unset'::character varying, 'enabled'::character varying, 'disabled'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.org_account_notifications ALTER COLUMN id SET (pg_attver=15043045784);
+ALTER TABLE ONLY public.org_account_notifications ALTER COLUMN actor_id SET (pg_attver=15043045784);
+ALTER TABLE ONLY public.org_account_notifications ALTER COLUMN web_push_state SET (pg_attver=15043045784);
+ALTER TABLE ONLY public.org_account_notifications ALTER COLUMN created_at SET (pg_attver=15043045784);
+ALTER TABLE ONLY public.org_account_notifications ALTER COLUMN updated_at SET (pg_attver=15043045784);
+
+
+--
+-- Name: org_account_notifications_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.org_account_notifications_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: org_account_notifications_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.org_account_notifications_id_seq OWNED BY public.org_account_notifications.id;
+
+
+--
 -- Name: org_enforcement_appeals; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5207,6 +5283,20 @@ ALTER TABLE ONLY public.operators ALTER COLUMN id SET DEFAULT nextval('public.op
 
 
 --
+-- Name: org_account_experiences id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.org_account_experiences ALTER COLUMN id SET DEFAULT nextval('public.org_account_experiences_id_seq'::regclass);
+
+
+--
+-- Name: org_account_notifications id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.org_account_notifications ALTER COLUMN id SET DEFAULT nextval('public.org_account_notifications_id_seq'::regclass);
+
+
+--
 -- Name: org_enforcement_appeals id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -6064,6 +6154,22 @@ ALTER TABLE ONLY public.operator_workspace_accounts
 
 ALTER TABLE ONLY public.operators
     ADD CONSTRAINT operators_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: org_account_experiences org_account_experiences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.org_account_experiences
+    ADD CONSTRAINT org_account_experiences_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: org_account_notifications org_account_notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.org_account_notifications
+    ADD CONSTRAINT org_account_notifications_pkey PRIMARY KEY (id);
 
 
 --
@@ -7468,6 +7574,20 @@ CREATE INDEX index_operators_on_withdrawn_at ON public.operators USING btree (wi
 
 
 --
+-- Name: index_org_account_experiences_on_actor_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_org_account_experiences_on_actor_id ON public.org_account_experiences USING btree (actor_id);
+
+
+--
+-- Name: index_org_account_notifications_on_actor_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_org_account_notifications_on_actor_id ON public.org_account_notifications USING btree (actor_id);
+
+
+--
 -- Name: index_org_enforcement_appeals_on_org_enforcement_case_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -8389,6 +8509,14 @@ ALTER TABLE ONLY public.agent_delegation_grants
 
 
 --
+-- Name: org_account_notifications fk_rails_a8e5e552b6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.org_account_notifications
+    ADD CONSTRAINT fk_rails_a8e5e552b6 FOREIGN KEY (actor_id) REFERENCES public.operators(id);
+
+
+--
 -- Name: operator_preference_densities fk_rails_aa06cb648f; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8506,6 +8634,14 @@ ALTER TABLE ONLY public.staff_operators
 
 ALTER TABLE ONLY public.operator_emails
     ADD CONSTRAINT fk_rails_cceb4b91db FOREIGN KEY (staff_id) REFERENCES public.operators(id);
+
+
+--
+-- Name: org_account_experiences fk_rails_cd52176c3b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.org_account_experiences
+    ADD CONSTRAINT fk_rails_cd52176c3b FOREIGN KEY (actor_id) REFERENCES public.operators(id);
 
 
 --
@@ -8764,6 +8900,7 @@ CREATE UNIQUE INDEX idx_operator_passkey_credential_records_digest
     ON public.operator_passkey_credential_records USING btree (credential_record_digest);
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261129235004'),
 ('20261119094600'),
 ('20261119094500'),
 ('20261112122411'),

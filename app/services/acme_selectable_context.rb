@@ -4,7 +4,7 @@
 # Shared selectable-context resolution for the Acme surfaces.
 #
 # Both the login-time selector (BaseSelectorAuthority) and the post-login switcher
-# (BaseSwitcherAuthority) need the same notion of "which account / organization / avatar
+# (BaseSwitcherAuthority) need the same notion of "which persona / organization / avatar
 # combinations is this principal actually allowed to act as", and the same atomic
 # persistence of a chosen combination onto the session token. This module is the single
 # source of truth for that candidate resolution and persistence so the two authorities can
@@ -20,18 +20,18 @@ module AcmeSelectableContext
 
   public
 
-  # Every (account, collective, unit, avatar) combination the principal may act as. For
+  # Every (persona, collective, unit, avatar) combination the principal may act as. For
   # optional and unsupported Avatar modes the nil slot is explicit. Avatar candidates require
   # current ownership by the membership's collective and surface-specific avatar.view permission.
   def selectable_candidates
-    accounts.flat_map do |account|
-      account.current_memberships.flat_map do |membership|
+    personas.flat_map do |persona|
+      persona.current_memberships.flat_map do |membership|
         next [] unless membership.active?
 
         collective = membership.collective
         unit = membership.collective_unit
-        avatars_for(account: account, collective: collective).map do |avatar|
-          candidate(account: account, collective: collective, unit: unit, avatar: avatar)
+        avatars_for(persona: persona, collective: collective).map do |avatar|
+          candidate(persona: persona, collective: collective, unit: unit, avatar: avatar)
         end
       end
     end
@@ -41,7 +41,7 @@ module AcmeSelectableContext
   # a real candidate for this principal (cross-user, inconsistent, or avatar mismatch).
   def candidate_for_public_ids(params)
     normalized = {
-      account_public_id: params[:account_public_id].presence,
+      persona_public_id: PersonaPublicIdResolver.call(params.compact).presence,
       organization_public_id: params[:organization_public_id].presence || params[:collective_public_id].presence,
       organization_unit_public_id: params[:organization_unit_public_id].presence ||
         params[:collective_unit_public_id].presence,
@@ -50,7 +50,7 @@ module AcmeSelectableContext
 
     selectable_candidates.find do |candidate|
       public_ids = candidate.fetch(:public)
-      public_ids[:account_public_id] == normalized[:account_public_id] &&
+      public_ids[:persona_public_id] == normalized[:persona_public_id] &&
         public_ids[:organization_public_id] == normalized[:organization_public_id] &&
         public_ids[:organization_unit_public_id] == normalized[:organization_unit_public_id] &&
         public_ids[:avatar_public_id].to_s == normalized[:avatar_public_id].to_s
@@ -77,7 +77,7 @@ module AcmeSelectableContext
         raise InvalidSelection, "invalid_selection" unless candidate_still_authorized?(public_ids)
 
         attributes = {
-          account_public_id: public_ids.fetch(:account_public_id),
+          persona_public_id: public_ids.fetch(:persona_public_id),
           organization_public_id: public_ids.fetch(:organization_public_id),
           organization_unit_public_id: public_ids.fetch(:organization_unit_public_id),
           avatar_public_id: public_ids.fetch(:avatar_public_id),
@@ -102,7 +102,7 @@ module AcmeSelectableContext
         raise InvalidSelection, "invalid_selection" unless candidate_still_authorized?(public_ids)
 
         attributes = {
-          account_public_id: public_ids.fetch(:account_public_id),
+          persona_public_id: public_ids.fetch(:persona_public_id),
           organization_public_id: public_ids.fetch(:organization_public_id),
           organization_unit_public_id: public_ids.fetch(:organization_unit_public_id),
         }
@@ -134,7 +134,7 @@ module AcmeSelectableContext
     candidates.map do |candidate|
       public_ids = candidate.fetch(:public)
       {
-        public_id: public_ids[:account_public_id],
+        public_id: public_ids[:persona_public_id],
         organization: {
           public_id: public_ids[:organization_public_id],
           unit_public_id: public_ids[:organization_unit_public_id],
@@ -163,14 +163,14 @@ module AcmeSelectableContext
     end
   end
 
-  def accounts
-    config.account_class
-      .joins(config.account_identity_association)
+  def personas
+    config.persona_class
+      .joins(config.persona_identity_association)
       .where(config.identity_class.table_name => { source_record_id: principal.id })
       .order(:created_at, :id)
   end
 
-  def avatars_for(account:, collective:)
+  def avatars_for(persona:, collective:)
     return [nil] if config.avatar_mode == :none
     unless %i(required optional).include?(config.avatar_mode)
       raise ArgumentError, "unsupported Avatar mode: #{config.avatar_mode.inspect}"
@@ -179,7 +179,7 @@ module AcmeSelectableContext
     authorized = AvatarPermissionResolver.call(
       actor: principal,
       surface: config.surface,
-      subject_public_id: account.public_id,
+      subject_public_id: persona.public_id,
       owner_collective_public_id: collective.public_id,
       permission: "avatar.view",
     )
@@ -205,14 +205,14 @@ module AcmeSelectableContext
     end
   end
 
-  def candidate(account:, collective:, unit:, avatar:)
+  def candidate(persona:, collective:, unit:, avatar:)
     {
-      account: account,
+      persona: persona,
       collective: collective,
       unit: unit,
       avatar: avatar,
       public: {
-        account_public_id: account.public_id,
+        persona_public_id: persona.public_id,
         organization_public_id: collective.public_id,
         organization_unit_public_id: unit.public_id,
         avatar_public_id: avatar&.public_id,
@@ -221,13 +221,13 @@ module AcmeSelectableContext
   end
 
   def candidate_still_authorized?(public_ids)
-    account = nil
-    connection_owner(config.account_class).connected_to(role: :writing) do
-      account = config.account_class.lock.find_by(public_id: public_ids[:account_public_id])
+    persona = nil
+    connection_owner(config.persona_class).connected_to(role: :writing) do
+      persona = config.persona_class.lock.find_by(public_id: public_ids[:persona_public_id])
     end
-    return false unless account
+    return false unless persona
 
-    membership = locked_candidate_membership(account, public_ids)
+    membership = locked_candidate_membership(persona, public_ids)
     return false unless membership
     return true if config.avatar_mode == :none
     return true if config.avatar_mode == :optional && public_ids[:avatar_public_id].blank?
@@ -236,7 +236,7 @@ module AcmeSelectableContext
     authorized = AvatarPermissionResolver.call(
       actor: principal,
       surface: config.surface,
-      subject_public_id: public_ids[:account_public_id],
+      subject_public_id: public_ids[:persona_public_id],
       owner_collective_public_id: public_ids[:organization_public_id],
       permission: "avatar.view",
     )
@@ -258,11 +258,11 @@ module AcmeSelectableContext
     end
   end
 
-  def locked_candidate_membership(account, public_ids)
+  def locked_candidate_membership(persona, public_ids)
     membership = nil
     connection_owner(config.membership_class).connected_to(role: :writing) do
       membership =
-        account.current_memberships.lock.find do |candidate_membership|
+        persona.current_memberships.lock.find do |candidate_membership|
           candidate_membership.active? &&
             candidate_membership.collective.public_id == public_ids[:organization_public_id] &&
             candidate_membership.collective_unit.public_id == public_ids[:organization_unit_public_id]

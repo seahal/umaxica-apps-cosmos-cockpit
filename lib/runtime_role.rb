@@ -77,7 +77,7 @@ module RuntimeRole
 
   # Governance serves public verification metadata through its local RP boundary.
   BASE_METADATA_PREFIXES = %w(well_known).freeze
-  BASE_APP_RP_PATHS = %w(api/v0/client_authentication_proofs sessions).freeze
+  BASE_APP_RP_PATHS = %w(api/v0/client_authentication_proofs guests personas sessions).freeze
 
   # Authenticated Base app and org controllers use their own RP session boundaries.
   BASE_RP_PREFIXES = %w(
@@ -87,6 +87,7 @@ module RuntimeRole
     identity identities verification verifications secrets secret_issuances secret_presentations
     selectors welcomes actor_support api/v0/identity api/v0/membership
   ).freeze
+  BASE_BROWSER_SETTINGS_PREFIXES = %w(browsers browser guest api/v0/browser api/v0/guest).freeze
   BASE_RP_PROTOCOL_PREFIXES = %w(sign sign_outs oidc).freeze
 
   BASE_ANY_PREFIXES = %w(
@@ -117,10 +118,8 @@ module RuntimeRole
   end
 
   def base_route_owner(realm, rest)
-    return ANY_ROLE if realm == "com" && rest == "roots"
-    if realm == "app" && (rest.start_with?("registration/") || BASE_APP_RP_PATHS.include?(rest))
-      return "rp-base-app-ww"
-    end
+    special_owner = base_special_route_owner(realm, rest)
+    return special_owner if special_owner
 
     matches = ->(prefix) { rest == prefix || rest.start_with?("#{prefix}/") }
     BASE_DOMAIN_PREFIXES.each { |prefix, role| return role if matches.call(prefix) }
@@ -131,6 +130,19 @@ module RuntimeRole
 
     raise UnownedRoute, "no runtime role owns base/#{realm}/#{rest}"
   end
+
+  def base_special_route_owner(realm, rest)
+    return ANY_ROLE if realm == "com" && rest == "roots"
+    if realm == "app" && (rest.start_with?("registration/") || BASE_APP_RP_PATHS.include?(rest))
+      return "rp-base-app-ww"
+    end
+
+    return unless BASE_BROWSER_SETTINGS_PREFIXES.any? { |prefix| rest == prefix || rest.start_with?("#{prefix}/") }
+    return ANY_ROLE if realm == "com"
+
+    "rp-base-#{realm}-ww" if %w(app org).include?(realm)
+  end
+  private_class_method :base_special_route_owner
 
   # True when this process may serve the controller; the shared transitional role serves all. An
   # RP cell whose browser admission is closed serves only CLOSED_CELL_PATHS.

@@ -313,7 +313,7 @@ class BaseFapiBrowserEntryTest < ActionDispatch::IntegrationTest
           )
           redemption
         end
-      headers = { "Cookie" => "__Host-rp_login_slot=#{handle}" }
+      headers = { "Cookie" => "__Host-rp_login_slot=#{handle}; __Secure-display-snapshot=previous-projection" }
       other_session_model = (realm == :app) ? RpBaseOrgSession : RpBaseAppSession
       other_session_count = other_session_model.count
 
@@ -325,7 +325,10 @@ class BaseFapiBrowserEntryTest < ActionDispatch::IntegrationTest
         assert_response :see_other
         assert_equal "/sign/interruption", URI(response.location).path
         assert_equal "pending", attempt.reload.status
-        assert_not_includes response.headers["Set-Cookie"].to_s, OidcRpBrowserCredentialContract::SESSION_COOKIE
+        assert_no_match(
+          Regexp.union(OidcRpBrowserCredentialContract::SESSION_COOKIE, "__Secure-display-snapshot="),
+          response.headers["Set-Cookie"].to_s,
+        )
         visa.stub(:redeem, redeem) do
           status_requests = []
           unavailable_status =
@@ -368,8 +371,13 @@ class BaseFapiBrowserEntryTest < ActionDispatch::IntegrationTest
       end
 
       assert_equal subject, binding.identity_binding.subject
-      assert_includes response.headers["Set-Cookie"].to_s,
-                      "#{OidcRpBrowserCredentialContract::SESSION_COOKIE}=#{rp_session.public_id}"
+      expected_cookies = [
+        "#{OidcRpBrowserCredentialContract::SESSION_COOKIE}=#{rp_session.public_id}",
+        "__Secure-display-snapshot=;",
+      ]
+
+      assert expected_cookies.all? { |entry| response.headers["Set-Cookie"].to_s.include?(entry) },
+             "callback must install the RP session and clear the former display snapshot"
       assert_mock lookup
       assert_equal token, rp_session.logout_id_token_hint
       refresh_class = (realm == :app) ? RpBaseAppSessionRefreshToken : RpBaseOrgSessionRefreshToken

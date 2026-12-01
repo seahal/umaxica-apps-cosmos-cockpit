@@ -120,8 +120,8 @@ describe("SelfServiceShell", () => {
 
 describe("EntityList", () => {
   const entries = [
-    { public_id: "acc_1", label: "acc_1", href: "/accounts/acc_1?ri=jp" },
-    { public_id: "acc_2", label: "acc_2", href: "/accounts/acc_2?ri=jp" },
+    { public_id: "persona_1", label: "persona_1", href: "/personas/persona_1?ri=jp" },
+    { public_id: "persona_2", label: "persona_2", href: "/personas/persona_2?ri=jp" },
   ];
 
   it("lists every entry with the href the server generated", () => {
@@ -135,8 +135,8 @@ describe("EntityList", () => {
     );
 
     expect(html).toMatch(/<h1[^>]*>Accounts<\/h1>/u);
-    expect(html).toContain('href="/accounts/acc_1?ri=jp"');
-    expect(html).toContain("acc_2");
+    expect(html).toContain('href="/personas/persona_1?ri=jp"');
+    expect(html).toContain("persona_2");
     expect(html).not.toContain("None available");
   });
 
@@ -244,7 +244,7 @@ describe("BillingsIndex", () => {
 
 describe("SwitcherShow", () => {
   const candidates = [
-    { account_public_id: "acc_1", organization_public_id: "org_1", avatar_public_id: "av_1" },
+    { persona_public_id: "persona_1", organization_public_id: "org_1", avatar_public_id: "av_1" },
   ];
 
   it("renders the current context, the candidates and a rejection", () => {
@@ -252,7 +252,7 @@ describe("SwitcherShow", () => {
       <SwitcherShow
         title="Switcher"
         current={{
-          account_public_id: "acc_1",
+          persona_public_id: "persona_1",
           organization_public_id: "org_1",
           organization_unit_public_id: "unit_1",
           avatar_public_id: "av_1",

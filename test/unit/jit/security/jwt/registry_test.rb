@@ -45,7 +45,7 @@ module Jit
           end
         end
 
-        test "all first-party issuers publish and use the one repository signing keyset" do
+        test "ordinary first-party issuers publish and use the repository signing keyset" do
           with_registry_inputs do
             issuers = JitSecurityJwtRegistry.reload!
             shared = issuers.fetch("auth")

@@ -2,14 +2,7 @@
 # frozen_string_literal: true
 
 class AuthMethodGuard
-  VERIFIED_EMAIL_STATUSES = [
-    ClientEmailStatus::VERIFIED,
-    ClientEmailStatus::VERIFIED_WITH_SIGN_UP,
-  ].freeze
-  VERIFIED_TELEPHONE_STATUSES = [
-    ClientTelephoneStatus::VERIFIED,
-    ClientTelephoneStatus::VERIFIED_WITH_SIGN_UP,
-  ].freeze
+  VERIFIED_EMAIL_STATUSES = [ClientEmailStatus::VERIFIED].freeze
 
   # Consolidation ADR 2.2: an ADVANCED actor keeps at least two active Passkeys; a deletion from two
   # to one is refused whatever authentication preceded it. Callers evaluate this under the owner lock.
@@ -68,6 +61,11 @@ class AuthMethodGuard
     after = AuthenticationCredentialInventory.call(
       actor, excluding:, reload: true, for_app_passkey_removal:, app_session:,
     )
+
+    if actor.is_a?(Client) && actor.security_mode_normal? && !after.has_usable_sign_in_capability? &&
+        (excluding.is_a?(ClientEmail) || excluding.is_a?(ClientTelephone) || excluding.is_a?(ClientPasskey))
+      return false
+    end
 
     capability_survives?(before.has_usable_sign_in_capability?, after.has_usable_sign_in_capability?) &&
       capability_survives?(before.has_usable_step_up_capability?, after.has_usable_step_up_capability?)

@@ -56,7 +56,7 @@ module Base
         response.headers["Cache-Control"] = "private, no-store"
         selection = Actor.selection
         candidate = switcher_authority.candidate_for_public_ids(
-          account_public_id: selection.account_public_id,
+          persona_public_id: selection.persona_public_id,
           organization_public_id: selection.collective_public_id,
           organization_unit_public_id: selection.collective_unit_public_id,
           avatar_public_id: selection.avatar_public_id,

@@ -79,7 +79,7 @@ module AvatarAuthorityApiEndpoint
     candidate = BaseSwitcherAuthority.new(
       surface: avatar_realm.fetch(:surface), principal: avatar_actor,
     ).candidate_for_public_ids(
-      account_public_id: params[:persona],
+      persona_public_id: params[:persona],
       organization_public_id: params[:organization_public_id],
       organization_unit_public_id: params[:organization_unit_public_id],
       avatar_public_id: params[:avatar_public_id],
@@ -92,7 +92,7 @@ module AvatarAuthorityApiEndpoint
     )
     Actor.install_context!(
       selection: Actor::SelectedContext.new(
-        account_public_id: public_ids.fetch(:account_public_id),
+        persona_public_id: public_ids.fetch(:persona_public_id),
         collective_public_id: public_ids.fetch(:organization_public_id),
         collective_unit_public_id: public_ids.fetch(:organization_unit_public_id),
         avatar_public_id: public_ids.fetch(:avatar_public_id),

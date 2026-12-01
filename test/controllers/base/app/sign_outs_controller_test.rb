@@ -116,6 +116,7 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
     @headers["Cookie"] = [
       @headers.fetch("Cookie"),
       "#{OidcRpBrowserCredentialContract::REFRESH_COOKIE}=#{Rack::Utils.escape(bound_refresh_token)}",
+      "__Secure-display-snapshot=previous-projection",
     ].join("; ")
     @headers["HTTP_COOKIE"] = @headers["Cookie"]
     @headers.fetch("Cookie").split("; ").each do |pair|
@@ -165,6 +166,7 @@ class Base::App::SignOutsControllerTest < ActionDispatch::IntegrationTest
      OidcRpBrowserCredentialContract::SESSION_COOKIE,].each do |cookie_name|
       assert_includes cookie_names, cookie_name
     end
+    assert_includes response.headers["Set-Cookie"].to_s, "__Secure-display-snapshot=;"
     assert_equal revoked_token, bound_refresh_token, "only the matching Refresh Token is revoked"
 
     get(

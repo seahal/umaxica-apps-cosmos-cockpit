@@ -11,6 +11,11 @@ module Base
           public
 
           def show
+            # Auth returns here with error=access_denied when the user cancels registration.
+            if params[:error] == "access_denied"
+              return redirect_to(base_app_identity_path(ri: params[:ri]), status: :see_other)
+            end
+
             reference = params[:result_ref]
             return head :bad_request unless reference.is_a?(String) && /\A[0-9a-f]{64}\z/.match?(reference)
 

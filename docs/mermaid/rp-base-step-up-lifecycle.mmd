@@ -1,9 +1,0 @@
-stateDiagram-v2
-    [*] --> Pending: RP POST and audit
-    Pending --> Dispatching: Bound OIDC code
-    Pending --> Cancelled: Bound access_denied
-    Pending --> Refused: PAR or OP error
-    Pending --> Expired: Pending deadline
-    Dispatching --> Installed: Verify claims and atomically save evidence and session changes
-    Dispatching --> Refused: Visa refuses code or installation check fails
-    Dispatching --> Indeterminate: Uncertain exchange or dispatch deadline

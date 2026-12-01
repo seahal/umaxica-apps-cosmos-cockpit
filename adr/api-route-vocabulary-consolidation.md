@@ -208,3 +208,29 @@ is not part of it either.
 | Controller/action    | `{base,auth,warp}/{app,com,org}/api/v0/preferences/{cookies,themes}#{show,update}`                                                                                                                                                                              |
 | Helper / path / verb | `<family>_<surface>_api_v0_preferences_{cookie,theme}`; `GET` and `PATCH /api/v0/preferences/{cookie,theme}`; no `PUT`                                                                                                                                          |
 | Risk                 | Low: same-origin JSON endpoints behind the family's forgery protection; an accidental `PUT` mapping is caught by the route contract tests                                                                                                                       |
+
+## Base Experience cutover amendment
+
+Status: Accepted for implementation in Phase 1. The approval source is the owner's Phase 1
+implementation request and the
+[November 29 route decision](../plans/backlog/2026-11-07-experience-consent-affinity-redesign.md).
+
+In `config/routes/base.rb`, use explicit GET and PATCH declarations for the routes below.
+Controllers are relative to `base/{realm}/api/v0`. GET maps to `show`, and PATCH maps to `update`.
+Use the listed helper suffixes under each realm's Base API v0 prefix.
+
+| Base realm    | Path under `/api/v0`              | Controller                         | Helper suffix                    |
+| ------------- | --------------------------------- | ---------------------------------- | -------------------------------- |
+| App, Com, Org | `/browser/consent`                | `browser/consents`                 | `browser_consent`                |
+| App, Com, Org | `/guest/experience/theme`         | `guest/experience/themes`          | `guest_experience_theme`         |
+| App, Org      | `/identity/experience/theme`      | `identity/experience/themes`       | `identity_experience_theme`      |
+| App, Org      | `/identity/notification/web_push` | `identity/notification/web_pushes` | `identity_notification_web_push` |
+
+The exception preserves PATCH-only updates because Rails' resourceful update mapping also exposes
+PUT. Keep the exception until a resourceful declaration can express the same verb contract or a
+later decision changes that contract. Scope the additions to these Base host blocks. At cutover,
+retire the superseded Base Preference API paths and their Base exception.
+
+Route contract tests must cover GET, PATCH, and PUT refusal on each participating realm, and absence
+of the two identity API paths on Com. Request tests must cover CSRF protection for PATCH and the
+guest and identity admission rules.

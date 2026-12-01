@@ -25,19 +25,35 @@ Clock, and Currency in addition to the existing Region, Timezone, Language, Moti
 Pagination, Theme, Cookie, and customization/reset pages. Existing route helpers carry the supported
 `ri`, `lx`, `ct`, and `tz` context; a navigation change must preserve that behavior.
 
+The App and Org dashboards share a renderer for their Persona menu and ordered link sections. Their
+controllers own the links for each surface. Org keeps its description and only includes the
+Administration section when the operator has a capability for an available console.
+
 The org Avatar show page exposes its existing edit page through a normal GET navigation action. This
 is a navigation-only reachability link: it does not add Avatar lifecycle, ownership, RBAC, or create
 behavior. The app Avatar create decision remains unchanged.
 
 ## Base app resource links
 
-The Base app dashboard links directly to `/preference`; the separate Identity link remains the
-signed-in identity hub. Preference is available even after the Cookie banner is dismissed. The
-dashboard menu links to the context switcher at `/identity/switcher`.
+On Base app, the organization hub names the organization and links to its group and membership pages
+when authorized. Membership reads run inside the browser request and show only the signed-in
+client's own entries, labeled by unit. The hub and membership pages do not advertise creation or
+editing until those actions can persist an authorized change.
 
-The Base app dashboard links to the Sessions hub at `/sessions` immediately above Identity. The hub
-links to the active session inventory at `/identity/sessions`, activity, and account standing. The
-Identity hub also links directly to the inventory from its Sessions section.
+The Base App dashboard menu displays the selected Persona and links to Display preferences
+(`/identity/experience`) and the context switcher (`/identity/switcher`). The dedicated Inertia page
+receives that menu separately from the ordered Primary and Development link sections. Its
+destination links use document visits. The separate Identity link remains the signed-in identity
+hub. The primary Persona link opens the Persona directory at `/personas`.
+
+The Base app dashboard links to the Sessions hub at `/sessions` immediately above Identity. That hub
+links to the active session inventory at `/identity/sessions` and account standing. The Identity
+hub's Sessions section links directly to the inventory and to `/identity/activities`. The activity
+page links back to Identity. Profile contains only Birthdate. Contact methods groups the email and
+telephone links with the Google and Apple links, whose connection status appears under the Social
+connections subheading. The Base App Identity Inertia page renders ordered navigation lists from its
+controller, with provider status supplied as row descriptions. Its child links use document visits
+because some destinations require browser redirects or render standalone pages.
 
 Resource lists link to their implemented GET children. Avatars exposes New, Show, and Edit, with
 parent links back to the list or detail. The telephone list exposes `/identity/telephones/new` and

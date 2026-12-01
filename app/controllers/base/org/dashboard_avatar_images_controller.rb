@@ -10,8 +10,6 @@ module Base
       AUTHENTICATION_MODE = :private
       declare_authentication_mode! :private
 
-      skip_before_action :set_preferences_cookie
-
       public
 
       # R5-WU14: the image comes from the Avatar owner; this RP only applies its cache validation.
@@ -20,7 +18,7 @@ module Base
           AvatarAuthorityClient.new(
             surface: "org",
             rp_session: browser_rp_access_state.rp_session,
-            persona: Actor.selection.account_public_id,
+            persona: Actor.selection.persona_public_id,
             selection: Actor.selection,
           ).selected_image
         authorize!(

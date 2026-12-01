@@ -19,11 +19,11 @@ info:
     governed by their own specifications, not by this contract. No other host's routes are included
     in this description.
 
-    ## Preferences
+    ## Settings
 
-    `/api/v0/preferences/{cookie,theme,web_push}` is a host-local browser API served by Base app. Its public
-    host is listed in each path's `servers`; requests are same-origin and are not for cross-origin
-    use.
+    The browser consent and guest experience APIs use this Base host only. The browser calls
+    these endpoints from its current origin.
+    Identity experience and notification APIs require an authenticated Base session.
 
     The text operational endpoints -- `GET /health`, `GET /health/{startup,liveness,readiness}`,
     and `GET /revision` -- are absent because they are not JSON: they render `text/plain` and do
@@ -33,7 +33,7 @@ info:
     ## Hosts
 
     `servers` appears only where a host is real, public, and knowable from the repository. The
-    preference paths identify the Base app host. The health and revision endpoints carry none
+    settings paths identify the Base app host. The health and revision endpoints carry none
     because they are blocked at the edge.
 
     ## Errors
@@ -51,8 +51,8 @@ tags:
   - name: Health
     description: >-
       Machine-readable health aggregate and deployment revision. Blocked at the edge, JSON only.
-  - name: Preferences
-    description: Cookie-consent, color-theme, and Web Push JSON endpoints under `/api/v0/preferences`.
+  - name: Settings
+    description: JSON endpoints for cookie consent, display settings, and Web Push settings.
 
 paths:
   /api/v0/health.json:
@@ -61,11 +61,19 @@ paths:
   /api/v0/revision.json:
     $ref: "shared/paths/api-v0-revision.yml"
 
-  /api/v0/preferences/cookie:
-    $ref: "app/paths/preferences-cookie.yml"
+  /api/v0/browser/consent:
+    $ref: "app/paths/browser-consent.yml"
 
-  /api/v0/preferences/theme:
-    $ref: "app/paths/preferences-theme.yml"
+  /api/v0/guest/experience/theme:
+    $ref: "app/paths/guest-experience-theme.yml"
 
-  /api/v0/preferences/web_push:
-    $ref: "app/paths/preferences-web-push.yml"
+  /api/v0/identity/experience/theme:
+    $ref: "app/paths/identity-experience-theme.yml"
+
+  /api/v0/identity/notification/web_push:
+    $ref: "app/paths/identity-notification-web-push.yml"
+
+components:
+  securitySchemes:
+    BaseSession:
+      $ref: "shared/components.yml#/securitySchemes/BaseSession"

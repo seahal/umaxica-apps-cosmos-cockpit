@@ -52,16 +52,18 @@ class NeutralRpEntryContractTest < ActionDispatch::IntegrationTest
   end
 
   test "POST sign requires the Rails CSRF token" do
-    ActionController::Base.allow_forgery_protection = true
+    controller = Base::App::Sign::EntriesController
+    original_protection = controller.allow_forgery_protection
+    controller.allow_forgery_protection = true
     host!(ENV.fetch("PUBLIC_BASE_SERVICE_URL"))
+    https!
 
     post("/sign", params: { target_link_uri: "/dashboard" })
 
     assert_response :unprocessable_content
     assert_nil session["oidc_pending_flows"]
   ensure
-    ActionController::Base.allow_forgery_protection =
-      Rails.configuration.action_controller.allow_forgery_protection
+    controller.allow_forgery_protection = original_protection
   end
 
   test "POST sign admits an opaque-state FAPI attempt and redirects to Visa" do

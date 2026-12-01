@@ -36,7 +36,7 @@ module Base
         @avatar_authority ||= AvatarAuthorityClient.new(
           surface: "app",
           rp_session: browser_rp_access_state.rp_session,
-          persona: Actor.selection.account_public_id,
+          persona: Actor.selection.persona_public_id,
           selection: Actor.selection,
         )
       end

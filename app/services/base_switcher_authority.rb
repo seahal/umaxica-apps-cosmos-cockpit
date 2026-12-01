@@ -8,13 +8,13 @@
 # the same candidate resolution and atomic persistence as the selector via AcmeSelectableContext,
 # so a switch can only ever land on a context the principal is genuinely allowed to act as.
 #
-# It also exposes read helpers used by the surface-local accounts/organizations/avatars CRUD
+# It also exposes read helpers used by the surface-local persona/organization/avatar directory
 # controllers to scope entity lookups to the principal's available set (the authoritative
 # ownership/membership gate).
 class BaseSwitcherAuthority
   include AcmeSelectableContext
 
-  # Raised when the requested account/organization/avatar combination is not a real candidate
+  # Raised when the requested persona/organization/avatar combination is not a real candidate
   # for the principal (cross-user, inconsistent, or avatar mismatch on an avatar-required surface).
   InvalidSwitch = Class.new(StandardError)
 
@@ -57,8 +57,8 @@ class BaseSwitcherAuthority
 
   # --- Read helpers for entity CRUD controllers (scoped to the principal's available set) ---
 
-  def available_accounts
-    result = selectable_candidates.map { |candidate| candidate.fetch(:account) }
+  def available_personas
+    result = selectable_candidates.map { |candidate| candidate.fetch(:persona) }
     result.uniq!
     result
   end
@@ -79,10 +79,10 @@ class BaseSwitcherAuthority
     result
   end
 
-  def find_account(public_id)
+  def find_persona(public_id)
     return if public_id.blank?
 
-    available_accounts.find { |account| account.public_id == public_id }
+    available_personas.find { |persona| persona.public_id == public_id }
   end
 
   def find_organization(public_id)
@@ -120,7 +120,7 @@ class BaseSwitcherAuthority
     return rp_org_session_selection if session.instance_of?(RpBaseOrgSession)
 
     {
-      account_public_id: session.try(:selected_account_public_id),
+      persona_public_id: session.try(:selected_account_public_id),
       organization_public_id: session.try(:selected_collective_public_id),
       organization_unit_public_id: session.try(:selected_collective_unit_public_id),
       avatar_public_id: session.try(:selected_avatar_public_id),
@@ -135,7 +135,7 @@ class BaseSwitcherAuthority
     return nil unless record
 
     {
-      account_public_id: record.account_public_id,
+      persona_public_id: record.persona_public_id,
       organization_public_id: record.organization_public_id,
       organization_unit_public_id: record.organization_unit_public_id,
       avatar_public_id: record.avatar_public_id,
@@ -150,7 +150,7 @@ class BaseSwitcherAuthority
     return nil unless record
 
     {
-      account_public_id: record.account_public_id,
+      persona_public_id: record.persona_public_id,
       organization_public_id: record.organization_public_id,
       organization_unit_public_id: record.organization_unit_public_id,
       avatar_public_id: record.avatar_selection&.avatar_public_id,

@@ -33,7 +33,7 @@ module Base
 
             def show
               render json: {
-                account_public_id: avatar_root.try(:selected_account_public_id),
+                persona_public_id: avatar_root.try(:selected_account_public_id),
                 collective_public_id: avatar_root.try(:selected_collective_public_id),
                 collective_unit_public_id: avatar_root.try(:selected_collective_unit_public_id),
                 avatar_public_id: avatar_root.try(:selected_avatar_public_id),

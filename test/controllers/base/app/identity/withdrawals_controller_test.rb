@@ -165,7 +165,7 @@ class Base::App::Identity::WithdrawalsControllerTest < ActionDispatch::Integrati
     delete base_app_identity_withdrawal_session_url(ri: "jp", host: @host), headers: { "Host" => @host }
 
     assert_response :see_other
-    get base_app_root_url(ri: "jp", host: @host), headers: { "Host" => @host }
+    get base_app_browser_url(ri: "jp", host: @host), headers: { "Host" => @host }
 
     assert_response :success
     assert inertia_page.fetch("clearHistory")

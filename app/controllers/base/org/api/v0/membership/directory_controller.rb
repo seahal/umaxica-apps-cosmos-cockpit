@@ -8,7 +8,7 @@ module Base
         module Membership
           # Account, organization and membership owner for the org Base Self-RP (R5-WU15, same
           # approved pattern as the Avatar contract). Lists and decisions come from the existing
-          # BaseSwitcherAuthority scope and AccountPolicy / OrganizationPolicy /
+          # BaseSwitcherAuthority scope and PersonaPolicy / OrganizationPolicy /
           # OrganizationMembershipPolicy; unsupported membership writes stay unsupported.
           class DirectoryController < ActionController::API
             include ::DefaultNoStore
@@ -45,15 +45,15 @@ module Base
 
             def accounts
               authorize!(avatar_actor, to: :show?)
-              render json: { accounts: avatar_switcher.available_accounts.map { |account|
-                { public_id: account.public_id }
+              render json: { accounts: avatar_switcher.available_personas.map { |persona|
+                { public_id: persona.public_id }
               } }
             end
 
             def account
-              account = avatar_switcher.find_account(params.expect(:ref)) || raise(ActiveRecord::RecordNotFound)
-              authorize!(account, to: :show?, with: AccountPolicy)
-              render json: { account: { public_id: account.public_id } }
+              persona = avatar_switcher.find_persona(params.expect(:ref)) || raise(ActiveRecord::RecordNotFound)
+              authorize!(persona, to: :show?, with: PersonaPolicy)
+              render json: { account: { public_id: persona.public_id } }
             end
 
             def organizations

@@ -19,12 +19,11 @@ info:
     governed by their own specifications, not by this contract. No other host's routes are included
     in this description.
 
-    ## Preferences
+    ## Settings
 
-    `/api/v0/preferences/{cookie,theme,web_push}` is a browser API served by Base on this
-    surface, listed in the path's `servers`. Base uses a same-TLD preference token and a host-only
-    browser binding for consent and Web Push; a browser calls only the origin it is on, and the
-    endpoints are not for cross-origin use. The com surface has no authentication or session API.
+    The browser consent and guest experience APIs use this Base host only. The browser calls
+    these endpoints from its current origin.
+    Com has no identity or notification API.
 
     The text operational endpoints -- `GET /health`, `GET /health/{startup,liveness,readiness}`,
     and `GET /revision` -- are absent because they are not JSON: they render `text/plain` and do
@@ -34,13 +33,12 @@ info:
     ## Hosts
 
     `servers` appears only where a host is real, public, and knowable from the repository. The
-    preference paths identify the Base com host. The health and revision endpoints carry none
+    settings paths identify the Base com host. The health and revision endpoints carry none
     because they are blocked at the edge.
 
     ## Errors
 
-    Most errors use RFC 9457 Problem Details (`application/problem+json`). Duplicate preference
-    cookie names are rejected with an empty 400 response. Problem `type` values are
+    Errors use RFC 9457 Problem Details (`application/problem+json`). Problem `type` values are
     the stable identifiers clients branch on; `title` and `detail` are human-readable and may
     change. Two extension members are defined: `request_id` and `errors`.
 
@@ -53,9 +51,8 @@ tags:
   - name: Health
     description: >-
       Machine-readable health aggregate and deployment revision. Blocked at the edge, JSON only.
-  - name: Preferences
-    description:
-      Cookie-consent, color-theme and Web Push JSON endpoints under `/api/v0/preferences`.
+  - name: Settings
+    description: JSON endpoints for cookie consent and browser display settings.
 
 paths:
   /api/v0/health.json:
@@ -64,11 +61,8 @@ paths:
   /api/v0/revision.json:
     $ref: "shared/paths/api-v0-revision.yml"
 
-  /api/v0/preferences/cookie:
-    $ref: "com/paths/preferences-cookie.yml"
+  /api/v0/browser/consent:
+    $ref: "com/paths/browser-consent.yml"
 
-  /api/v0/preferences/web_push:
-    $ref: "com/paths/preferences-web-push.yml"
-
-  /api/v0/preferences/theme:
-    $ref: "com/paths/preferences-theme.yml"
+  /api/v0/guest/experience/theme:
+    $ref: "com/paths/guest-experience-theme.yml"

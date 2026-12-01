@@ -54,13 +54,53 @@ export default function NavList({
   /** Names the list for assistive technology when no heading above it does. */
   label?: string;
 }) {
-  const linkClass = `${groupedRowClass} no-underline transition-colors hover:bg-press`;
-
   return (
     <ul
       {...(label === undefined ? {} : { "aria-label": label })}
       className={groupedListClass}
     >
+      <NavRows
+        items={items}
+        visit={visit}
+      />
+    </ul>
+  );
+}
+
+export function GroupedNavList({
+  groups,
+  visit = "document",
+}: {
+  groups: { label: string; items: NavListItem[] }[];
+  visit?: NavListVisit;
+}) {
+  return (
+    <div className={groupedListClass}>
+      {groups.map(({ label, items }) => (
+        <section key={label}>
+          <h2 className="border-b border-line bg-surface-muted px-4 py-2 text-sm font-semibold text-fg-muted sm:px-5">
+            {label}
+          </h2>
+          <ul
+            aria-label={label}
+            className="divide-y divide-line"
+          >
+            <NavRows
+              items={items}
+              visit={visit}
+            />
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function NavRows({ items, visit }: { items: NavListItem[]; visit: NavListVisit }) {
+  const linkClass = `${groupedRowClass} no-underline transition-colors hover:bg-press`;
+
+  return (
+    <>
       {items.map((item) => {
         const body = (
           <>
@@ -101,6 +141,6 @@ export default function NavList({
           </li>
         );
       })}
-    </ul>
+    </>
   );
 }

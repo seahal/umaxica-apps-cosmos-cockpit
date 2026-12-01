@@ -1,16 +1,33 @@
-# Base Preference Architecture
+# Base Experience and browser settings
 
-Base app, org, and com own the local preference routes. Tech owns its separate operator RP and has
-no preference route in this router. The former Auth, Warp, Core, Palm, Edit, and Publishing
-preference surfaces are not served by this repository.
+Base App, Com, and Org own Browser Experience, Cookie Consent, and the Base Affinity reset surface
+for their respective hosts. Base App and Org also own Account Experience and notification settings.
+Com has no account settings surface.
 
-Base preferences are request-local projections over the realm's persisted preference records. The
-Base controllers and existing preference concerns own preference reads, writes, browser bindings,
-consent receipts, and localization. The com surface is anonymous and uses only its public preference
-contract.
+On Base App, signed-out visitors can open the guest dashboard at `/guest` and follow its link to
+`/guest/experience` with their region preserved. Signed-in visitors receive a 403 at `/guest`.
+Signed-out visitors on all Base hosts can also open `/guest/experience` directly. Signed-in visitors
+on App and Org use `/identity/experience`. Each writer has a fixed target. State mismatch produces
+an explicit refusal before region normalization. Unsafe requests retain the surface's CSRF
+protection. The Account Experience index uses the same single-panel list as Guest Experience, with
+section headings for its account settings. Account reset still opens its own confirmation page. The
+existing promotional email unsubscribe routes retain their own token-authenticated flow.
 
-Governance does not host Visa credential ceremonies. Base App's RP lifecycle does not read or write
-Preference state. Base preference reads and writes remain local; OIDC-driven step-up cannot start.
+The browser index is `/browser`. Each browser unit uses a distinct host-only Cookie reference, and
+each reference resolves only within the owning realm and exact host. Reset invalidates the record
+before clearing the Cookie. Consent is independent of identity. Either a valid acceptance or refusal
+suppresses the banner, and optional processing requires applicable affirmative consent. On Base App,
+Com, and Org, a successful browser consent save returns to `/browser/consent/edit`. The separate
+`/browser/consent/reset` confirmation still returns to `/browser/consent` after a reset. Both
+redirects preserve the region context. Web Push settings belong to the signed-in App or Org account.
+Subscription delivery is a separate future contract.
 
-For current route details, see config/routes/base.rb. Preference model and database references are
-part of the hard-reset model report; model and database deletion is deferred.
+Persist only explicit display choices. Request-local overrides apply during display resolution. A
+region change clears explicit language, calendar, clock, and currency values so regional defaults
+apply again. Base distributes a short-lived signed, display-only snapshot to its own registrable
+domain. Reader surfaces verify and derive display values without consulting the Preference database.
+The snapshot carries no consent, notification, or identity state.
+
+See the [Phase 1 specification](../../specs/base-experience-cutover/spec.md) for rollout, storage
+shapes, and acceptance. Historical Preference consent evidence, Chronicle events, and adult-gate
+data remain retained.

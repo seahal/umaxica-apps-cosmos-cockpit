@@ -48,18 +48,25 @@ class Base::App::OrganizationsControllerTest < ActionDispatch::IntegrationTest
     bootstrap = BaseSelectorBootstrapAuthority.call(surface: :app, principal: client)
     host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
     headers = as_user_headers(client, host:)
-    refuse_connection = ->(**) { raise "Governance must not call itself over HTTP" }
+    refuse_connection = ->(**) { raise RuntimeError, "Governance must not call itself over HTTP" }
 
     OutboundHttp::Connection.stub(:build, refuse_connection) do
       get base_app_organizations_url(ri: "jp", host:), headers: headers
 
       assert_response :success
-      assert_equal [bootstrap.collective.public_id], inertia_props.fetch("entries").map { |entry| entry.fetch("public_id") }
+      entries = inertia_props.fetch("entries")
+
+      assert_equal [bootstrap.collective.public_id], entries.map { |entry| entry.fetch("public_id") }
+      assert_equal [bootstrap.collective.name], entries.map { |entry| entry.fetch("label") }
 
       get base_app_organization_url(bootstrap.collective.public_id, ri: "jp", host:), headers: headers
 
       assert_response :success
-      assert_kind_of Array, inertia_props.fetch("links")
+      assert_equal bootstrap.collective.name, inertia_props.fetch("title")
+      hrefs = inertia_props.fetch("links").map { |link| link.fetch("href") }
+
+      assert_includes hrefs, base_app_organization_memberships_path(bootstrap.collective.public_id, ri: "jp")
+      assert_not_includes hrefs, new_base_app_organization_membership_path(bootstrap.collective.public_id, ri: "jp")
     end
   end
 end

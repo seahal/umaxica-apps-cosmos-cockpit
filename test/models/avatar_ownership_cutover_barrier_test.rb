@@ -83,7 +83,7 @@ class AvatarOwnershipCutoverBarrierTest < ActiveSupport::TestCase
   def group_with_ownership
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: @bootstrap.account.public_id,
+      persona_public_id: @bootstrap.account.public_id,
       name: "Barrier group #{SecureRandom.hex(4)}",
       state: "active",
     )

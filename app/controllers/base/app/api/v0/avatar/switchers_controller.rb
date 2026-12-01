@@ -36,7 +36,7 @@ module Base
             before_action :verify_avatar_persona!
             rescue_from ActionPolicy::Unauthorized, with: :render_forbidden
             rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
-            rescue_from ActionController::ParameterMissing, with: :render_bad_request
+            rescue_from ActionController::BadRequest, ActionController::ParameterMissing, with: :render_bad_request
 
             public
 
@@ -59,10 +59,11 @@ module Base
 
             def switcher_params
               keys = %i(
-                account_public_id organization_public_id organization_unit_public_id
+                organization_public_id organization_unit_public_id
                 collective_public_id collective_unit_public_id avatar_public_id
               )
               params.slice(*keys).permit(*keys).to_h.symbolize_keys
+                .merge(persona_public_id: PersonaPublicIdResolver.call(params))
             end
           end
         end

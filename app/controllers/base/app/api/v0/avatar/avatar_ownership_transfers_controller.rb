@@ -55,7 +55,7 @@ module Base
                     AvatarOwnershipTransfers::RegistryRequestOperation.call(
                       actor: avatar_actor,
                       surface: "app",
-                      subject_public_id: Actor.selection.account_public_id,
+                      subject_public_id: Actor.selection.persona_public_id,
                       avatar_public_id: Actor.selection.avatar_public_id,
                       target_surface: transfer_params.fetch(:target_surface, ""),
                       target_collective_public_id: transfer_params.fetch(:target_collective_public_id, ""),
@@ -67,7 +67,7 @@ module Base
                     AvatarOwnershipTransfers::RequestOperation.call(
                       actor: avatar_actor,
                       surface: "app",
-                      subject_public_id: Actor.selection.account_public_id,
+                      subject_public_id: Actor.selection.persona_public_id,
                       avatar_public_id: Actor.selection.avatar_public_id,
                       target_surface: transfer_params.fetch(:target_surface, ""),
                       target_collective_public_id: transfer_params.fetch(:target_collective_public_id, ""),
@@ -95,7 +95,7 @@ module Base
                     AvatarOwnershipTransfers::RegistryAcceptOperation.call(
                       actor: avatar_actor,
                       surface: "app",
-                      subject_public_id: Actor.selection.account_public_id,
+                      subject_public_id: Actor.selection.persona_public_id,
                       reservation_public_id: params.expect(:ref),
                       step_up_token: avatar_root, step_up_evidence: step_up_evidence,
                     )
@@ -103,7 +103,7 @@ module Base
                     AvatarOwnershipTransfers::AcceptOperation.call(
                       actor: avatar_actor,
                       surface: "app",
-                      subject_public_id: Actor.selection.account_public_id,
+                      subject_public_id: Actor.selection.persona_public_id,
                       transfer_public_id: transfer.public_id,
                       step_up_token: avatar_root, step_up_evidence: step_up_evidence,
                     )
@@ -131,7 +131,7 @@ module Base
                     AvatarOwnershipTransfers::RegistryCancelOperation.call(
                       actor: avatar_actor,
                       surface: "app",
-                      subject_public_id: Actor.selection.account_public_id,
+                      subject_public_id: Actor.selection.persona_public_id,
                       reservation_public_id: params.expect(:ref),
                       step_up_token: avatar_root, step_up_evidence: step_up_evidence,
                     )
@@ -139,7 +139,7 @@ module Base
                     AvatarOwnershipTransfers::CancelOperation.call(
                       actor: avatar_actor,
                       surface: "app",
-                      subject_public_id: Actor.selection.account_public_id,
+                      subject_public_id: Actor.selection.persona_public_id,
                       transfer_public_id: transfer.public_id,
                       step_up_token: avatar_root, step_up_evidence: step_up_evidence,
                     )
@@ -198,7 +198,7 @@ module Base
                   "avatar_transfer",
                   "app",
                   avatar_actor.public_id,
-                  Actor.selection.account_public_id,
+                  Actor.selection.persona_public_id,
                   Actor.selection.avatar_public_id,
                   transfer_params.fetch(:target_surface, ""),
                   transfer_params.fetch(:target_collective_public_id, ""),

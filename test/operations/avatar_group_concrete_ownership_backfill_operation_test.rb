@@ -6,7 +6,7 @@ class AvatarGroupConcreteOwnershipBackfillOperationTest < ActiveSupport::TestCas
   test "dry-run and apply preserve the legacy chain and replay without duplication" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "backfill-account",
+      persona_public_id: "backfill-account",
       name: "Backfill group",
       state: "active",
     )

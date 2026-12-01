@@ -7,6 +7,8 @@ module Base
       class SocialController < BaseController
         include ::SurfaceInertiaPage
         include ::SocialLinkBrowserBinding
+        include ::CloudflareTurnstile
+        include ::TurnstilePageProps
 
         AUTHENTICATION_MODE = :private
         declare_authentication_mode! :private
@@ -62,6 +64,10 @@ module Base
 
           provider = params.expect(:id)
           return if require_declared_step_up! == false
+          # A failed or missing challenge leaves the binding unchanged (docs/security/turnstile.md).
+          unless cloudflare_turnstile_stealth_validation["success"]
+            return render_unlink_confirmation(status: :unprocessable_content, error: t("turnstile_error"))
+          end
 
           evidence = current_step_up_evidence
 
@@ -69,7 +75,10 @@ module Base
             actor:, session: browser_rp_access_state.rp_session, evidence:, provider:,
           )
           case outcome
-          when :unlinked, :no_binding, :verification_required
+          when :unlinked
+            record_social_unlinked(actor, provider)
+            redirect_to(provider_path(provider), status: :see_other)
+          when :no_binding, :verification_required
             redirect_to(provider_path(provider), status: :see_other)
           when :blocked
             render_unlink_confirmation(
@@ -81,6 +90,15 @@ module Base
         end
 
         private
+
+        # The unlink is already committed; the activity entry is best-effort and falls back to the
+        # Chronicle outbox, so its failure never reverses or blocks the unlink.
+        def record_social_unlinked(actor, provider)
+          AuthenticationAuditWriter.write(
+            ClientChronicle, ClientChronicleEvent::SOCIAL_UNLINKED,
+            resource: actor, ip_address: request.remote_ip, context: { provider: },
+          )
+        end
 
         def link_form(provider)
           available = BaseAppSocialLinkAvailabilityPolicy.available?(provider)
@@ -147,6 +165,7 @@ module Base
             form: {
               action: path,
               submit_label: t("base.shared.identity.social_identities.unlink"),
+              turnstile: turnstile_stealth_props,
               **unlink_availability,
             },
             error:,

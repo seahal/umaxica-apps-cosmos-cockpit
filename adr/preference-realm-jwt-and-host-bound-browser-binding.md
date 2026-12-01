@@ -19,13 +19,14 @@ remain the boundary for that write. Governance processes use one shared reposito
 so possession of that key is not a realm authorization boundary. Verification-only hosts use the
 public JWKS and never write, create a row, or issue or delete the shared cookies.
 
-The realm JWT uses PS256 with an RSA key of at least 3072 bits, JOSE header `typ=JWT`, and exactly
-seven claims: `iss`, `sub`, `aud`, `iat`, `exp`, `jti`, and `preferences`. `sub` is the anonymous
-Preference row's public identifier; `aud` is exactly `app`, `com`, or `org` for the corresponding
-realm. Each realm has a separate issuer record (`preference_app`, `preference_com`, or
-`preference_org`), and all records use the repository's shared key set and JWKS. The token lifetime
-is 400 days from the successful database write. The former RFC 9068 Preference shape and generic
-`PREFERENCE_JWT_*` issuer/key namespace have no compatibility reader.
+The realm JWT uses PS256 with an RSA key of at least 3072 bits, JOSE header
+`typ=umaxica-preference+jwt`, and exactly seven claims: `iss`, `sub`, `aud`, `iat`, `exp`, `jti`,
+and `preferences`. `sub` is the anonymous Preference row's public identifier; `aud` is exactly
+`app`, `com`, or `org` for the corresponding realm. Each realm has a separate issuer record
+(`preference_app`, `preference_com`, or `preference_org`), and all records use the repository's
+shared key set and JWKS. The token lifetime is 400 days from the successful database write. The
+former RFC 9068 Preference shape and generic `PREFERENCE_JWT_*` issuer/key namespace have no
+compatibility reader.
 
 Cookie consent and Web Push are gated by the Base host-only `__Host-preference_binding` cookie. Its
 digest is stored with the anonymous row. A valid JWT without a matching active row and binding

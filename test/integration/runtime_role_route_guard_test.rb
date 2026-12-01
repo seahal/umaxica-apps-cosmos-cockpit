@@ -57,7 +57,7 @@ class RuntimeRoleRouteGuardTest < ActionDispatch::IntegrationTest
   test "a closed RP cell refuses browser pages and has no back-channel logout route" do
     host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
     with_runtime_role("rp-base-app-ww", admission: "closed") do
-      get "/accounts", params: { ri: "jp" }, headers: { "Host" => host }
+      get "/personas", params: { ri: "jp" }, headers: { "Host" => host }
 
       assert_response :not_found
 

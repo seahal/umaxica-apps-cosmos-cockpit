@@ -10,15 +10,15 @@ class SurfaceChromePreferenceControlsTest < ActionDispatch::IntegrationTest
     { family: "base",
       surface: "app",
       host: Rails.configuration.x.boot_config.fetch(:hosts).base_service.host,
-      path: "/preference", },
+      path: "/guest/experience", },
     { family: "base",
       surface: "com",
       host: Rails.configuration.x.boot_config.fetch(:hosts).base_corporate.host,
-      path: "/preference", },
+      path: "/guest/experience", },
     { family: "base",
       surface: "org",
       host: Rails.configuration.x.boot_config.fetch(:hosts).base_staff.host,
-      path: "/preference", },
+      path: "/guest/experience", },
   ].freeze
 
   test "page chrome exposes browser write endpoints only to Base" do

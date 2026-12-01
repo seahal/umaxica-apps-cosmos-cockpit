@@ -17,6 +17,8 @@ export type ChromeBanner = {
 export type ChromeCookieControls = {
   hidden: boolean;
   scope: string;
+  show_banner: boolean;
+  save_error: string;
   /** Same-origin consent endpoint, or null for the read-only link to Base. */
   endpoint_url: string | null;
   settings_url: string;
@@ -32,6 +34,7 @@ export type ChromeThemeControls = {
   hidden: boolean;
   /** Same-origin path the server declared for this page's theme reads and writes. */
   endpoint_url: string;
+  current_theme: "system" | "light" | "dark";
   title: string;
   description: string;
   options: {

@@ -159,7 +159,7 @@ const appSelectorProps = {
   error: "Selection expired.",
   candidates: [
     {
-      account_public_id: "acc_one",
+      persona_public_id: "acc_one",
       organization_public_id: "org_one",
       organization_unit_public_id: "unit_one",
       avatar_public_id: "avt_one",
@@ -179,7 +179,7 @@ const orgSelectorProps = {
   error: null,
   candidates: [
     {
-      account_public_id: "acc_two",
+      persona_public_id: "acc_two",
       organization_public_id: "org_two",
       organization_unit_public_id: "unit_two",
     },

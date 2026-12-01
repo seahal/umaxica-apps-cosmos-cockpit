@@ -113,11 +113,11 @@ Preference is exposed as an immutable value object through `Actor.preferences`.
 Request code should not read preference state from controller instance variables, raw JWT claims, or
 legacy current-context APIs when `Actor.preferences` is available.
 
-`Actor::Preference` contains the resolved display preference used by authenticated app/org flows.
-In normal authenticated requests it is initialized from the verified realm Preference JWT, then supported
-request-local context values such as `ri`, `lx`, `ct`, and `tz` are overlaid when explicitly
-present. That overlay affects only the current request and must not be copied back to the database
-or JWT.
+`Actor::Preference` contains the resolved display preference used by authenticated app/org flows. In
+normal authenticated requests it is initialized from the verified realm Preference JWT, then
+supported request-local context values such as `ri`, `lx`, `ct`, and `tz` are overlaid when
+explicitly present. That overlay affects only the current request and must not be copied back to the
+database or JWT.
 
 Base preference edit screens read account-local values from the actor's Preference records. They do
 not refresh a shared Preference JWT from account storage. On Base app/org GET or HEAD, if the JWT is
@@ -172,8 +172,8 @@ authorization-library interface, not a `User` model or application-facing curren
 Do not rename the Action Policy subject to `actor`: `Actor` is already the request-local current
 context facade. Controllers should continue wiring Action Policy with
 `authorize :user, through: :current_client` or `:current_operator` as appropriate for the surface.
-Policies read token claims through `Actor.authz.token_claims`, not by
-falling back into authentication storage.
+Policies read token claims through `Actor.authz.token_claims`, not by falling back into
+authentication storage.
 
 `Actor.signed_in?` is the request-level predicate for an authenticated actor. It is true when the
 current actor type is `:client` or `:operator`.
@@ -189,10 +189,12 @@ identifiers. The existing `#selected?` predicate retains the complete organizati
 because full-access controllers require all three identifiers. Callers that only manage a Persona
 must use the narrower predicate rather than weakening `selected?` globally.
 
-The persisted protocol field names remain `selected_account_public_id`,
-`selected_collective_public_id`, and `selected_collective_unit_public_id` until a separate reader /
-writer migration is approved. A selected identifier is context, not authorization proof; the current
-surface authority must still be checked before an operation is performed.
+Base session selections store `persona_public_id` and expose it on `Actor::SelectedContext`. The
+Base App subject is a ClientPersona and the Base Org subject is an Agent. Browser and API selection
+requests use the same key. During migration they also accept `account_public_id` when the supplied
+value agrees with the new key if both are present. The retained token-side reader
+`selected_account_public_id` belongs to the legacy token protocol. The current surface still
+resolves each selected identifier against its authorized candidates.
 
 ## Configuration
 

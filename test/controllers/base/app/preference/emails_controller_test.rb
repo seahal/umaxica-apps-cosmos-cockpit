@@ -28,7 +28,6 @@ module Base
 
         test "controller uses bare unsubscribe boundary" do
           assert_operator ::Base::App::Preference::EmailsController, :<, ::Base::App::BareController
-          assert_not_operator ::Base::App::Preference::EmailsController, :<, ::Base::App::PreferencesBaseController
         end
 
         test "GET edit renders unsubscribe confirmation for a valid token" do

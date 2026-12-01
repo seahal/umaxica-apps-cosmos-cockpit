@@ -7,19 +7,9 @@ require "test_helper"
 class HtmlTitleContractTest < ActionDispatch::IntegrationTest
   BRAND = ENV.fetch("BRAND_NAME").upcase
 
-  test "the public root uses the brand title alone" do
+  test "a Base page places its localized title before the brand" do
     host! Rails.configuration.x.boot_config.fetch(:hosts).base_corporate.host
-    get "/", params: { ri: "jp" }
-
-    assert_response :success
-    title = response.parsed_body.at_css("title")&.text
-
-    assert_equal "#{BRAND} (COM)", title
-  end
-
-  test "a non-root page places its localized title before the brand" do
-    host! Rails.configuration.x.boot_config.fetch(:hosts).base_corporate.host
-    get "/preference", params: { ri: "jp" }
+    get "/guest/experience", params: { ri: "jp" }
 
     assert_response :success
     page_title = inertia_props.fetch("title")

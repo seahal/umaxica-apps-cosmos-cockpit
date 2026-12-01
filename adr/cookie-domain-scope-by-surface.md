@@ -4,6 +4,25 @@
 
 Accepted on 2026-05-17.
 
+## Amendment 2026-11-29: Base browser settings and display delivery
+
+Accepted for the [Base Phase 1 cutover](../specs/base-experience-cutover/spec.md). Browser
+Experience, Consent, and Affinity use independent host-only reference Cookies. Each Cookie is Secure
+and HttpOnly, uses Path=/, and omits Domain. The owning record resolves the reference within the
+same realm and exact host.
+
+Display Snapshot uses Governance's existing PS256 keyset. Its exact protected type, realm issuer,
+reader audience and closed payload prevent it from being used as authentication. No separate
+Snapshot keyset is provisioned.
+
+Base may distribute the signed, five-minute `__Secure-display-snapshot` under its registrable
+domain. Every subdomain within that domain is in the transport scope. The payload contains display
+choices and protocol claims only. It carries no identity, Consent, Web Push, or write authority.
+Reader services validate it with the realm's public verification key and resolve display without a
+Preference database query.
+
+## Earlier scope decisions
+
 > **Update (2026-06-18):** Credential cookie names are now role-based transport names. Production
 > uses `__Host-auth_access`, `__Host-auth_refresh`, `__Host-auth_dbsc`, `__Host-preference_access`,
 > `__Host-preference_refresh`, and `__Host-preference_dbsc`. Development and test use the same names
@@ -55,13 +74,13 @@ cookies. Acme's `__Host-auth_access`, Sign's `__Host-auth_access`, and Core/Base
 `__Host-auth_access` are separate browser cookie jar entries. The credential kind is enforced by the
 issuer, audience, validator contract, client classification, and accepted transport.
 
-Preference credential cookies were no longer apex-scoped under the 2026-05-17 contract. New writes use only the unscoped
-`preference_*` role names, host-only. Legacy `{app,com,org}_preference_*` and old unscoped
-`__Secure-preference_*` names may be read for a short compatibility window and must be deleted after
-successful reissue or refresh.
+Preference credential cookies were no longer apex-scoped under the 2026-05-17 contract. New writes
+use only the unscoped `preference_*` role names, host-only. Legacy `{app,com,org}_preference_*` and
+old unscoped `__Secure-preference_*` names may be read for a short compatibility window and must be
+deleted after successful reissue or refresh.
 
-Palm is a browser RP and uses host-only browser credential cookies with the `palm-app` audience.
-The retired native API and `palm-api` bearer audience do not participate in the current contract.
+Palm is a browser RP and uses host-only browser credential cookies with the `palm-app` audience. The
+retired native API and `palm-api` bearer audience do not participate in the current contract.
 Acme/Sign do not issue or consume Core/Base regional browser cookies. Sign is a special RP, not a
 token or refresh authority; refresh rotation authority is `AcmeRefreshTokenService`.
 

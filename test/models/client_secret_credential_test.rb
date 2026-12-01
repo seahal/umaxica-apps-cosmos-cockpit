@@ -47,8 +47,12 @@ class ClientSecretCredentialTest < ActiveSupport::TestCase
       password_digest: Argon2::Password.create(secret), confirmed_at: now - 1.second,
     )
     operation_id = SecureRandom.uuid
-    attributes = { client:, secret:, authorization_ref: PublicId.generate, ceremony_id: 123, operation_id:,
-                   expires_at: now + 1.minute }
+    attributes = { client:,
+                   secret:,
+                   authorization_ref: PublicId.generate,
+                   ceremony_id: 123,
+                   operation_id:,
+                   expires_at: now + 1.minute, }
 
     client.with_lock do
       assert credential.consume_for_authentication!(**attributes)
@@ -120,7 +124,7 @@ class ClientSecretCredentialTest < ActiveSupport::TestCase
     assert_equal Float::INFINITY, credential.discard_at
   end
 
-  test "forced withdrawal revocation bypasses voluntary capability preservation" do
+  test "confirmed Secret is not a lasting sign-in method and can still be revoked on withdrawal" do
     credential = client_secret_credentials(:one)
     actor = credential.client
     actor.client_external_identities.delete_all
@@ -137,9 +141,9 @@ class ClientSecretCredentialTest < ActiveSupport::TestCase
     )
     now = Client.database_now
 
-    assert_equal [:secret], AuthenticationCredentialInventory.call(actor).usable_sign_in_capabilities
+    assert_empty AuthenticationCredentialInventory.call(actor).usable_sign_in_capabilities
     assert_equal [:telephone], AuthenticationCredentialInventory.call(actor).contact_identifiers
-    assert_not AuthMethodGuard.can_remove_secret_credential?(actor, credential)
+    assert AuthMethodGuard.can_remove_secret_credential?(actor, credential)
 
     actor.update!(withdrawn_at: now, terminated_at: now)
     credential.commit_withdrawal_revocation!(at: now, purge_at: now + 1.day)

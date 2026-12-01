@@ -6,7 +6,7 @@ These Base controllers contain a direct Inertia render call in the working tree 
 `e75334f879db41cb4b1365b4249d33f16afc14f2`, including unrelated local changes. Shared concerns and
 inherited rendering are outside this list.
 
-- `app/controllers/base/app/accounts_controller.rb`
+- `app/controllers/base/app/personas_controller.rb`
 - `app/controllers/base/app/api/v0/identity/standings_controller.rb`
 - `app/controllers/base/app/billings_controller.rb`
 - `app/controllers/base/app/groups_controller.rb`

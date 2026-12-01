@@ -1,14 +1,7 @@
-// React port of the `cookie-banner` Stimulus controller.
-//
-// The consent decision itself stays on the server: this component only reports a choice to the
-// endpoint the server declared for this page and reflects what the server answers. It never writes the consent cookie itself,
-// because the verified preference JWT is minted server-side.
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import Button from "@/components/ui/Button";
 import ButtonLink from "@/components/ui/ButtonLink";
-import { hasRecordedCookieConsent } from "@/lib/cookies";
-import { readBoolean } from "@/lib/payload";
 import { csrfToken, preferenceQueryParameters, sameOriginEndpoint } from "@/lib/request";
 import type { ChromeCookieControls } from "@/types/inertia";
 
@@ -21,7 +14,7 @@ function cookieEndpointUrl(endpointUrl: string): string {
 }
 
 export default function CookieBanner({ controls }: { controls: ChromeCookieControls }) {
-  if (controls.hidden) {
+  if (controls.hidden || !controls.show_banner) {
     return null;
   }
 
@@ -66,72 +59,18 @@ function CookieBannerPrompt({
   controls: ChromeCookieControls;
   endpointUrl: string;
 }) {
-  // Com has no trusted consent buffer: show its prompt until the server confirms the binding.
-  // App and org retain their existing asynchronous buffer behavior until their transport changes.
-  const [visible, setVisible] = useState(controls.scope === "com");
+  const [dismissed, setDismissed] = useState<ChromeCookieControls>();
+  const [failed, setFailed] = useState<ChromeCookieControls>();
   const [submitting, setSubmitting] = useState(false);
-  // An answer given before the read returns wins, the same way a theme choice does: the visitor is
-  // more current than the in-flight request, and re-raising a banner they just dismissed is worse
-  // than showing a stale one.
-  const answered = useRef(false);
-  // The endpoint is the authority, so once it has answered the cookie must not speak again. The
-  // two reads race - one local, one over the network - and without this a slow cookie read could
-  // raise a banner the server had already said to hide.
-  const reconciled = useRef(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
 
-    // The legacy app/org projection only raises the banner; the endpoint decides whether to hide it.
-    const readConsentBuffer = async () => {
-      const recorded = await hasRecordedCookieConsent();
-
-      if (!signal.aborted && !answered.current && !reconciled.current && !recorded) {
-        setVisible(true);
-      }
-    };
-
-    const url = cookieEndpointUrl(endpointUrl);
-
-    const readConsent = async () => {
-      try {
-        const response = await fetch(url, { signal });
-        if (!response.ok) {
-          return;
-        }
-        const state: unknown = await response.json();
-        if (!signal.aborted && !answered.current) {
-          reconciled.current = true;
-          // `show_banner` is the field the endpoint answers with
-          // (`PreferenceWebCookieActions#show`). Reading `consented` here - a key that response
-          // has never carried - is why a recorded decision never suppressed the banner: the read
-          // silently found nothing and left it up on every load.
-          //
-          // Anything other than an explicit `false` leaves the banner visible, because a consent
-          // prompt that fails to appear is the worse of the two failures.
-          setVisible(readBoolean(state, "show_banner") !== false);
-        }
-      } catch {
-        // Keep the banner visible when the verified preference JWT cannot be read.
-      }
-    };
-
-    if (controls.scope !== "com") {
-      void readConsentBuffer();
-    }
-    void readConsent();
-
-    return () => {
-      controller.abort();
-    };
-  }, [controls.scope, endpointUrl]);
-
-  if (!visible) {
+  if (dismissed === controls) {
     return null;
   }
 
   const submitConsent = async (consented: boolean) => {
     setSubmitting(true);
+    setFailed(undefined);
+
     try {
       const response = await fetch(cookieEndpointUrl(endpointUrl), {
         method: "PATCH",
@@ -141,10 +80,8 @@ function CookieBannerPrompt({
           "X-CSRF-Token": csrfToken(),
         },
         body: JSON.stringify({
-          // Recording a decision is itself consent to store it, so `consented` is true for both
-          // answers; the category flags carry the actual choice.
           cookie: {
-            consented: true,
+            consented,
             functional: consented,
             performant: consented,
             targetable: consented,
@@ -153,9 +90,12 @@ function CookieBannerPrompt({
       });
 
       if (response.ok) {
-        answered.current = true;
-        setVisible(false);
+        setDismissed(controls);
+      } else {
+        setFailed(controls);
       }
+    } catch {
+      setFailed(controls);
     } finally {
       setSubmitting(false);
     }
@@ -177,10 +117,7 @@ function CookieBannerPrompt({
         <Button
           variant="ghost"
           size="sm"
-          onPress={() => {
-            answered.current = true;
-            setVisible(false);
-          }}
+          onPress={() => setDismissed(controls)}
           aria-label={controls.close_button}
           className="absolute top-2 right-2 rounded-full p-2"
         >
@@ -218,6 +155,15 @@ function CookieBannerPrompt({
         </h2>
 
         <p className="text-base text-fg-muted">{controls.description_html}</p>
+
+        {failed === controls ? (
+          <p
+            role="alert"
+            className="text-base text-error"
+          >
+            {controls.save_error}
+          </p>
+        ) : null}
 
         <div className="flex flex-wrap gap-2">
           <Button

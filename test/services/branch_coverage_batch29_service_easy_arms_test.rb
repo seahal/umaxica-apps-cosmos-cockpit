@@ -40,7 +40,7 @@ class BranchCoverageBatch29ServiceEasyArmsTest < ActiveSupport::TestCase
           begin
             c = Object.new
             c.define_singleton_method(:avatar_mode) { :none }
-            c.define_singleton_method(:account_class) { Client }
+            c.define_singleton_method(:persona_class) { Client }
             c
           end
       end
@@ -49,7 +49,7 @@ class BranchCoverageBatch29ServiceEasyArmsTest < ActiveSupport::TestCase
 
       def session = nil
 
-      def accounts
+      def personas
         account = Object.new
         membership = Object.new
         membership.define_singleton_method(:active?) { false }

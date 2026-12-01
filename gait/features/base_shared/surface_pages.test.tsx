@@ -8,11 +8,8 @@ vi.mock("@inertiajs/react", () => ({
   ),
 }));
 
-const { default: SurfaceDashboard } = await import("@/features/base/SurfaceDashboard");
 const { default: WelcomeShow } = await import("@/features/self_service/WelcomeShow");
 const { default: StandingShow } = await import("@/features/identity/StandingShow");
-const { default: AppDashboardShow } = await import("@/pages/base/app/dashboards/show");
-const { default: AppIdentityShow } = await import("@/pages/base/app/identities/show");
 const { default: AppWelcomeShow } = await import("@/pages/base/app/welcomes/show");
 const { default: AppStandingShow } = await import("@/pages/base/app/identity/standings/show");
 
@@ -28,9 +25,7 @@ describe("Base shared pages", () => {
     expect(markup).toContain('href="/dashboard?ri=jp"');
   });
 
-  it("uses the shared dashboard and identity renderers", () => {
-    expect(AppDashboardShow).toBe(SurfaceDashboard);
-    expect(AppIdentityShow).toBe(SurfaceDashboard);
+  it("uses the shared welcome and standing renderers", () => {
     expect(AppWelcomeShow).toBe(WelcomeShow);
     expect(AppStandingShow).toBe(StandingShow);
   });

@@ -8,9 +8,9 @@ class LayoutRenderedTitleSmokeTest < ActionDispatch::IntegrationTest
 
   test "the Base public layout renders the configured brand title" do
     host! Rails.configuration.x.boot_config.fetch(:hosts).base_corporate.host
-    get "/", params: { ri: "jp" }
+    get "/browser", params: { ri: "jp" }
 
     assert_response :success
-    assert_select "title", "#{BRAND} (COM)"
+    assert_match(/ — #{Regexp.escape(BRAND)} \(COM\)\z/, response.parsed_body.at_css("title")&.text)
   end
 end

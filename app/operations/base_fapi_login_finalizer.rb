@@ -3,7 +3,7 @@
 
 # Commits a verified exchange and its exact attempt-to-session link together.
 class BaseFapiLoginFinalizer
-  Result = Data.define(:session, :return_path)
+  Result = Data.define(:session, :return_path, :completion, :review_values)
   SESSION_MODELS = {
     app: [RpBaseAppSession, RpBaseAppOpSessionBinding, RpBaseAppOpSessionTombstone,
           RpBaseAppSessionRefreshToken,].freeze,
@@ -20,6 +20,7 @@ class BaseFapiLoginFinalizer
 
   def initialize(origin:, realm: :app, visa: BaseFapiVisaClient.new(origin:, realm:))
     @origin = origin
+    @realm = realm
     @account_model, @chronicle_model, @login_event, @login_failed_event = ACCOUNTS.fetch(realm)
     @attempt_model = RpLoginAttemptPersistence.model_for(realm)
     @session_model, @binding_model, @tombstone_model, @refresh_model = SESSION_MODELS.fetch(realm)
@@ -28,8 +29,11 @@ class BaseFapiLoginFinalizer
 
   public
 
-  def call(exchange:, handle:, session_public_id:)
+  def call(exchange:, handle:, session_public_id:, completion: nil, revision: nil)
     return unless exchange.outcome == :verified
+    return if !completion && FeatureFlags.enabled?(:base_sign_in_completion_available)
+    return if completion && (completion.login_attempt_id != exchange.attempt_id ||
+      exchange.id_token.blank? || !exchange.refresh_credential)
 
     claims = exchange.claims
     return unless claims.fetch("iss") == @origin.origin
@@ -43,7 +47,7 @@ class BaseFapiLoginFinalizer
 
         actor.with_lock do
           commit_attempt(
-            exchange, digest:, session_public_id:, actor:,
+            exchange, digest:, session_public_id:, actor:, completion:, revision:,
           )
         end
       end
@@ -58,7 +62,8 @@ class BaseFapiLoginFinalizer
       audit_refusal(actor, outcome || :session_refused)
       nil
     end
-  rescue Refused, RpLoginAttempt::InvalidHandle, BaseFapiVisaClient::ExchangeFailed, ActiveRecord::ActiveRecordError
+  rescue Refused, BaseSignInCompletionWriter::InvalidTransition, AcmeSelectableContext::InvalidSelection,
+         RpLoginAttempt::InvalidHandle, BaseFapiVisaClient::ExchangeFailed, ActiveRecord::ActiveRecordError
     audit_refusal(actor, :session_refused) if actor
     nil
   end
@@ -90,16 +95,44 @@ class BaseFapiLoginFinalizer
     )
   end
 
-  def commit_attempt(exchange, digest:, session_public_id:, actor:)
+  def commit_attempt(exchange, digest:, session_public_id:, actor:, completion:, revision:)
     @attempt_model.superclass.connected_to(role: :writing) do
       @attempt_model.transaction(requires_new: true) do
         sid = exchange.claims.fetch("sid")
         @binding_model.lock_sid!(issuer: @origin.origin, sid:)
         next if revoked_sid?(sid)
-
-        @attempt_model.with_slot(digest) do
-          finish_locked(exchange, digest:, session_public_id:, actor:)
+        unless completion
+          next @attempt_model.with_slot(digest) do
+            session = finish_locked(exchange, digest:, session_public_id:, actor:, selection: nil)
+            if session.is_a?(Array)
+              Result.new(session: session.first, return_path: session.last, completion: nil, review_values: {})
+            else
+              session
+            end
+          end
         end
+
+        writer = BaseSignInCompletionWriter.new(realm: @realm)
+        return_path = nil
+        committed_completion = nil
+        commit =
+          writer.commit!(completion:, revision:) do |locked_completion, staging|
+            unless locked_completion.subject_ref == actor.public_id &&
+                locked_completion.login_attempt_id == exchange.attempt_id
+              raise Refused
+            end
+
+            session, return_path = finish_locked(
+              exchange, digest:, session_public_id:, actor:,
+                        selection: staging.selection,
+            )
+            committed_completion = locked_completion
+            session
+          end
+        Result.new(
+          session: commit.rp_session, return_path:, completion: committed_completion,
+          review_values: commit.review_values,
+        )
       end
     end
   end
@@ -110,14 +143,16 @@ class BaseFapiLoginFinalizer
     )
   end
 
-  def finish_locked(exchange, digest:, session_public_id:, actor:)
+  def finish_locked(exchange, digest:, session_public_id:, actor:, selection:)
     claims = exchange.claims
     attempt = @attempt_model.lock.find_by!(
       id: exchange.attempt_id, client_id: @attempt_model::CLIENT_ID, issuer: @origin.origin,
       handle_digest: digest, status: "exchanging",
     )
     unless attempt.live?
-      attempt.transition_locked!("expired")
+      attempt.transition_locked!("expired") unless selection
+      raise Refused if selection
+
       return :attempt_expired
     end
 
@@ -126,7 +161,7 @@ class BaseFapiLoginFinalizer
 
     refusal = account_refusal(actor, claims)
     if refusal
-      raise Refused unless attempt.transition_locked!("failed")
+      raise Refused if selection || !attempt.transition_locked!("failed")
 
       return refusal
     end
@@ -136,12 +171,13 @@ class BaseFapiLoginFinalizer
     visa_deadline = [id_token_expiry, now + SecurityTokenLifetimes::AUTH_ACCESS_JWT_TTL].min
     result = commit_session(claims, attempt_expires_at: attempt.expires_at, id_token_expiry:, now:)
     unless result.outcome == :committed
-      return :attempt_expired if attempt.transition_locked!("expired")
+      return :attempt_expired if !selection && attempt.transition_locked!("expired")
 
       raise Refused
     end
 
     session = result.session
+    persist_initial_selection!(session, actor, selection) if selection
     persist_session_credentials!(session, exchange, visa_deadline:)
 
     if attempt.is_a?(RpLoginAttempt)
@@ -151,7 +187,14 @@ class BaseFapiLoginFinalizer
     raise Refused unless finished_at >= now && finished_at < session.visa_status_valid_until
     raise Refused unless attempt.transition_locked!("completed")
 
-    Result.new(session: result.session, return_path: attempt.return_path)
+    [session, attempt.return_path]
+  end
+
+  def persist_initial_selection!(session, actor, selection)
+    keys = %i(persona_public_id organization_public_id organization_unit_public_id)
+    keys.unshift(:avatar_public_id) if @realm == :app
+    result = BaseSelectorAuthority.select(surface: @realm, principal: actor, session:, params: keys.zip(selection).to_h)
+    raise Refused unless result.fetch(:status) == "selected"
   end
 
   def persist_session_credentials!(session, exchange, visa_deadline:)

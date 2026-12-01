@@ -3,7 +3,7 @@
 
 # Mission owns the Solid Queue job-monitoring surface (Mission Control Jobs) for this
 # application's own Governance job queue. Public canonical host: mission-governance.umaxica.dev.
-constraints host: ["mission-governance.umaxica.dev"] do
+constraints host: ["mission-governance.umaxica.dev", "mission-cockpit.umaxica.dev"] do
   # Cloudflare Access fronts this host, but the mounted engine's controllers are not this
   # application's own: MissionControl::Jobs::ApplicationController inherits ::ApplicationController
   # directly and never runs FqdnAvailabilityGate or RateLimit. HTTP Basic Auth

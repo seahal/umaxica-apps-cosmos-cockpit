@@ -29,79 +29,108 @@ module Base
       private
 
       def identity_hub_sections
+        region = params[:ri]
         [
-          identity_profile_section,
-          identity_security_section,
-          identity_sessions_section,
-          identity_external_services_section,
-          identity_account_section,
+          identity_profile_section(region),
+          identity_contact_methods_section(region),
+          identity_experience_section(region),
+          identity_security_section(region),
+          identity_sessions_section(region),
+          identity_account_section(region),
         ]
       end
 
-      def identity_profile_section
-        {
-          heading: t("base.shared.identity.sections.profile"),
-          items: [
-            identity_hub_link(:emails, base_app_identity_emails_path(ri: params[:ri])),
-            identity_hub_link(:telephones, base_app_identity_telephones_path(ri: params[:ri])),
-            identity_hub_link(:birthdate, base_app_identity_birthdate_path(ri: params[:ri])),
+      def identity_profile_section(region)
+        identity_section(
+          t("base.shared.identity.sections.profile"),
+          [
+            identity_link(t("base.shared.identity.links.birthdate"), base_app_identity_birthdate_path(ri: region)),
           ],
-        }
+        )
       end
 
-      def identity_security_section
-        {
-          heading: t("base.shared.identity.sections.security"),
-          items: [
-            identity_hub_link(:passkey, base_app_identity_passkeys_path(ri: params[:ri])),
-            identity_hub_link(:totp, base_app_identity_totps_path(ri: params[:ri])),
-            identity_hub_link(:secrets, base_app_secrets_path(ri: params[:ri])),
-            {
-              label: t("base.app.identity.mfa_challenge"),
-              href: base_app_identity_mfa_challenge_path(ri: params[:ri]),
-            },
-            {
-              label: t("sign.app.settings.mfa.show.reset_title"),
-              href: base_app_identity_mfa_reset_path(ri: params[:ri]),
-            },
-          ],
-        }
-      end
-
-      def identity_sessions_section
-        {
-          heading: t("base.shared.identity.links.sessions"),
-          items: [
-            {
-              label: t("base.app.identity.sessions.inventory"),
-              href: base_app_identity_sessions_path(ri: params[:ri]),
-            },
-          ],
-        }
-      end
-
-      def identity_external_services_section
+      def identity_contact_methods_section(region)
         provider_status = BaseAppSocialIdentityPresenter.new(current_client)
         {
-          heading: t("base.shared.identity.sections.external_services"),
-          providers: %w(google apple).map do |provider|
-            href = base_app_identity_social_path(provider, ri: params[:ri])
-            provider_status.summary(provider).merge(href:)
-          end,
-        }
-      end
-
-      def identity_account_section
-        {
-          heading: t("base.shared.identity.sections.account"),
-          items: [
-            identity_hub_link(:withdrawal, new_base_app_identity_withdrawal_path(ri: params[:ri])),
+          heading: t("base.app.identity.contact_methods"),
+          lists: [
+            {
+              items: [
+                identity_link(t("base.shared.identity.links.emails"), base_app_identity_emails_path(ri: region)),
+                identity_link(
+                  t("base.shared.identity.links.telephones"),
+                  base_app_identity_telephones_path(ri: region),
+                ),
+              ],
+            },
+            {
+              heading: t("base.app.identity.social_connections"),
+              items: %w(google apple).map do |provider|
+                summary = provider_status.summary(provider)
+                {
+                  label: summary.fetch(:name),
+                  description: summary.fetch(:status_label),
+                  href: base_app_identity_social_path(provider, ri: region),
+                }
+              end,
+            },
           ],
         }
       end
 
-      def identity_hub_link(key, href)
-        { label: t(key, scope: "base.shared.identity.links"), href: href }
+      def identity_experience_section(region)
+        identity_section(
+          t("base.shared.identity.sections.experience"),
+          [
+            identity_link(t("base.shared.identity.links.experience"), base_app_identity_experience_path(ri: region)),
+          ],
+        )
+      end
+
+      def identity_security_section(region)
+        identity_section(
+          t("base.shared.identity.sections.security"),
+          [
+            identity_link(t("base.shared.identity.links.passkey"), base_app_identity_passkeys_path(ri: region)),
+            identity_link(t("base.shared.identity.links.totp"), base_app_identity_totps_path(ri: region)),
+            identity_link(t("base.shared.identity.links.secrets"), base_app_secrets_path(ri: region)),
+            identity_link(t("base.app.identity.mfa_challenge"), base_app_identity_mfa_challenge_path(ri: region)),
+            identity_link(
+              t("sign.app.settings.mfa.show.reset_title"),
+              base_app_identity_mfa_reset_path(ri: region),
+            ),
+          ],
+        )
+      end
+
+      def identity_sessions_section(region)
+        identity_section(
+          t("base.shared.identity.links.sessions"),
+          [
+            identity_link(t("base.app.identity.sessions.inventory"), base_app_identity_sessions_path(ri: region)),
+            identity_link(t("base.shared.identity.links.activities"), base_app_identity_activities_path(ri: region)),
+          ],
+        )
+      end
+
+      def identity_account_section(region)
+        identity_section(
+          t("base.shared.identity.sections.account"),
+          [
+            identity_link(
+              t("base.shared.identity.links.withdrawal"),
+              new_base_app_identity_withdrawal_path(ri: region),
+            ),
+          ],
+        )
+      end
+
+      def identity_section(heading, items)
+        { heading:, lists: [{ items: }] }
+      end
+
+      def identity_link(label, href)
+        { label:, href: }
       end
     end
   end

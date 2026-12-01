@@ -8,7 +8,9 @@ Accepted (2026-10-02)
 > issuance boundary. The current owner decision assigns authentication ceremony execution to Access;
 > Governance has no local root-login ceremony path. Treat the implementation details below as
 > historical for Governance. Identity and credential records and the separate RP session boundary
-> are not changed by this status note.
+> are not changed by this status note. The
+> [Base App and Org pending authorization decision](base-sign-in-pending-authorization.md) records
+> the November 30 owner decisions for the Access-to-Base handoff.
 
 Supersedes, where they conflict:
 

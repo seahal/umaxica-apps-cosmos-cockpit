@@ -13,6 +13,11 @@ class ModelTableFixtureConsistencyTest < ActiveSupport::TestCase
     "OperatorOrganization" => "organizations",
     "AppIdentityAuthenticationEvent" => "identity_authentication_events",
     "OrgIdentityAuthenticationEvent" => "identity_authentication_events",
+    # The two RP cells share these physical names in separate databases.
+    "BaseSignInStaging" => "base_sign_in_staging",
+    "OrgBaseSignInCompletion" => "base_sign_in_completions",
+    "OrgBaseSignInStaging" => "base_sign_in_staging",
+    "OrgBaseSignInCompletionReceipt" => "base_sign_in_completion_receipts",
     # APP and ORG have separate RP databases, so both realms intentionally use the same
     # concise step-up table family without crossing a database ownership boundary.
     "RpBaseAppStepUpStateStatus" => "rp_step_up_state_statuses",

@@ -47,7 +47,7 @@ module ClientRegistrationAnswerCodec
       payload.merge!(
         "sub" => subject, "act" => subject, "rcp" => completion.public_id, "mth" => registration.method_key,
       )
-      if registration.method_key == "google" && replies_to == "start"
+      if %w(email google apple).include?(registration.method_key) && replies_to == "start"
         # A delayed retry must not acquire a newer epoch after account revocation.
         payload["aep"] = ClientRegistrationAccountCreator::INITIAL_AUTHENTICATION_EPOCH
       end

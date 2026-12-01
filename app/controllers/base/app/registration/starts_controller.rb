@@ -39,6 +39,7 @@ module Base
           committer = ClientRegistrationStartCommitter.new(
             claims:, browser_secret_digest: presented_browser_secret_digest,
             new_browser_secret_digest: Digest::SHA256.hexdigest(secret),
+            experience_host: request.host, experience_reference: cookies["__Host-experience"],
           )
           return render_rate_limited(retry_after: IDENTIFIER_WINDOW.to_i) if identifier_limit_reached?(committer)
 

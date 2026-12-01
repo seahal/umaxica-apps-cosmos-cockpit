@@ -47,7 +47,7 @@ class AvatarPolicy < ApplicationPolicy
     AvatarPermissionResolver.call(
       actor: user,
       surface: surface,
-      subject_public_id: Actor.selection.account_public_id,
+      subject_public_id: Actor.selection.persona_public_id,
       owner_collective_public_id: ownership.owner_collective_public_id,
       permission: permission,
       avatar: record,
@@ -62,7 +62,7 @@ class AvatarPolicy < ApplicationPolicy
     AvatarPermissionResolver.call(
       actor: user,
       surface: surface,
-      subject_public_id: Actor.selection.account_public_id,
+      subject_public_id: Actor.selection.persona_public_id,
       owner_collective_public_id: collective_public_id,
       permission: permission,
     )

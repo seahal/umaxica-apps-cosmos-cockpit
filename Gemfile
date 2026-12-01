@@ -18,25 +18,15 @@ gem "rake"
 gem "rack"
 # Rack request timeout protection.
 gem "rack-timeout", group: %i(development production)
-# Rack CORS middleware.
-gem "rack-cors"
 # Puma application server.
 gem "puma"
 # PostgreSQL database adapter.
 gem "pg"
 # gem "activerecord-tenant-level-security"
-# Counter cache maintenance helpers.
-gem "counter_culture"
 # SQL query annotations for request tracing.
 gem "marginalia"
-# Model translation support.
-gem "mobility"
-# Money and currency handling for Rails models.
-gem "money-rails"
 # Safe migration guardrails.
 gem "strong_migrations"
-# PostgreSQL full-text search helpers.
-gem "pg_search"
 # PostgreSQL database inspection helpers.
 gem "rails-pg-extras", require: false
 # Redis client.
@@ -66,8 +56,6 @@ gem "argon2", "~> 2.3"
 gem "sha3", require: false
 # File upload toolkit.
 gem "shrine"
-# Image processing integration.
-gem "image_processing", require: false
 # AWS SNS client for SMS delivery.
 gem "aws-sdk-sns", require: false
 # AWS S3 client for explicit object-storage integration tasks.
@@ -92,10 +80,6 @@ gem "action_policy"
 gem "webauthn"
 # TOTP generation and verification.
 gem "rotp"
-# QR code generation.
-gem "rqrcode", require: false
-# client oauth/oidc connectoer
-gem "openid_connect"
 # JSON Web Token support.
 gem "jwt"
 # Web Push notification support.
@@ -114,27 +98,12 @@ gem "importmap-rails"
 gem "inertia_rails"
 # Vite Rails integration.
 gem "vite_rails"
-# Pagination helpers.
-gem "pagy"
 # Nanoid identifier generation.
 gem "nanoid"
-# Soft deletion support.
-gem "discard"
-# Store-backed attribute helpers.
-gem "store_attribute"
-# Store-backed model objects.
-gem "store_model"
-# Stripe API client.
-gem "stripe", require: false
-# Loaded explicitly only by image-processing paths. Host-native test runs do not
-# require libvips merely to boot Rails.
-gem "ruby-vips", require: false
 # log
 gem "lograge"
 # json
 gem "json-canonicalization"
-gem "rubydex", require: false
-gem "svix"
 
 # Switch
 # Sourced from git rather than the 1.4.2 release: that release calls

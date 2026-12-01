@@ -90,7 +90,7 @@ class Base::Org::SwitcherControllerTest < ActionDispatch::IntegrationTest
     assert_equal "selected", response.parsed_body.fetch("status")
 
     patch base_org_switcher_url(host: @host), headers: http_headers_1, params: {
-      account_public_id: candidate.fetch(:public_id),
+      persona_public_id: candidate.fetch(:public_id),
       organization_public_id: candidate.dig(:organization, :public_id),
       organization_unit_public_id: candidate.dig(:organization, :unit_public_id),
       avatar_public_id: candidate.dig(:avatar, :public_id),
@@ -142,7 +142,7 @@ class Base::Org::SwitcherControllerTest < ActionDispatch::IntegrationTest
     assert_equal "selected", response.parsed_body.fetch("status")
 
     patch base_org_switcher_url(host: @host), headers: http_headers_0, params: {
-      account_public_id: avatar_candidate.fetch(:public_id),
+      persona_public_id: avatar_candidate.fetch(:public_id),
       organization_public_id: avatar_candidate.dig(:organization, :public_id),
       organization_unit_public_id: avatar_candidate.dig(:organization, :unit_public_id),
       avatar_public_id: avatar_candidate.dig(:avatar, :public_id),
@@ -156,8 +156,8 @@ class Base::Org::SwitcherControllerTest < ActionDispatch::IntegrationTest
     avatar_selection = RpBaseOrgSessionAvatarSelection.find_by!(rp_session_id: rp_session.id)
 
     assert_equal avatar_result.avatar.public_id, avatar_selection.avatar_public_id
-    assert_equal bootstrap.account.public_id, rp_selection.account_public_id
-    assert_equal bootstrap.account.public_id, rp_selection.account_public_id
+    assert_equal bootstrap.account.public_id, rp_selection.persona_public_id
+    assert_equal bootstrap.account.public_id, rp_selection.persona_public_id
   end
 
   private
@@ -167,7 +167,7 @@ class Base::Org::SwitcherControllerTest < ActionDispatch::IntegrationTest
     BaseSelectorAuthority.select(
       surface: :org, principal: @operator, session: @token,
       params: {
-        account_public_id: bootstrap.account.public_id,
+        persona_public_id: bootstrap.account.public_id,
         organization_public_id: bootstrap.collective.public_id,
         organization_unit_public_id: bootstrap.unit.public_id,
         avatar_public_id: bootstrap.avatar&.public_id,

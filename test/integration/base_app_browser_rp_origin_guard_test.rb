@@ -9,10 +9,10 @@ class BaseAppBrowserRpOriginGuardTest < ActionDispatch::IntegrationTest
     host!(host)
     https!
 
-    assert_no_difference -> { AppPreference.count } do
+    assert_no_difference -> { AppBrowserExperience.count } do
       assert_no_difference -> { AppPreferenceChronicle.count } do
         patch(
-          base_app_api_v0_preferences_theme_path(ri: "jp"),
+          base_app_api_v0_guest_experience_theme_path(ri: "jp"),
           params: { theme: "dark" },
           headers: {
             "Accept" => "application/json",

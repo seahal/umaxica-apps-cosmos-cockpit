@@ -347,7 +347,7 @@ module BrowserRpAuthentication
       return Actor::SelectedContext::NULL unless selection
 
       return Actor::SelectedContext.new(
-        account_public_id: selection.account_public_id,
+        persona_public_id: selection.persona_public_id,
         collective_public_id: selection.organization_public_id,
         collective_unit_public_id: selection.organization_unit_public_id,
         avatar_public_id: selection.avatar_public_id,
@@ -394,7 +394,7 @@ module BrowserRpAuthentication
     return Actor::SelectedContext::NULL unless selection
 
     Actor::SelectedContext.new(
-      account_public_id: selection.account_public_id,
+      persona_public_id: selection.persona_public_id,
       collective_public_id: selection.organization_public_id,
       collective_unit_public_id: selection.organization_unit_public_id,
       avatar_public_id: selection.avatar_selection&.avatar_public_id,
@@ -404,7 +404,7 @@ module BrowserRpAuthentication
 
   def selected_context_from_owner(data)
     Actor::SelectedContext.new(
-      account_public_id: data["account_public_id"], collective_public_id: data["collective_public_id"],
+      persona_public_id: data["persona_public_id"], collective_public_id: data["collective_public_id"],
       collective_unit_public_id: data["collective_unit_public_id"], avatar_public_id: data["avatar_public_id"],
       selected_at: data["selected_at"] && Time.zone.parse(data["selected_at"]),
     )

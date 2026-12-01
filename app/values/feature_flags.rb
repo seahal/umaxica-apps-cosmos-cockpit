@@ -57,6 +57,10 @@ module FeatureFlags
         effect: "Allows Base App to accept Auth registration handoffs.",
       ),
       Flag.new(
+        name: :base_sign_in_completion_available, polarity: :availability,
+        effect: "Enables the coordinated Base App and Org pending sign-in protocol.",
+      ),
+      Flag.new(
         name: :base_app_google_link_available, polarity: :availability,
         effect: "Offers Google linking in Base App after provider verification.",
       ),

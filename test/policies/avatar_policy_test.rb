@@ -14,7 +14,7 @@ class AvatarPolicyTest < ActiveSupport::TestCase
     Actor.install_context!(
       tld: :app,
       selection: Actor::SelectedContext.new(
-        account_public_id: @bootstrap.account.public_id,
+        persona_public_id: @bootstrap.account.public_id,
         collective_public_id: @bootstrap.collective.public_id,
         collective_unit_public_id: @bootstrap.unit.public_id,
       ),

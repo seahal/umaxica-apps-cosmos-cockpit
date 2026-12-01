@@ -12,11 +12,31 @@ const { default: EmailSubscriptionEdit } =
   await import("@/features/identity/EmailSubscriptionEdit");
 const { default: SocialIdentitiesIndex } =
   await import("@/features/identity/SocialIdentitiesIndex");
+const { default: SessionsIndex } = await import("@/pages/base/app/sessions/index");
 const { default: TechAccessDenialShow } = await import("@/pages/tech/org/access_denials/show");
 const { default: TechDashboardShow } = await import("@/pages/tech/org/dashboards/show");
 const { default: TechRootIndex } = await import("@/pages/tech/org/roots/index");
 
 describe("migrated Inertia screens", () => {
+  it("renders the sessions hub with its inventory, standing and dashboard links", () => {
+    const markup = renderToStaticMarkup(
+      <SessionsIndex
+        title="Sessions"
+        up_link={{ label: "Up", href: "/dashboard?ri=jp" }}
+        links={[
+          { label: "Active sessions", href: "/identity/sessions?ri=jp" },
+          { label: "Account standing", href: "/identity/standing?ri=jp" },
+        ]}
+      />,
+    );
+
+    expect(markup).toMatch(/<h1[^>]*>Sessions<\/h1>/u);
+    expect(markup).toContain('href="/dashboard?ri=jp"');
+    expect(markup).toContain('href="/identity/sessions?ri=jp"');
+    expect(markup).toContain('href="/identity/standing?ri=jp"');
+    expect(markup).not.toContain("<form");
+  });
+
   it("renders SocialIdentitiesIndex with providers and up link", () => {
     const markup = renderToStaticMarkup(
       <SocialIdentitiesIndex

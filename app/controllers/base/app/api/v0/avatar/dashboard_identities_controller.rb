@@ -38,7 +38,7 @@ module Base
             public
 
             def show
-              persona = avatar_switcher.find_account(Actor.selection.account_public_id) ||
+              persona = avatar_switcher.find_persona(Actor.selection.persona_public_id) ||
                 raise(ActiveRecord::RecordNotFound, "selected app Persona is not available to this principal")
               display_name = persona.moniker
               raise RuntimeError, "selected app Persona has no display name" if display_name.blank?

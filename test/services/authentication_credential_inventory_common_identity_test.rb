@@ -70,7 +70,7 @@ class AuthenticationCredentialInventoryCommonIdentityTest < ActiveSupport::TestC
         inventory = model.stub(:database_now, decision_time) { AuthenticationCredentialInventory.call(actor) }
         available = microseconds < 0
 
-        assert_equal available && kind != :telephone, inventory.has_usable_sign_in_capability?,
+        assert_equal available && kind == :email, inventory.has_usable_sign_in_capability?,
                      "app #{kind} #{microseconds}"
         assert_equal available && kind != :telephone, inventory.has_usable_step_up_capability?,
                      "app #{kind} #{microseconds}"

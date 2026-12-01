@@ -96,17 +96,18 @@ module Base
         # request carries (`ri`, the Turnstile token). Permitting without narrowing would
         # report those as unpermitted, which they are not - they are simply not ours.
         keys = %i(
-          account_public_id organization_public_id organization_unit_public_id
+          organization_public_id organization_unit_public_id
           collective_public_id collective_unit_public_id
         )
         params.slice(*keys).permit(*keys).to_h.symbolize_keys
+          .merge(persona_public_id: PersonaPublicIdResolver.call(params))
       end
 
       def render_selector_page(result, error: nil, status: :ok)
         candidates =
           Array(result[:accounts]).map do |candidate|
             {
-              account_public_id: candidate.fetch(:public_id),
+              persona_public_id: candidate.fetch(:public_id),
               organization_public_id: candidate.dig(:organization, :public_id),
               organization_unit_public_id: candidate.dig(:organization, :unit_public_id),
             }

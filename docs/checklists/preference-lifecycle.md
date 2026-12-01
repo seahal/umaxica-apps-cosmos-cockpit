@@ -3,6 +3,30 @@
 Use this checklist when changing anonymous or account-local Preference state on APP, ORG or COM. It
 records required behavior; passing items require current-session test evidence.
 
+## Base cutover acceptance
+
+- EXP-1: Each Base host owns its browser records and reference Cookies. App and Org account writers
+  require authenticated, realm-local ownership. Com has no account writer.
+- EXP-2: Unsafe requests validate CSRF before admission. Guest and identity state mismatches return
+  explicit errors before regional redirects.
+- EXP-3: GET and HEAD write no persistent Experience, Consent, or Affinity records. Base may refresh
+  the derived Display Snapshot Cookie on successful HTML GET responses.
+- EXP-4: Resets affect only their own unit. A browser reset invalidates its reference before
+  clearing the Cookie. A stale or wrong-host reference cannot restore the previous record.
+- EXP-5: A valid accept or refuse decision hides the banner. Optional processing requires a valid
+  affirmative decision for the relevant category.
+- EXP-6: Display Snapshot readers use verified display fields and request context only. Missing and
+  unusable snapshots select defaults without a query to the Preference database.
+- EXP-7: Notification settings preserve the distinction between unset and disabled. When delivery is
+  introduced, enforce subscription isolation at sign-out and account switch.
+- EXP-8: The cutover preserves historical consent evidence, Chronicle events, and adult-gate state.
+  Existing promotional email unsubscribe and identity authentication remain supported.
+
+## Legacy records and maintenance
+
+The following checklist records the replaced Preference contract and remaining data maintenance
+requirements. Apply EXP-1 through EXP-8 to the new public routes.
+
 - PREF-1: Base app, com and org are the only retained Preference surfaces. Provider sign-in and
   sign-out Preference writes have no local route or caller.
 - PREF-2: A successful Base GET or HEAD does not create, update, retire, or issue Preference state.

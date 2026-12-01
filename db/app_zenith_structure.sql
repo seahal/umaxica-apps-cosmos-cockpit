@@ -206,6 +206,121 @@ ALTER SEQUENCE public.accounts_id_seq OWNED BY public.accounts.id;
 
 
 --
+-- Name: app_account_experience_initializations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_account_experience_initializations (
+    id bigint NOT NULL,
+    registration_completion_id bigint CONSTRAINT app_account_experience_init_registration_completion_id_not_null NOT NULL,
+    actor_id bigint NOT NULL,
+    disposition character varying NOT NULL,
+    recorded_at timestamp with time zone NOT NULL,
+    CONSTRAINT experience_initialization_disposition CHECK (((disposition)::text = ANY ((ARRAY['applied'::character varying, 'skipped'::character varying])::text[]))),
+    CONSTRAINT experience_initialization_finite_time CHECK (isfinite(recorded_at))
+);
+ALTER TABLE ONLY public.app_account_experience_initializations ALTER COLUMN id SET (pg_attver=38945823472);
+ALTER TABLE ONLY public.app_account_experience_initializations ALTER COLUMN registration_completion_id SET (pg_attver=38945823472);
+ALTER TABLE ONLY public.app_account_experience_initializations ALTER COLUMN actor_id SET (pg_attver=38945823472);
+ALTER TABLE ONLY public.app_account_experience_initializations ALTER COLUMN disposition SET (pg_attver=38945823472);
+ALTER TABLE ONLY public.app_account_experience_initializations ALTER COLUMN recorded_at SET (pg_attver=38945823472);
+
+
+--
+-- Name: app_account_experience_initializations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_account_experience_initializations_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_account_experience_initializations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_account_experience_initializations_id_seq OWNED BY public.app_account_experience_initializations.id;
+
+
+--
+-- Name: app_account_experiences; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_account_experiences (
+    id bigint NOT NULL,
+    actor_id bigint NOT NULL,
+    explicit_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT account_explicit_values_object CHECK ((jsonb_typeof(explicit_values) = 'object'::text))
+);
+ALTER TABLE ONLY public.app_account_experiences ALTER COLUMN id SET (pg_attver=15033007312);
+ALTER TABLE ONLY public.app_account_experiences ALTER COLUMN actor_id SET (pg_attver=15033007312);
+ALTER TABLE ONLY public.app_account_experiences ALTER COLUMN explicit_values SET (pg_attver=15033007312);
+ALTER TABLE ONLY public.app_account_experiences ALTER COLUMN created_at SET (pg_attver=15033007312);
+ALTER TABLE ONLY public.app_account_experiences ALTER COLUMN updated_at SET (pg_attver=15033007312);
+
+
+--
+-- Name: app_account_experiences_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_account_experiences_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_account_experiences_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_account_experiences_id_seq OWNED BY public.app_account_experiences.id;
+
+
+--
+-- Name: app_account_notifications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_account_notifications (
+    id bigint NOT NULL,
+    actor_id bigint NOT NULL,
+    web_push_state character varying DEFAULT 'unset'::character varying NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT account_web_push_state CHECK (((web_push_state)::text = ANY ((ARRAY['unset'::character varying, 'enabled'::character varying, 'disabled'::character varying])::text[])))
+);
+ALTER TABLE ONLY public.app_account_notifications ALTER COLUMN id SET (pg_attver=15033038224);
+ALTER TABLE ONLY public.app_account_notifications ALTER COLUMN actor_id SET (pg_attver=15033038224);
+ALTER TABLE ONLY public.app_account_notifications ALTER COLUMN web_push_state SET (pg_attver=15033038224);
+ALTER TABLE ONLY public.app_account_notifications ALTER COLUMN created_at SET (pg_attver=15033038224);
+ALTER TABLE ONLY public.app_account_notifications ALTER COLUMN updated_at SET (pg_attver=15033038224);
+
+
+--
+-- Name: app_account_notifications_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.app_account_notifications_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: app_account_notifications_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.app_account_notifications_id_seq OWNED BY public.app_account_notifications.id;
+
+
+--
 -- Name: app_enforcement_appeals; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3564,6 +3679,42 @@ ALTER SEQUENCE public.client_registration_completions_id_seq OWNED BY public.cli
 
 
 --
+-- Name: client_registration_experience_origins; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.client_registration_experience_origins (
+    id bigint NOT NULL,
+    registration_id bigint NOT NULL,
+    experience_reference_digest bytea CONSTRAINT client_registration_experie_experience_reference_diges_not_null NOT NULL,
+    host character varying(253) NOT NULL,
+    CONSTRAINT registration_experience_digest_size CHECK ((octet_length(experience_reference_digest) = 32))
+);
+ALTER TABLE ONLY public.client_registration_experience_origins ALTER COLUMN id SET (pg_attver=38945789200);
+ALTER TABLE ONLY public.client_registration_experience_origins ALTER COLUMN registration_id SET (pg_attver=38945789200);
+ALTER TABLE ONLY public.client_registration_experience_origins ALTER COLUMN experience_reference_digest SET (pg_attver=38945789200);
+ALTER TABLE ONLY public.client_registration_experience_origins ALTER COLUMN host SET (pg_attver=38945789200);
+
+
+--
+-- Name: client_registration_experience_origins_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.client_registration_experience_origins_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: client_registration_experience_origins_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.client_registration_experience_origins_id_seq OWNED BY public.client_registration_experience_origins.id;
+
+
+--
 -- Name: client_registration_handoff_receipts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5965,6 +6116,27 @@ ALTER TABLE ONLY public.accounts ALTER COLUMN id SET DEFAULT nextval('public.acc
 
 
 --
+-- Name: app_account_experience_initializations id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_experience_initializations ALTER COLUMN id SET DEFAULT nextval('public.app_account_experience_initializations_id_seq'::regclass);
+
+
+--
+-- Name: app_account_experiences id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_experiences ALTER COLUMN id SET DEFAULT nextval('public.app_account_experiences_id_seq'::regclass);
+
+
+--
+-- Name: app_account_notifications id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_notifications ALTER COLUMN id SET DEFAULT nextval('public.app_account_notifications_id_seq'::regclass);
+
+
+--
 -- Name: app_enforcement_appeals id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -6518,6 +6690,13 @@ ALTER TABLE ONLY public.client_registration_completions ALTER COLUMN id SET DEFA
 
 
 --
+-- Name: client_registration_experience_origins id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_registration_experience_origins ALTER COLUMN id SET DEFAULT nextval('public.client_registration_experience_origins_id_seq'::regclass);
+
+
+--
 -- Name: client_registration_handoff_receipts id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -6908,6 +7087,30 @@ ALTER TABLE ONLY public.user_clients ALTER COLUMN id SET DEFAULT nextval('public
 
 ALTER TABLE ONLY public.accounts
     ADD CONSTRAINT accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: app_account_experience_initializations app_account_experience_initializations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_experience_initializations
+    ADD CONSTRAINT app_account_experience_initializations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: app_account_experiences app_account_experiences_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_experiences
+    ADD CONSTRAINT app_account_experiences_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: app_account_notifications app_account_notifications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_notifications
+    ADD CONSTRAINT app_account_notifications_pkey PRIMARY KEY (id);
 
 
 --
@@ -7556,6 +7759,14 @@ ALTER TABLE ONLY public.client_registration_completion_methods
 
 ALTER TABLE ONLY public.client_registration_completions
     ADD CONSTRAINT client_registration_completions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: client_registration_experience_origins client_registration_experience_origins_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_registration_experience_origins
+    ADD CONSTRAINT client_registration_experience_origins_pkey PRIMARY KEY (id);
 
 
 --
@@ -8539,6 +8750,20 @@ CREATE INDEX idx_on_purge_eligible_at_71ad3fbc7d ON public.client_processor_eras
 
 
 --
+-- Name: idx_on_registration_completion_id_6cc9e0c63e; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_on_registration_completion_id_6cc9e0c63e ON public.app_account_experience_initializations USING btree (registration_completion_id);
+
+
+--
+-- Name: idx_on_registration_id_6c1d79396c; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_on_registration_id_6c1d79396c ON public.client_registration_experience_origins USING btree (registration_id);
+
+
+--
 -- Name: idx_on_user_identity_totp_credential_status_id_47a8d28ad3; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -8585,6 +8810,27 @@ CREATE UNIQUE INDEX index_accounts_on_accountable_type_and_accountable_id ON pub
 --
 
 CREATE UNIQUE INDEX index_accounts_on_email ON public.accounts USING btree (email);
+
+
+--
+-- Name: index_app_account_experience_initializations_on_actor_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_account_experience_initializations_on_actor_id ON public.app_account_experience_initializations USING btree (actor_id);
+
+
+--
+-- Name: index_app_account_experiences_on_actor_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_account_experiences_on_actor_id ON public.app_account_experiences USING btree (actor_id);
+
+
+--
+-- Name: index_app_account_notifications_on_actor_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_app_account_notifications_on_actor_id ON public.app_account_notifications USING btree (actor_id);
 
 
 --
@@ -10295,6 +10541,14 @@ ALTER TABLE ONLY public.persona_memberships
 
 
 --
+-- Name: app_account_experience_initializations fk_rails_0db3597519; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_experience_initializations
+    ADD CONSTRAINT fk_rails_0db3597519 FOREIGN KEY (actor_id) REFERENCES public.clients(id);
+
+
+--
 -- Name: user_client_suspensions fk_rails_0f76328e35; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10423,6 +10677,14 @@ ALTER TABLE ONLY public.client_registrations
 
 
 --
+-- Name: app_account_notifications fk_rails_2b22457d41; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_notifications
+    ADD CONSTRAINT fk_rails_2b22457d41 FOREIGN KEY (actor_id) REFERENCES public.clients(id);
+
+
+--
 -- Name: members fk_rails_2e88fb7ce9; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10500,6 +10762,14 @@ ALTER TABLE ONLY public.client_withdrawal_flows
 
 ALTER TABLE ONLY public.client_persona_ownerships
     ADD CONSTRAINT fk_rails_3ac6a8549a FOREIGN KEY (client_id) REFERENCES public.clients(id);
+
+
+--
+-- Name: app_account_experiences fk_rails_3bd12a474f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_experiences
+    ADD CONSTRAINT fk_rails_3bd12a474f FOREIGN KEY (actor_id) REFERENCES public.clients(id);
 
 
 --
@@ -11143,6 +11413,14 @@ ALTER TABLE ONLY public.client_persona_delegation_grants
 
 
 --
+-- Name: client_registration_experience_origins fk_rails_d15e43327d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.client_registration_experience_origins
+    ADD CONSTRAINT fk_rails_d15e43327d FOREIGN KEY (registration_id) REFERENCES public.client_registrations(id) ON DELETE CASCADE;
+
+
+--
 -- Name: client_members fk_rails_d1678b342d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11244,6 +11522,14 @@ ALTER TABLE ONLY public.client_persona_administration_grants
 
 ALTER TABLE ONLY public.client_retention_holds
     ADD CONSTRAINT fk_rails_e971c7082b FOREIGN KEY (status_id) REFERENCES public.client_retention_hold_statuses(id);
+
+
+--
+-- Name: app_account_experience_initializations fk_rails_ea06a838c4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.app_account_experience_initializations
+    ADD CONSTRAINT fk_rails_ea06a838c4 FOREIGN KEY (registration_completion_id) REFERENCES public.client_registration_completions(id);
 
 
 --
@@ -11517,6 +11803,8 @@ ALTER TABLE ONLY public.client_secret_management_receipts
 
 INSERT INTO "schema_migrations" (version) VALUES
 ('20261201170001'),
+('20261130124200'),
+('20261129235003'),
 ('20261129170100'),
 ('20261123095828'),
 ('20261123090748'),

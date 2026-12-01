@@ -8,10 +8,10 @@ class BaseSurfaceSmokeTest < ActionDispatch::IntegrationTest
     host = Rails.configuration.x.boot_config.fetch(:hosts).base_service.host
     host! host
 
-    get "/?ri=jp", headers: { "Host" => host }
+    get "/browser?ri=jp", headers: { "Host" => host }
 
     assert_response :success
-    assert_equal "base/app/roots/index", inertia_component
+    assert_equal "base/app/experience/settings", inertia_component
 
     get "/health", headers: { "Host" => host }
 
@@ -32,19 +32,23 @@ class BaseSurfaceSmokeTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "Base public host family renders the control-plane home" do
+  test "Base public host family renders the anonymous browser page and has no Home" do
     hosts = Rails.configuration.x.boot_config.fetch(:hosts)
     [
-      [hosts.base_service.host, "base/app/roots/index"],
-      [hosts.base_corporate.host, "base/com/roots/index"],
-      [hosts.base_staff.host, "base/org/roots/index"],
+      [hosts.base_service.host, "base/app/experience/settings"],
+      [hosts.base_corporate.host, "base/com/experience/settings"],
+      [hosts.base_staff.host, "base/org/experience/settings"],
     ].each do |host, component|
       host! host
 
-      get "/?ri=jp", headers: { "Host" => host }
+      get "/browser?ri=jp", headers: { "Host" => host }
 
       assert_response :success
       assert_equal component, inertia_component
+
+      get "/?ri=jp", headers: { "Host" => host }
+
+      assert_response :not_found, host
     end
   end
 end

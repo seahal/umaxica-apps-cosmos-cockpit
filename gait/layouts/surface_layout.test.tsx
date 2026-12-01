@@ -32,9 +32,11 @@ const { default: SurfaceLayout } = await import("@/layouts/SurfaceLayout");
 
 const cookieControls = {
   hidden: false,
-  scope: "cookie",
-  endpoint_url: "/api/v0/preferences/cookie",
-  settings_url: "/preference/cookie/edit",
+  scope: "app",
+  show_banner: true,
+  save_error: "Cookie settings could not be saved.",
+  endpoint_url: "/api/v0/browser/consent",
+  settings_url: "/browser/consent/edit",
   title: "cookie-controls-title",
   description_html: "cookie description",
   close_button: "閉じる",
@@ -45,7 +47,8 @@ const cookieControls = {
 
 const themeControls = {
   hidden: false,
-  endpoint_url: "/api/v0/preferences/theme",
+  endpoint_url: "/api/v0/guest/experience/theme",
+  current_theme: "system" as const,
   title: "theme-controls-title",
   description: "テーマを選びます。",
   options: { system: "システム", light: "ライト", dark: "ダーク" },
@@ -110,11 +113,11 @@ describe("SurfaceLayout", () => {
     expect(document.documentElement.lang).toBe("en");
   });
 
-  test("app page metadata does not change the document language", () => {
+  test("app page metadata changes the document language", () => {
     document.documentElement.lang = "ja";
     render({ ...minimalChrome, locale: "en" });
 
-    expect(document.documentElement.lang).toBe("ja");
+    expect(document.documentElement.lang).toBe("en");
   });
 
   test("rejects a public COM locale outside the server contract", () => {
@@ -122,7 +125,7 @@ describe("SurfaceLayout", () => {
 
     try {
       expect(() => render({ ...minimalChrome, surface: "com", locale: "fr" })).toThrow(
-        "com page locale is missing or unsupported",
+        "page locale is missing or unsupported",
       );
     } finally {
       errorSpy.mockRestore();

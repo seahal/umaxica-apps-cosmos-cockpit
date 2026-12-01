@@ -19,6 +19,20 @@ Accepted on 2026-04-07.
 > existed. Each value stays overridable on its own screen. See `docs/architecture/preference.md`
 > "Region is a regional-bundle reset".
 
+## Amendment 2026-11-29: Base Experience cutover
+
+Accepted for [Phase 1](../specs/base-experience-cutover/spec.md). This amendment governs the new
+Experience paths and supersedes the previous regional bundle write behavior at cutover.
+
+Resolve region from a valid explicit `ri`, then an explicitly saved region, then `jp`. Preserve
+valid explicit region context through redirects. Resolve language from a valid explicit `lx`, then
+an explicitly saved language, then the effective region (`jp` selects `ja` and `us` selects `en`),
+then `ja`. Request-local overrides do not modify saved values.
+
+When the user changes their saved region, save that region and clear explicit values for language,
+date format, clock format, and currency. Derive those defaults from the new region. Preserve the
+other saved fields.
+
 ## Context
 
 GitHub issue `#631` tracked completion of the localization preference flow across the sign surfaces.

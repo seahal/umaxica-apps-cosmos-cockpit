@@ -14,10 +14,10 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
       visibility_id: ClientVisibility::USER,
     )
     @bootstrap = BaseSelectorBootstrapAuthority.call(surface: :app, principal: @actor)
-    @account_public_id = @bootstrap.account.public_id
+    @persona_public_id = @bootstrap.account.public_id
     @group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: @account_public_id,
+      persona_public_id: @persona_public_id,
       name: "Authorized Group",
       state: "active",
     )
@@ -32,8 +32,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
       avatar: @bootstrap.avatar,
       actor: @actor,
       surface: "app",
-      subject_public_id: @account_public_id,
-      account_public_id: @account_public_id,
+      subject_public_id: @persona_public_id,
+      persona_public_id: @persona_public_id,
     )
   end
 
@@ -44,8 +44,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           membership: @membership,
           actor: @actor,
           surface: "org",
-          subject_public_id: @account_public_id,
-          account_public_id: @account_public_id,
+          subject_public_id: @persona_public_id,
+          persona_public_id: @persona_public_id,
         )
       end
 
@@ -61,8 +61,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           membership: @membership,
           actor: @actor,
           surface: "app",
-          subject_public_id: @account_public_id,
-          account_public_id: "another-account-public-id",
+          subject_public_id: @persona_public_id,
+          persona_public_id: "another-account-public-id",
         )
       end
 
@@ -71,15 +71,15 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
   end
 
   test "detach is denied when the account scope is missing or empty" do
-    [nil, ""].each do |account_public_id|
+    [nil, ""].each do |persona_public_id|
       error =
         assert_raises(GroupAvatarMemberships::Detach::AuthorizationDenied) do
           GroupAvatarMemberships::Detach.call(
             membership: @membership,
             actor: @actor,
             surface: "app",
-            subject_public_id: @account_public_id,
-            account_public_id: account_public_id,
+            subject_public_id: @persona_public_id,
+            persona_public_id: persona_public_id,
           )
         end
 
@@ -93,7 +93,7 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
       security_mode_id: SecurityModeConfigurable::NORMAL, status_id: ClientStatus::ACTIVE,
       visibility_id: ClientVisibility::USER,
     )
-    stranger_account_public_id =
+    stranger_persona_public_id =
       BaseSelectorBootstrapAuthority.call(surface: :app, principal: stranger).account.public_id
 
     error =
@@ -102,8 +102,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           membership: @membership,
           actor: stranger,
           surface: "app",
-          subject_public_id: stranger_account_public_id,
-          account_public_id: stranger_account_public_id,
+          subject_public_id: stranger_persona_public_id,
+          persona_public_id: stranger_persona_public_id,
         )
       end
 
@@ -118,8 +118,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
       membership: @membership,
       actor: @actor,
       surface: "app",
-      subject_public_id: @account_public_id,
-      account_public_id: @account_public_id,
+      subject_public_id: @persona_public_id,
+      persona_public_id: @persona_public_id,
     )
     removed_at = @membership.reload.removed_at
 
@@ -127,8 +127,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
       membership: @membership,
       actor: @actor,
       surface: "app",
-      subject_public_id: @account_public_id,
-      account_public_id: @account_public_id,
+      subject_public_id: @persona_public_id,
+      persona_public_id: @persona_public_id,
     )
 
     assert_equal "removed", result.state
@@ -145,8 +145,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           position: 5,
           actor: @actor,
           surface: "org",
-          subject_public_id: @account_public_id,
-          account_public_id: @account_public_id,
+          subject_public_id: @persona_public_id,
+          persona_public_id: @persona_public_id,
         )
       end
 
@@ -164,8 +164,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           position: 5,
           actor: @actor,
           surface: "app",
-          subject_public_id: @account_public_id,
-          account_public_id: "another-account-public-id",
+          subject_public_id: @persona_public_id,
+          persona_public_id: "another-account-public-id",
         )
       end
 
@@ -179,8 +179,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
       position: 4,
       actor: @actor,
       surface: "app",
-      subject_public_id: @account_public_id,
-      account_public_id: @account_public_id,
+      subject_public_id: @persona_public_id,
+      persona_public_id: @persona_public_id,
     )
 
     GroupAvatarMemberships::Reorder.call(
@@ -188,8 +188,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
       position: 0,
       actor: @actor,
       surface: "app",
-      subject_public_id: @account_public_id,
-      account_public_id: @account_public_id,
+      subject_public_id: @persona_public_id,
+      persona_public_id: @persona_public_id,
     )
 
     assert_equal 0, @membership.reload.position
@@ -206,8 +206,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
         position: "first",
         actor: @actor,
         surface: "app",
-        subject_public_id: @account_public_id,
-        account_public_id: @account_public_id,
+        subject_public_id: @persona_public_id,
+        persona_public_id: @persona_public_id,
       )
     end
     assert_raises(ArgumentError, TypeError) do
@@ -216,8 +216,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
         position: nil,
         actor: @actor,
         surface: "app",
-        subject_public_id: @account_public_id,
-        account_public_id: @account_public_id,
+        subject_public_id: @persona_public_id,
+        persona_public_id: @persona_public_id,
       )
     end
 
@@ -234,8 +234,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           position: 2,
           actor: @actor,
           surface: "app",
-          subject_public_id: @account_public_id,
-          account_public_id: @account_public_id,
+          subject_public_id: @persona_public_id,
+          persona_public_id: @persona_public_id,
         )
       end
 
@@ -253,8 +253,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           position: 2,
           actor: @actor,
           surface: "app",
-          subject_public_id: @account_public_id,
-          account_public_id: @account_public_id,
+          subject_public_id: @persona_public_id,
+          persona_public_id: @persona_public_id,
         )
       end
 
@@ -281,8 +281,8 @@ class GroupAvatarMembershipAuthorizationTest < ActiveSupport::TestCase
           position: 2,
           actor: @actor,
           surface: "app",
-          subject_public_id: @account_public_id,
-          account_public_id: @account_public_id,
+          subject_public_id: @persona_public_id,
+          persona_public_id: @persona_public_id,
         )
       end
 

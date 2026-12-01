@@ -8,6 +8,48 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
 
   fixtures :clients, :operators, :client_totp_credentials, :operator_passkeys
 
+  test "Base App other-session revocation rejects an unauthenticated request" do
+    host! ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    https!
+
+    assert_no_difference "RpBaseAppSession.where.not(revoked_at: nil).count" do
+      delete base_app_other_sessions_path(ri: "jp")
+    end
+
+    assert_response :redirect
+  end
+
+  test "Base APP sessions hub renders for a signed-in account without a selected persona" do
+    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    host! host
+    https!
+
+    as_rp_cell("base-app-ww") do
+      headers = as_user_headers(clients(:one), host:, select_available_app_persona: false)
+      Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
+
+      get base_app_sessions_path(ri: "jp")
+
+      assert_response :success
+      assert_equal "base/app/sessions/index", inertia_component
+      assert_equal I18n.t("base.shared.identity.sessions.title"), inertia_props.fetch("title")
+      assert_equal [
+        base_app_identity_sessions_path(ri: "jp"),
+        base_app_identity_standing_path(ri: "jp"),
+      ], inertia_props.fetch("links").pluck("href")
+      assert_equal base_app_dashboard_path(ri: "jp"), inertia_props.dig("up_link", "href")
+
+      get base_app_sessions_path(ri: "jp"), headers: {
+        "X-Inertia" => "true", "X-Inertia-Version" => ViteRuby.digest,
+      }
+
+      assert_response :success
+      assert_equal "true", response.headers["X-Inertia"]
+      assert_equal "base/app/sessions/index", response.parsed_body.fetch("component")
+      assert_equal "/sessions?ri=jp", response.parsed_body.fetch("url")
+    end
+  end
+
   test "Base APP account preference writes resolve the verified Base cell subject in Zenith" do
     host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
     actor = clients(:one)
@@ -39,7 +81,7 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
 
       headers = as_user_headers(actor, host:, select_available_app_persona: false)
       Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
-      get "/accounts", params: { ri: "jp" }
+      get "/personas", params: { ri: "jp" }
 
       assert_response :redirect
       assert_equal "/selector", URI.parse(response.location).path
@@ -92,27 +134,18 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
         cell:, issuer:, subject: own_subject, sid: SecureRandom.uuid, absolute_expires_at: 1.minute.ago,
       )
 
-      get base_app_sessions_path(ri: "jp")
-
-      assert_response :success
-      assert_equal [
-        base_app_identity_sessions_path(ri: "jp"),
-        base_app_identity_activities_path(ri: "jp"),
-        base_app_identity_standing_path(ri: "jp"),
-        base_app_dashboard_path(ri: "jp"),
-      ], css_select("main a").pluck("href")
-      assert_select "main form", count: 0
-      get base_app_identity_sessions_path(ri: "jp")
+      get base_app_identity_sessions_path(ri: "jp"), headers: { "Accept" => "application/json" }
 
       assert_response :success
       assert_includes response.headers.fetch("Cache-Control"), "no-store"
-      assert_select "main li", count: 2
-      assert_select "main li strong", text: I18n.t("base.shared.identity.sessions.current_session")
+      assert_equal({ false => 1, true => 1 }, response.parsed_body.fetch("sessions").pluck("current").tally)
       get base_app_identity_mfa_challenge_path(ri: "jp")
 
       assert_response :success
-      links = css_select("main a").map { |link| URI.parse(link["href"]) }
-      verification = links.find { |uri| uri.path == base_app_verification_path }
+      assert_equal "base/app/identity/mfa/challenges/show", inertia_component
+      verification = URI.parse(inertia_props.dig("verification_link", "href"))
+
+      assert_equal base_app_verification_path, verification.path
 
       assert_equal(
         { "ri" => "jp", "return_target" => base_app_identity_mfa_challenge_path },
@@ -122,60 +155,29 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
       get base_app_identity_mfa_reset_path(ri: "jp")
 
       assert_response :success
-      assert_select "main p", text: I18n.t("sign.app.settings.mfa.show.reset_unavailable")
-      assert_select "main form", count: 0
+      assert_equal "base/app/identity/mfa/resets/show", inertia_component
+      assert_equal I18n.t("sign.app.settings.mfa.show.reset_unavailable"), inertia_props.fetch("description")
 
-      get base_app_preference_path(ri: "jp")
+      get base_app_identity_experience_path(ri: "jp")
 
       assert_response :success
-
-      patch base_app_preference_region_path(ri: "jp"),
-            params: { preference_region: { option_id: "US" }, actor_id: other_actor.id }
-
-      assert_response :redirect
-      assert_includes response.location, "/preference/region"
-
-      browser_registry = PreferenceClassRegistry.fetch("App")
-      account_registry = PreferenceClassRegistry.fetch("Client")
-      notification_state_models = [
-        browser_registry.fetch(:preference), browser_registry.fetch(:status), browser_registry.fetch(:cookie),
-        browser_registry.fetch(:audit), browser_registry.fetch(:audit_event), browser_registry.fetch(:audit_level),
-        *browser_registry.fetch(:option_classes).values, *browser_registry.fetch(:record_classes).values,
-        AppPreferenceBrowserBinding, AppPreferenceConsentReceipt, AppPreferenceWebPush,
-        account_registry.fetch(:preference), ClientPreferenceStatus,
-        *account_registry.fetch(:option_classes).values, *account_registry.fetch(:record_classes).values,
-        ClientEmail,
-      ].uniq
-      before_notification_state =
-        notification_state_models.to_h do |model|
-          [model.name, model.order(model.primary_key).pluck(*model.column_names)]
-        end
-
-      patch base_app_preference_notification_path(ri: "jp"),
-            params: { preference_notification: { email: "daily", web_push: "enabled", unknown: "ignored" } }
+      patch base_app_identity_experience_region_path(ri: "jp"), params: { value: "us", actor_id: other_actor.id }
 
       assert_response :see_other
-      assert_redirected_to edit_base_app_preference_notification_path(ri: "jp")
-      after_notification_state =
-        notification_state_models.to_h do |model|
-          [model.name, model.order(model.primary_key).pluck(*model.column_names)]
-        end
+      assert_equal({ "region" => "us" }, AppAccountExperience.find_by!(actor_id: actor.id).explicit_values)
+      assert_nil AppAccountExperience.find_by(actor_id: other_actor.id)
+      assert_nil cookies["__Host-experience"]
 
-      assert_equal before_notification_state, after_notification_state
+      patch base_app_identity_notification_path(ri: "jp"), params: { web_push: "enabled" }
+
+      assert_response :see_other
+      assert_equal "enabled", AppAccountNotification.find_by!(actor_id: actor.id).web_push_state
+      delete base_app_identity_experience_path(ri: "us")
+
+      assert_response :see_other
+      assert_empty AppAccountExperience.find_by!(actor_id: actor.id).explicit_values
+      assert_equal "enabled", AppAccountNotification.find_by!(actor_id: actor.id).web_push_state
     end
-
-    token = cookies[PreferenceCookieName.anonymous_jwt]
-    public_id = PreferenceToken.extract_public_id(PreferenceToken.decode(token, host:))
-    browser_preference = AppPreference.find_by!(public_id:)
-
-    assert_equal AppPreferenceRegionOption::US,
-                 AppPreferenceRegion.find_by!(preference_id: browser_preference.id).option_id
-
-    preference = ClientPreference.find_by!(client_id: actor.id)
-    region = ClientPreferenceRegion.find_by!(preference_id: preference.id)
-
-    assert_equal ClientPreferenceRegionOption::US, region.option_id
-    assert_nil ClientPreference.find_by(client_id: other_actor.id)
   end
 
   test "Base ORG account preference writes resolve the verified Base cell subject in Zenith" do
@@ -213,57 +215,27 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
         { "name" => "Microsoft Entra ID", "status_label" => I18n.t("base.shared.identity.social_identities.unlinked") },
       ], org_social_page.dig("props", "providers")
 
-      get base_org_preference_path(ri: "jp")
+      get base_org_identity_experience_path(ri: "jp")
 
       assert_response :success
-
-      patch base_org_preference_region_path(ri: "jp"),
-            params: { preference_region: { option_id: "US" }, actor_id: other_actor.id }
-
-      assert_response :redirect
-      assert_includes response.location, "/preference/region"
-
-      browser_registry = PreferenceClassRegistry.fetch("Org")
-      account_registry = PreferenceClassRegistry.fetch("Operator")
-      notification_state_models = [
-        browser_registry.fetch(:preference), browser_registry.fetch(:status), browser_registry.fetch(:cookie),
-        browser_registry.fetch(:audit), browser_registry.fetch(:audit_event), browser_registry.fetch(:audit_level),
-        *browser_registry.fetch(:option_classes).values, *browser_registry.fetch(:record_classes).values,
-        OrgPreferenceBrowserBinding, OrgPreferenceConsentReceipt, OrgPreferenceWebPush,
-        account_registry.fetch(:preference), OperatorPreferenceStatus,
-        *account_registry.fetch(:option_classes).values, *account_registry.fetch(:record_classes).values,
-        OperatorEmail,
-      ].uniq
-      before_notification_state =
-        notification_state_models.to_h do |model|
-          [model.name, model.order(model.primary_key).pluck(*model.column_names)]
-        end
-
-      patch base_org_preference_notification_path(ri: "jp"),
-            params: { preference_notification: { email: "daily", web_push: "enabled", unknown: "ignored" } }
+      patch base_org_identity_experience_region_path(ri: "jp"), params: { value: "us", actor_id: other_actor.id }
 
       assert_response :see_other
-      assert_redirected_to edit_base_org_preference_notification_path(ri: "jp")
-      after_notification_state =
-        notification_state_models.to_h do |model|
-          [model.name, model.order(model.primary_key).pluck(*model.column_names)]
-        end
+      assert_includes response.location, "/identity/experience/region/edit"
+      assert_equal({ "region" => "us" }, OrgAccountExperience.find_by!(actor_id: actor.id).explicit_values)
+      assert_nil OrgAccountExperience.find_by(actor_id: other_actor.id)
+      assert_nil cookies["__Host-experience"]
 
-      assert_equal before_notification_state, after_notification_state
+      patch base_org_identity_notification_path(ri: "jp"), params: { web_push: "enabled" }
+
+      assert_response :see_other
+      assert_equal "enabled", OrgAccountNotification.find_by!(actor_id: actor.id).web_push_state
+      delete base_org_identity_experience_path(ri: "us")
+
+      assert_response :see_other
+      assert_empty OrgAccountExperience.find_by!(actor_id: actor.id).explicit_values
+      assert_equal "enabled", OrgAccountNotification.find_by!(actor_id: actor.id).web_push_state
     end
-
-    token = cookies[PreferenceCookieName.anonymous_jwt]
-    public_id = PreferenceToken.extract_public_id(PreferenceToken.decode(token, host:))
-    browser_preference = OrgPreference.find_by!(public_id:)
-
-    assert_equal OrgPreferenceRegionOption::US,
-                 OrgPreferenceRegion.find_by!(preference_id: browser_preference.id).option_id
-
-    preference = OperatorPreference.find_by!(operator_id: actor.id)
-    region = OperatorPreferenceRegion.find_by!(preference_id: preference.id)
-
-    assert_equal OperatorPreferenceRegionOption::US, region.option_id
-    assert_nil OperatorPreference.find_by(operator_id: other_actor.id)
   end
 
   test "Base App explains the passkey prerequisite for switching to Advanced" do
@@ -290,10 +262,79 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
         get path
 
         assert_response :success
-        assert_select "main p", text: unavailable, count: 1
-        assert_select "main p", text: prerequisite, count: (count < 2) ? 1 : 0
+        assert_equal unavailable, inertia_props.fetch("unavailable_message")
+        if count < 2
+          assert_equal prerequisite, inertia_props.dig("prerequisite", "message")
+          assert_equal base_app_identity_passkeys_path(ri: "jp"), inertia_props.dig("prerequisite", "link", "href")
+        else
+          assert_nil inertia_props.fetch("prerequisite")
+        end
       end
     end
+  end
+
+  test "Base App sends session action references only through authenticated non-Inertia JSON" do
+    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    host! host
+    https!
+
+    as_rp_cell("base-app-ww") do
+      path = base_app_identity_sessions_path(ri: "jp")
+      json_headers = { "Accept" => "application/json" }
+      get path, headers: json_headers
+
+      assert_response :unauthorized
+      headers = as_user_headers(clients(:one), host:, select_available_app_persona: false)
+      Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
+      inertia_headers = { "X-Inertia" => "true", "X-Inertia-Version" => ViteRuby.digest }
+      get path, headers: inertia_headers
+
+      assert_response :success
+      assert_equal "true", response.headers["X-Inertia"]
+      assert_equal "base/app/identity/sessions/index", response.parsed_body.fetch("component")
+      assert_equal path, response.parsed_body.dig("props", "inventory_url")
+      assert_not response.parsed_body.fetch("props").key?("sessions")
+      assert_not response.parsed_body.fetch("clearHistory", false)
+
+      get path, headers: inertia_headers.merge(json_headers)
+
+      assert_response :not_acceptable
+      assert_empty response.body
+    end
+  end
+
+  test "Base App session revocation forms use the Inertia layout CSRF token and navigate to step-up" do
+    original_forgery_protection = ActionController::Base.allow_forgery_protection
+    ActionController::Base.allow_forgery_protection = true
+    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    host!(host)
+    https!
+
+    as_rp_cell("base-app-ww") do
+      headers = as_user_headers(clients(:one), host:, select_available_app_persona: false)
+      Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
+      list_path = base_app_identity_sessions_path(ri: "jp")
+      get(list_path)
+
+      assert_response :success
+      token = css_select("meta[name='csrf-token']").sole["content"]
+
+      assert_predicate token, :present?
+      path = base_app_other_sessions_path(ri: "jp")
+      navigation_headers = { "Sec-Fetch-Mode" => "navigate", "Sec-Fetch-Dest" => "document" }
+
+      post(path, params: { _method: "delete" }, headers: navigation_headers)
+
+      assert_response :unprocessable_content
+      post(path, params: { _method: "delete", authenticity_token: token }, headers: navigation_headers)
+
+      assert_redirected_to base_app_verification_path(
+        ri: "jp", scope: "session_revoke_all",
+        return_target: base_app_identity_sessions_path, cancel_target: base_app_identity_sessions_path,
+      )
+    end
+  ensure
+    ActionController::Base.allow_forgery_protection = original_forgery_protection
   end
 
   test "Base App signs out one or all other active local sessions after step-up" do
@@ -333,9 +374,20 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
 
       get list_path
 
-      assert_select "form[action=?] input[name=_method][value=delete]", path
-      assert_select "form[action=?] input[name=_method][value=delete]", selected_path
-      assert_select "form[action=?]", current_path, count: 0
+      assert_response :success
+      assert_equal "base/app/identity/sessions/index", inertia_component
+      assert_not_includes response.body, selected.signed_id(purpose:)
+      assert_not_includes response.body, selected.public_id
+
+      get list_path, headers: { "Accept" => "application/json" }
+
+      assert_response :success
+      inventory = response.parsed_body
+
+      assert_equal path, inventory.fetch("sign_out_all_url")
+      assert_equal [
+        selected_path, sign_out_base_app_session_path(other.signed_id(purpose:), ri: "jp"), nil,
+      ], inventory.fetch("sessions").pluck("sign_out_url")
       assert_not_includes response.body, selected.public_id
 
       [selected_path, path].each do |protected_path|
@@ -406,10 +458,10 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
       assert_redirected_to list_path
       assert_equal revoked_at, other.reload.revoked_at
 
-      get list_path
+      get list_path, headers: { "Accept" => "application/json" }
 
       assert_response :success
-      assert_select "form[action=?]", path, count: 0
+      assert_nil response.parsed_body.fetch("sign_out_all_url")
     end
   end
 
@@ -657,130 +709,6 @@ class BasePreferenceZenithIdentityTest < ActionDispatch::IntegrationTest
       assert_redirected_to base_org_identity_emails_path(ri: "jp")
       assert_not email.reload.notifiable
       assert email.promotional
-    end
-  end
-
-  test "Base APP reset retires both Preference rows, issues shared cookies, and clears the binding cookie" do
-    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
-    actor = clients(:one)
-    host! host
-    https!
-
-    as_rp_cell("base-app-ww") do
-      headers = as_user_headers(actor, host:, select_available_app_persona: false)
-      Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
-      get base_app_preference_path(ri: "jp")
-
-      assert_response :success
-
-      patch base_app_preference_theme_path(ri: "jp"), params: { preference_theme: { option_id: "dr" } },
-                                                      headers: headers
-
-      assert_response :redirect
-      old_token = cookies[PreferenceCookieName.anonymous_jwt]
-      old_claims = PreferenceToken.decode(old_token, host:, jwt_issuer_id: "preference_app")
-      old_anonymous = AppPreference.find_by!(public_id: old_claims.fetch("sub"))
-      account_preference = ClientPreference.find_by!(client_id: actor.id)
-      cookies[PreferenceBrowserBinding::COOKIE_NAME] = PreferenceBrowserBinding.mint_value
-
-      delete base_app_preference_customization_path(ri: "jp"), params: { confirm_reset: "1" }
-
-      assert_response :see_other
-      new_token = cookies[PreferenceCookieName.anonymous_jwt]
-      new_claims = PreferenceToken.decode(new_token, host:, jwt_issuer_id: "preference_app")
-      new_anonymous = AppPreference.find_by!(public_id: new_claims.fetch("sub"))
-
-      assert AppPreferenceChronicle.exists?(
-        subject_type: "AppPreference", subject_id: old_anonymous.id.to_s,
-        event_id: AppPreferenceChronicleEvent::RESET_BY_USER_DECISION,
-      )
-      assert AppPreferenceChronicle.exists?(
-        subject_type: "AppPreference", subject_id: new_anonymous.id.to_s,
-        event_id: AppPreferenceChronicleEvent::CREATE_NEW_PREFERENCE_TOKEN,
-      )
-      cookie_headers = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
-
-      assert_not_equal old_anonymous.id, new_anonymous.id
-      assert_equal AppPreferenceStatus::RETIRED, old_anonymous.reload.status_id
-      assert_equal AppPreferenceStatus::ACTIVE, new_anonymous.status_id
-      assert_equal ClientPreferenceStatus::RETIRED, account_preference.reload.status_id
-      [PreferenceCookieName.anonymous_jwt, PreferenceIoKeys::Cookies::LANGUAGE,
-       PreferenceCookieName.anonymous_experience,].each do |name|
-        assert cookie_headers.any? { |header| header.start_with?("#{name}=") }, "Missing cookie header for #{name}"
-      end
-      binding_header =
-        cookie_headers.find do |header|
-          header.start_with?("#{PreferenceBrowserBinding::COOKIE_NAME}=")
-        end
-
-      assert_not_nil binding_header
-      assert_operator Time.httpdate(binding_header.match(/expires=([^;]+)/i)[1]), :<, Time.current
-      assert_no_match(/\bdomain=/i, binding_header)
-      assert_empty cookies[PreferenceBrowserBinding::COOKIE_NAME].to_s
-      assert_equal AppPreferenceThemeOption::SYSTEM,
-                   AppPreferenceTheme.find_by!(preference_id: new_anonymous.id).option_id
-    end
-  end
-
-  test "Base ORG reset retires both Preference rows, issues shared cookies, and clears the binding cookie" do
-    host = ENV.fetch("PUBLIC_BASE_STAFF_URL")
-    actor = operators(:one)
-    host! host
-    https!
-
-    as_rp_cell("base-org-ww") do
-      headers = as_staff_headers(actor, host:)
-      Rack::Utils.parse_cookies_header(headers.fetch("Cookie")).each { |key, value| cookies[key] = value }
-      get base_org_preference_path(ri: "jp")
-
-      assert_response :success
-
-      patch base_org_preference_theme_path(ri: "jp"), params: { preference_theme: { option_id: "dr" } },
-                                                      headers: headers
-
-      assert_response :redirect
-      old_token = cookies[PreferenceCookieName.anonymous_jwt]
-      old_claims = PreferenceToken.decode(old_token, host:, jwt_issuer_id: "preference_org")
-      old_anonymous = OrgPreference.find_by!(public_id: old_claims.fetch("sub"))
-      account_preference = OperatorPreference.find_by!(operator_id: actor.id)
-      cookies[PreferenceBrowserBinding::COOKIE_NAME] = PreferenceBrowserBinding.mint_value
-
-      delete base_org_preference_customization_path(ri: "jp"), params: { confirm_reset: "1" }
-
-      assert_response :see_other
-      new_token = cookies[PreferenceCookieName.anonymous_jwt]
-      new_claims = PreferenceToken.decode(new_token, host:, jwt_issuer_id: "preference_org")
-      new_anonymous = OrgPreference.find_by!(public_id: new_claims.fetch("sub"))
-
-      assert OrgPreferenceChronicle.exists?(
-        subject_type: "OrgPreference", subject_id: old_anonymous.id.to_s,
-        event_id: OrgPreferenceChronicleEvent::RESET_BY_USER_DECISION,
-      )
-      assert OrgPreferenceChronicle.exists?(
-        subject_type: "OrgPreference", subject_id: new_anonymous.id.to_s,
-        event_id: OrgPreferenceChronicleEvent::CREATE_NEW_PREFERENCE_TOKEN,
-      )
-      cookie_headers = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }
-
-      assert_not_equal old_anonymous.id, new_anonymous.id
-      assert_equal OrgPreferenceStatus::RETIRED, old_anonymous.reload.status_id
-      assert_equal OrgPreferenceStatus::ACTIVE, new_anonymous.status_id
-      assert_equal OperatorPreferenceStatus::RETIRED, account_preference.reload.status_id
-      [PreferenceCookieName.anonymous_jwt, PreferenceIoKeys::Cookies::LANGUAGE,
-       PreferenceCookieName.anonymous_experience,].each do |name|
-        assert cookie_headers.any? { |header| header.start_with?("#{name}=") }, "Missing cookie header for #{name}"
-      end
-      binding_header =
-        cookie_headers.find do |header|
-          header.start_with?("#{PreferenceBrowserBinding::COOKIE_NAME}=")
-        end
-
-      assert_not_nil binding_header
-      assert_operator Time.httpdate(binding_header.match(/expires=([^;]+)/i)[1]), :<, Time.current
-      assert_no_match(/\bdomain=/i, binding_header)
-      assert_empty cookies[PreferenceBrowserBinding::COOKIE_NAME].to_s
-      assert_equal OrgPreferenceThemeOption::SYSTEM,
-                   OrgPreferenceTheme.find_by!(preference_id: new_anonymous.id).option_id
     end
   end
 end

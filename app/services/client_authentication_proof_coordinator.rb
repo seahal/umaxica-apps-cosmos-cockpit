@@ -213,10 +213,16 @@ class ClientAuthenticationProofCoordinator
         "deadline" => result.deadline,
       }
     when ["registration_start", "completed"], ["registration_credential", "completed"]
-      { "sub" => result.client_public_id, "registration_id" => result.registration_id }
+      completed_registration_attributes(operation, result)
     else
       {}
     end
+  end
+
+  def completed_registration_attributes(operation, result)
+    attributes = { "sub" => result.client_public_id, "registration_id" => result.registration_id }
+    attributes["authentication_epoch"] = result.authentication_epoch if operation == "registration_credential"
+    attributes
   end
 
   def failure(status, reason)

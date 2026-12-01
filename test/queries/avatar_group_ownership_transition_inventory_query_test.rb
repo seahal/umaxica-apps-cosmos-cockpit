@@ -6,7 +6,7 @@ class AvatarGroupOwnershipTransitionInventoryQueryTest < ActiveSupport::TestCase
   test "classifies matching legacy and concrete Group periods as ready" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "inventory-account",
+      persona_public_id: "inventory-account",
       name: "Inventory group",
       state: "active",
     )
@@ -34,7 +34,7 @@ class AvatarGroupOwnershipTransitionInventoryQueryTest < ActiveSupport::TestCase
   test "reports an ownerless Group and rejects an unbounded selection" do
     group = AvatarGroup.create!(
       account_surface: "org",
-      account_public_id: "ownerless-account",
+      persona_public_id: "ownerless-account",
       name: "Ownerless group",
       state: "active",
     )
@@ -51,7 +51,7 @@ class AvatarGroupOwnershipTransitionInventoryQueryTest < ActiveSupport::TestCase
   test "marks an explicit selection incomplete when a Group is omitted" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "selection-complete-account",
+      persona_public_id: "selection-complete-account",
       name: "Selection complete group",
       state: "active",
     )
@@ -79,7 +79,7 @@ class AvatarGroupOwnershipTransitionInventoryQueryTest < ActiveSupport::TestCase
   test "classifies a legacy Group chain with a gap as manual review" do
     group = AvatarGroup.create!(
       account_surface: "app",
-      account_public_id: "gapped-chain-account",
+      persona_public_id: "gapped-chain-account",
       name: "Gapped chain group",
       state: "active",
     )

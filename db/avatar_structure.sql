@@ -851,7 +851,7 @@ CREATE TABLE public.avatar_groups (
     id bigint NOT NULL,
     public_id character varying(21) NOT NULL,
     account_surface character varying NOT NULL,
-    account_public_id character varying NOT NULL,
+    persona_public_id character varying CONSTRAINT avatar_groups_account_public_id_not_null NOT NULL,
     name character varying NOT NULL,
     description text,
     state character varying DEFAULT 'active'::character varying NOT NULL,
@@ -866,7 +866,7 @@ CREATE TABLE public.avatar_groups (
 ALTER TABLE ONLY public.avatar_groups ALTER COLUMN id SET (pg_attver=144216096);
 ALTER TABLE ONLY public.avatar_groups ALTER COLUMN public_id SET (pg_attver=146040224);
 ALTER TABLE ONLY public.avatar_groups ALTER COLUMN account_surface SET (pg_attver=146040224);
-ALTER TABLE ONLY public.avatar_groups ALTER COLUMN account_public_id SET (pg_attver=146040224);
+ALTER TABLE ONLY public.avatar_groups ALTER COLUMN persona_public_id SET (pg_attver=146040224);
 ALTER TABLE ONLY public.avatar_groups ALTER COLUMN name SET (pg_attver=146040224);
 ALTER TABLE ONLY public.avatar_groups ALTER COLUMN description SET (pg_attver=146040224);
 ALTER TABLE ONLY public.avatar_groups ALTER COLUMN state SET (pg_attver=146040224);
@@ -3817,10 +3817,10 @@ CREATE UNIQUE INDEX index_avatar_follows_on_follower_and_followed_avatar_id ON p
 
 
 --
--- Name: index_avatar_groups_on_account_surface_and_account_public_id; Type: INDEX; Schema: public; Owner: -
+-- Name: index_avatar_groups_on_account_surface_and_persona_public_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_avatar_groups_on_account_surface_and_account_public_id ON public.avatar_groups USING btree (account_surface, account_public_id);
+CREATE INDEX index_avatar_groups_on_account_surface_and_persona_public_id ON public.avatar_groups USING btree (account_surface, persona_public_id);
 
 
 --
@@ -5170,6 +5170,7 @@ ALTER TABLE ONLY public.client_avatar_deletions
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261201063002'),
 ('20261112115241'),
 ('20261106130501'),
 ('20261106130500'),

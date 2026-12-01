@@ -55,7 +55,7 @@ class Base::Org::Api::V0::Avatar::DashboardIdentitiesControllerTest < ActionDisp
     path = "/api/v0/avatar/org/dashboard-identity"
     token = BaseApiAuthorityTokenIssuer.issue(rp_session: @rp_session)
     [[@own, :ok], [@foreign, :forbidden]].each do |selection, expected_response|
-      get path, params: { persona: selection.fetch(:account_public_id),
+      get path, params: { persona: selection.fetch(:persona_public_id),
                           organization_public_id: selection.fetch(:organization_public_id),
                           organization_unit_public_id: selection.fetch(:organization_unit_public_id),
                           avatar_public_id: selection.fetch(:avatar_public_id), },

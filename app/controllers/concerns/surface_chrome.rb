@@ -64,7 +64,7 @@ module SurfaceChrome
       theme_controls: chrome_theme_controls,
       copyright: chrome_copyright,
     }
-    chrome[:locale] = I18n.locale.to_s if configuration.fetch(:surface) == "com"
+    chrome[:locale] = I18n.locale.to_s if configuration.fetch(:family) == "base"
     chrome
   end
 
@@ -90,6 +90,7 @@ module SurfaceChrome
     PreferenceBrowserControlsRegistry.fetch(
       family: chrome_configuration.fetch(:family),
       surface: chrome_configuration.fetch(:surface),
+      signed_in: experience_signed_in?,
     )
   end
 
@@ -110,6 +111,7 @@ module SurfaceChrome
 
   def chrome_cookie_controls
     return nil unless chrome_configuration.fetch(:preference_controls)
+    return nil if ACCOUNT_NAVIGATION_EXCLUDED_CONTROLLER_PATHS.include?(controller_path)
 
     endpoint_path = chrome_preference_controls.cookie_endpoint_path
     surface = chrome_configuration.fetch(:surface)
@@ -119,13 +121,15 @@ module SurfaceChrome
     # The cookie screen owns consent while it is being edited; showing the banner there would
     # put two controls for the same decision on one page.
     hidden = params[:action].to_s == "edit" &&
-      (params[:preference_screen].to_s == "cookie" || controller_path.end_with?("/preference/cookies"))
+      (params[:preference_screen].to_s == "cookie" || controller_path.end_with?("/browser/consents"))
 
     {
       hidden: hidden,
       scope: surface,
       endpoint_url: endpoint_path,
       settings_url: chrome_cookie_settings_url(surface),
+      show_banner: experience_consent.nil?,
+      save_error: t("base.experience_cutover.consent_save_failed"),
       title: chrome_t("#{scope}.title"),
       description_html: chrome_t("#{scope}.description_html", privacy_policy: chrome_t("#{scope}.privacy_policy")),
       close_button: chrome_t("#{scope}.close_button"),
@@ -150,9 +154,9 @@ module SurfaceChrome
     options = options.merge(host: host)
 
     case surface
-    when "app" then edit_base_app_preference_cookie_url(**options)
-    when "com" then edit_base_com_preference_cookie_url(**options)
-    when "org" then edit_base_org_preference_cookie_url(**options)
+    when "app" then edit_base_app_browser_consent_url(**options)
+    when "com" then edit_base_com_browser_consent_url(**options)
+    when "org" then edit_base_org_browser_consent_url(**options)
     else raise ArgumentError, "unsupported cookie preference surface: #{surface.inspect}"
     end
   end
@@ -161,17 +165,19 @@ module SurfaceChrome
   # there would put two controls for one value on the same page.
   def chrome_theme_controls
     return nil unless chrome_configuration.fetch(:preference_controls)
+    return nil if ACCOUNT_NAVIGATION_EXCLUDED_CONTROLLER_PATHS.include?(controller_path)
 
     endpoint_path = chrome_preference_controls.theme_endpoint_path
     return nil if endpoint_path.nil?
 
     scope = "layouts.shared.footer_theme_controls"
     hidden = params[:action].to_s == "edit" &&
-      (params[:preference_screen].to_s == "theme" || controller_path.end_with?("/preference/themes"))
+      (params[:preference_screen].to_s == "theme" || controller_path.end_with?("/experience/themes"))
 
     {
       hidden: hidden,
       endpoint_url: endpoint_path,
+      current_theme: PreferenceBase::THEME_OPTION_MAP.fetch(Actor.preferences.theme),
       title: chrome_t("#{scope}.title"),
       description: chrome_t("#{scope}.description"),
       options: {

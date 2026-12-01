@@ -12,6 +12,7 @@ module Base
 
         assert_includes controller.class, RateLimit
         assert_includes controller.class, ::PreferenceGlobal
+        assert_includes controller.class, ::BaseExperienceContext
         assert_includes controller.class, ::BrowserRpAuthentication
         assert_includes controller.class, ::AuthorizationOperator
         assert_includes controller.class, ::VerificationOperator
@@ -24,10 +25,13 @@ module Base
         callbacks = ApplicationController._process_action_callbacks
         before_filters = callbacks.select { |c| c.kind == :before }.map(&:filter)
 
-        assert_includes before_filters, :set_preferences_cookie
+        assert_not_includes before_filters, :set_preferences_cookie
         assert_includes before_filters, :resolve_param_context
         assert_includes before_filters, :set_region
         assert_includes before_filters, :set_color_theme
+        after_filters = callbacks.select { |callback| callback.kind == :after }.map(&:filter)
+
+        assert_includes after_filters, :refresh_base_display_snapshot
       end
 
       test "has correct callback order" do
@@ -37,11 +41,14 @@ module Base
         expected_order = %i(
           set_current_context
           reset_flash
-          set_preferences_cookie
           resolve_param_context
           set_region
+          enforce_withdrawal_gate!
           set_current_actor
+          enforce_second_passkey_gate!
           apply_localization_preferences
+          set_locale
+          set_timezone
           set_color_theme
           enforce_verification_if_required
           enforce_access_policy!

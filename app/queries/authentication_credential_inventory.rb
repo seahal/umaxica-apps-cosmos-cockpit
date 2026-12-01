@@ -93,13 +93,9 @@ class AuthenticationCredentialInventory
     available = BaseSignInMethodsValue.for(realm:, security_mode_id: actor.security_mode_id)
     methods = []
     methods.concat(client_social_login_methods) unless @for_app_passkey_removal
-    email_count = contact_email_count(for_sign_in: @for_app_passkey_removal)
-    methods << :email_otp if email_count.positive?
-    methods << :passkey if active_passkey_count.positive?
-    if active_client_secret_count.positive? &&
-        (email_count.positive? || contact_telephone_count(for_sign_in: @for_app_passkey_removal).positive?)
-      methods << :secret
-    end
+    has_email = contact_email_count.positive?
+    methods << :email_otp if has_email
+    methods << :passkey if sign_in_passkey_available?(has_email)
     return methods unless @for_app_passkey_removal
 
     methods &= available
@@ -109,18 +105,12 @@ class AuthenticationCredentialInventory
     methods
   end
 
-  def contact_identifier_count
-    contact_email_count + contact_telephone_count
-  end
+  def sign_in_passkey_available?(has_email)
+    return active_passkey_count.positive? unless actor.is_a?(Client)
+    return false unless has_email || contact_telephone_count.positive?
 
-  def active_client_secret_count
-    return 0 unless actor.is_a?(Client)
-
-    AppZenithRecord.connected_to(role: :writing) do
-      scope = ClientSecretCredential.available_at(decision_time).where(client_id: actor.id)
-      scope = scope.where.not(id: excluding.id) if excluding.is_a?(ClientSecretCredential)
-      scope.count
-    end
+    scope = active_passkeys_scope(require_credential_record: @for_app_passkey_removal || actor.security_mode_normal?)
+    count_scope(scope, "ClientPasskey").positive?
   end
 
   def normal_step_up_methods
@@ -201,11 +191,10 @@ class AuthenticationCredentialInventory
     scope.pluck(:provider).map(&:to_sym)
   end
 
-  def contact_email_count(for_sign_in: false)
+  def contact_email_count
     if actor.respond_to?(:client_emails)
-      statuses = for_sign_in ? ClientEmailStatus::VERIFIED : AuthMethodGuard::VERIFIED_EMAIL_STATUSES
       return count_scope(
-        actor.client_emails.effective_binding.where(user_email_status_id: statuses)
+        actor.client_emails.effective_binding.where(user_email_status_id: ClientEmailStatus::VERIFIED)
           .where("discard_at > ?", decision_time),
         "ClientEmail",
       )
@@ -226,12 +215,11 @@ class AuthenticationCredentialInventory
     0
   end
 
-  def contact_telephone_count(for_sign_in: false)
+  def contact_telephone_count
     if actor.respond_to?(:client_telephones)
-      statuses = for_sign_in ? ClientTelephoneStatus::VERIFIED : AuthMethodGuard::VERIFIED_TELEPHONE_STATUSES
       return count_scope(
         actor.client_telephones.effective_binding.where(
-          user_identity_telephone_status_id: statuses,
+          user_identity_telephone_status_id: ClientTelephoneStatus::VERIFIED,
         ).where("discard_at > ?", decision_time),
         "ClientTelephone",
       )
@@ -271,10 +259,10 @@ class AuthenticationCredentialInventory
     count_scope(scope.where.not(uv_verified_at: nil), scope.klass.name)
   end
 
-  def active_passkeys_scope
+  def active_passkeys_scope(require_credential_record: @for_app_passkey_removal)
     if actor.respond_to?(:client_passkeys)
       scope = actor.client_passkeys.where(status_id: ClientPasskeyStatus::ACTIVE).where("discard_at > ?", decision_time)
-      return @for_app_passkey_removal ? scope.where.associated(:credential_record) : scope
+      return require_credential_record ? scope.where.associated(:credential_record) : scope
     end
 
     return actor.staff_passkeys.where(status_id: OperatorPasskeyStatus::ACTIVE) if actor.respond_to?(:staff_passkeys)

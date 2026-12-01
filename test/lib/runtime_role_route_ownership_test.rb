@@ -55,11 +55,40 @@ class RuntimeRoleRouteOwnershipTest < ActiveSupport::TestCase
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/sign/entries")
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/oidc/callbacks")
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/oidc/closures")
-    assert_equal RuntimeRole::ANY_ROLE, RuntimeRole.route_owner("base/com/preferences")
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/verification/oidc/callbacks")
     assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/avatars")
     assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/actor_support")
     assert_equal "rp-base-org-ww", RuntimeRole.route_owner("base/org/actor_support")
+  end
+
+  test "Base Experience and browser controls stay in their owning realm" do
+    assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/guests")
+
+    %w(app org).each do |realm|
+      role = "rp-base-#{realm}-ww"
+
+      %w(
+        browsers browser/consents browser/affinities guest/experiences guest/experience/themes
+        identity/experiences identity/experience/themes identity/notifications
+        api/v0/browser/consents api/v0/guest/experience/themes
+        api/v0/identity/experience/themes api/v0/identity/notification/web_pushes
+      ).each do |controller|
+        assert_equal role, RuntimeRole.route_owner("base/#{realm}/#{controller}")
+      end
+      assert_equal RuntimeRole::ANY_ROLE, RuntimeRole.route_owner("base/#{realm}/preference/emails")
+    end
+
+    %w(
+      browsers browser/consents browser/affinities guest/experiences guest/experience/themes
+      api/v0/browser/consents api/v0/guest/experience/themes
+    ).each do |controller|
+      assert_equal RuntimeRole::ANY_ROLE, RuntimeRole.route_owner("base/com/#{controller}")
+    end
+  end
+
+  test "the persona directory belongs only to the Base App RP" do
+    assert_equal "rp-base-app-ww", RuntimeRole.route_owner("base/app/personas")
+    assert_not RuntimeRole.serves?("base/app/personas", "rp-base-org-ww")
   end
 
   test "domain owner APIs belong to their domain authority" do

@@ -33,12 +33,25 @@ class InertiaPageContractTest < ActionDispatch::IntegrationTest
     assert_equal "Identity", page.dig("props", "title")
     sections = page.dig("props", "sections")
 
-    session_links = ["/sessions?ri=jp", "/identity/activities?ri=jp", "/identity/standing?ri=jp"]
-    section_links = sections.map { |section| section.fetch("items", []).pluck("href") }
+    session_links = ["/sessions?ri=jp", "/identity/standing?ri=jp"]
+    section_links =
+      sections.map do |section|
+        section.fetch("lists").flat_map { |list| list.fetch("items").pluck("href") }
+      end
     identity_links = section_links.flatten
+    contact_lists = sections.fetch(1).fetch("lists")
+    social_items = contact_lists.fetch(1).fetch("items")
+
+    assert_equal ["/identity/birthdate?ri=jp"], section_links.fetch(0)
+    assert_equal 2, contact_lists.size
+    assert_equal ["/identity/emails?ri=jp", "/identity/telephones?ri=jp"],
+                 contact_lists.fetch(0).fetch("items").pluck("href")
+    assert_equal ["Google", "Apple"], social_items.pluck("label")
+    assert_equal ["/identity/social/google?ri=jp", "/identity/social/apple?ri=jp"], social_items.pluck("href")
+    assert social_items.all? { |item| item.fetch("description").present? }
 
     assert_includes identity_links, "/identity/secrets?ri=jp"
-    assert_includes section_links, ["/identity/sessions?ri=jp"]
+    assert_includes section_links, ["/identity/sessions?ri=jp", "/identity/activities?ri=jp"]
     assert_empty identity_links & session_links
     assert_equal ViteRuby.digest, page.fetch("version")
     assert page.fetch("encryptHistory"), "encrypt_history is configured on, so the page must carry it"
@@ -228,7 +241,7 @@ class InertiaPageContractTest < ActionDispatch::IntegrationTest
     com_host = configured_host(:base_corporate)
 
     get(
-      base_com_preference_url(ri: "jp", host: com_host),
+      base_com_guest_experience_url(ri: "jp", host: com_host),
       headers: { "Host" => com_host, "X-Inertia" => "true", "X-Inertia-Version" => app_version },
     )
 
@@ -242,7 +255,7 @@ class InertiaPageContractTest < ActionDispatch::IntegrationTest
     com_host = configured_host(:base_corporate)
 
     get(
-      base_com_preference_url(ri: "jp", host: com_host),
+      base_com_guest_experience_url(ri: "jp", host: com_host),
       headers: { "Host" => com_host, "X-Inertia" => "true", "X-Inertia-Version" => "stale-asset-version" },
     )
 
@@ -251,7 +264,7 @@ class InertiaPageContractTest < ActionDispatch::IntegrationTest
     location = URI.parse(response.headers["X-Inertia-Location"])
 
     assert_equal com_host, location.host
-    assert_equal "/preference", location.path
+    assert_equal "/guest/experience", location.path
     assert_equal "ri=jp", location.query
     assert_not_equal @host, location.host
   end

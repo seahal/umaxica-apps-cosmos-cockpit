@@ -24,9 +24,9 @@ class SurfaceDefaultWebRateLimitTest < ActionDispatch::IntegrationTest
 
   HOSTS = Rails.configuration.x.boot_config.fetch(:hosts)
   SURFACES = {
-    "base app" => [HOSTS.base_service.host, :base_app_root_path],
-    "base com" => [HOSTS.base_corporate.host, :base_com_root_path],
-    "base org" => [HOSTS.base_staff.host, :base_org_root_path],
+    "base app" => [HOSTS.base_service.host, :base_app_browser_path],
+    "base com" => [HOSTS.base_corporate.host, :base_com_browser_path],
+    "base org" => [HOSTS.base_staff.host, :base_org_browser_path],
     "tech org" => [HOSTS.tech_staff.host, :tech_org_root_path],
   }.freeze
 

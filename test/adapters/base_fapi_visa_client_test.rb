@@ -68,6 +68,46 @@ class BaseFapiVisaClientTest < ActiveSupport::TestCase
       stubs.verify_stubbed_calls
     end
 
+    test "activation keeps the revision numeric and binds the request to Visa for #{realm}" do
+      origin = Oidc::AcmeServiceOrigin.from("https://visa-#{realm}.example.test", default_scheme: "https")
+      client = BaseFapiVisaClient.new(origin:, realm:)
+      sender = client.sender
+      reservation = PublicId.generate
+      completion = PublicId.generate
+      payload = { "reservation" => reservation, "completion" => completion, "outcome" => "activated" }
+      path = "/oauth/base_sign_in/activation"
+      stubs =
+        Faraday::Adapter::Test::Stubs.new do |stub|
+          stub.post(path) do |request|
+            assert_equal "application/json", request.request_headers.fetch("Content-Type")
+            assert_equal payload.except("outcome").merge("revision" => 0, "client_id" => client_id),
+                         JSON.parse(request.body)
+            assertion = request.request_headers.fetch("X-Client-Assertion")
+            key = JitSecurityJwtKeyring.public_key_for(sender.version)
+            claims, = JWT.decode(assertion, key, true, algorithms: ["PS256"])
+
+            assert_equal [origin.origin, client_id], claims.values_at("aud", "iss")
+            proof = request.request_headers.fetch("DPoP")
+            bound, = JWT.decode(proof, key, true, algorithms: ["PS256"])
+
+            assert_equal ["POST", "#{origin.origin}#{path}"], bound.values_at("htm", "htu")
+            [200, {}, JSON.generate(payload)]
+          end
+        end
+      connection =
+        Faraday.new(url: origin.origin) do |builder|
+          builder.request(:url_encoded)
+          builder.adapter(:test, stubs)
+        end
+
+      OutboundHttp::Connection.stub(:build, connection) do
+        TestSupport::OutboundHttpGuard.allow do
+          assert_equal payload, client.activate_reservation(reservation:, completion:, revision: 0, sender:)
+        end
+      end
+      stubs.verify_stubbed_calls
+    end
+
     test "PAR uses the matching signed client identity and minimal authorization URL for #{realm}" do
       origin = Oidc::AcmeServiceOrigin.from("https://visa-#{realm}.example.test", default_scheme: "https")
       client = BaseFapiVisaClient.new(origin:, realm:)

@@ -19,13 +19,13 @@ module Security
         guard_browser_rp_unsafe_request!
         set_current_context
         reset_flash
-        set_preferences_cookie
         resolve_param_context
         set_region
         transparent_refresh_access_token
         set_current_actor
         apply_localization_preferences
-        set_color_theme
+        set_locale
+        set_timezone
         enforce_verification_if_required
         enforce_access_policy!
         set_current_observability
@@ -38,6 +38,10 @@ module Security
             required_order = REQUIRED_ORDER
             if controller < BrowserRpAuthentication
               required_order = REQUIRED_ORDER - [:transparent_refresh_access_token]
+            end
+            if controller != Tech::Org::ApplicationController
+              required_order = required_order.dup
+              required_order.insert(required_order.index(:enforce_verification_if_required), :set_color_theme)
             end
             missing = required_order - filters
             out_of_order = out_of_order_filters(filters, required_order)

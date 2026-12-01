@@ -7,6 +7,7 @@ module OidcCallback
   extend ActiveSupport::Concern
 
   include OidcRpRoutePath
+  include OidcRpSessionCookie
 
   # Required private hooks: rp_client_id, rp_realm, rp_log_surface, rp_op_origin, rp_op_jwks_uri,
   # rp_default_landing_path, rp_callback_path, rp_interruption_path, rp_sign_path, rp_cell_binding,
@@ -23,7 +24,7 @@ module OidcCallback
     end
   OIDC_PENDING_FLOWS_SESSION_KEY = OidcSsoInitiator::OIDC_PENDING_FLOWS_SESSION_KEY
   SESSION_TTL = 1.hour
-  SESSION_RENEWAL_COOKIE_GRACE = 5.minutes
+  SESSION_RENEWAL_COOKIE_GRACE = OidcRpSessionCookie::SESSION_RENEWAL_COOKIE_GRACE
 
   public
 
@@ -150,27 +151,6 @@ module OidcCallback
         renewal_session_id: flow["renewal_session_id"],
       )
     end
-  end
-
-  def install_authenticated_session!(rp_session)
-    reset_session
-    session[:inertia_clear_history] = true
-    cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE] =
-      OidcRpBrowserCredentialContract.session_cookie_options(
-        expires_at: rp_session.absolute_expires_at + SESSION_RENEWAL_COOKIE_GRACE,
-      ).merge(value: rp_session.public_id)
-    delete_browser_access_cookies!
-  end
-
-  def delete_browser_access_cookies!
-    cookies.delete(
-      OidcRpBrowserCredentialContract::ACCESS_COOKIE,
-      OidcRpBrowserCredentialContract.access_cookie_deletion_options,
-    )
-    cookies.delete(
-      OidcRpBrowserCredentialContract::REFRESH_COOKIE,
-      OidcRpBrowserCredentialContract.refresh_cookie_deletion_options,
-    )
   end
 
   def handle_op_error!

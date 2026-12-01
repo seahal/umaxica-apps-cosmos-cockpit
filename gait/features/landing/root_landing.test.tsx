@@ -2,9 +2,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import RootLanding, { type RootLandingProps } from "@/features/landing/RootLanding";
-import BaseAppRootsIndex from "@/pages/base/app/roots/index";
-import BaseComRootsIndex from "@/pages/base/com/roots/index";
-import BaseOrgRootsIndex from "@/pages/base/org/roots/index";
 
 const props: RootLandingProps = {
   title: "Base App",
@@ -53,17 +50,5 @@ describe("RootLanding", () => {
       />,
     );
     expect(markup).not.toContain("<a href");
-  });
-});
-
-describe("surface root pages", () => {
-  // Each surface resolves pages only from its own directory, so every surface needs its own module
-  // for the shared landing.
-  it.each([
-    ["base/app", BaseAppRootsIndex],
-    ["base/com", BaseComRootsIndex],
-    ["base/org", BaseOrgRootsIndex],
-  ])("%s renders the shared landing", (_surface, Page) => {
-    expect(Page).toBe(RootLanding);
   });
 });

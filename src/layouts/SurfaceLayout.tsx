@@ -33,14 +33,16 @@ export default function SurfaceLayout({ children }: { children: ReactNode }) {
   const { chrome, clear_history: clearHistory } = usePage<SharedProps>().props;
 
   useEffect(() => {
-    if (chrome.surface !== "com") {
+    if (chrome.locale === undefined && chrome.surface !== "com") {
       return;
     }
+
     if (chrome.locale !== "ja" && chrome.locale !== "en") {
-      throw new Error("com page locale is missing or unsupported");
+      throw new Error("page locale is missing or unsupported");
     }
+
     document.documentElement.lang = chrome.locale;
-  }, [chrome.surface, chrome.locale]);
+  }, [chrome.locale, chrome.surface]);
 
   useEffect(() => {
     if (clearHistory) {

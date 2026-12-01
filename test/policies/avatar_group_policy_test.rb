@@ -42,7 +42,7 @@ class AvatarGroupPolicyTest < ActiveSupport::TestCase
 
   test "wrong account surface and owner or archived groups are denied" do
     wrong_surface = create_group(account_surface: "org")
-    wrong_account = create_group(account_public_id: "other-account-public-id")
+    wrong_account = create_group(persona_public_id: "other-account-public-id")
     wrong_owner = create_group(owner_collective_public_id: "other-collective-public-id")
     archived = create_group(state: "archived", archived_at: Time.current)
 
@@ -56,7 +56,7 @@ class AvatarGroupPolicyTest < ActiveSupport::TestCase
 
   test "relation scope keeps only the selected account and current owner groups" do
     own = create_group(name: "Own")
-    create_group(name: "Other account", account_public_id: "another-account")
+    create_group(name: "Other account", persona_public_id: "another-account")
     create_group(name: "Other owner", owner_collective_public_id: "another-collective")
 
     scoped = AvatarGroupPolicy.new(AvatarGroup, user: @user).apply_scope(
@@ -91,7 +91,7 @@ class AvatarGroupPolicyTest < ActiveSupport::TestCase
       assert_equal [group.id], scoped.pluck(:id)
       assert_predicate AvatarGroupPolicy.new(group, user: @user), :show?
       assert_instance_of AvatarGroupConcreteOwnershipPeriod, group.current_ownership_period
-      assert_equal @bootstrap.account.public_id, group.account_public_id
+      assert_equal @bootstrap.account.public_id, group.persona_public_id
       assert_equal @bootstrap.collective.public_id, group.current_ownership_period.owner_collective_public_id
 
       # Roll back the marker and synthetic graph through the ordinary test transaction.
@@ -117,12 +117,12 @@ class AvatarGroupPolicyTest < ActiveSupport::TestCase
 
   private
 
-  def create_group(account_surface: "app", account_public_id: @bootstrap.account.public_id,
+  def create_group(account_surface: "app", persona_public_id: @bootstrap.account.public_id,
                    owner_surface: "app", owner_collective_public_id: @bootstrap.collective.public_id,
                    state: "active", archived_at: nil, name: "Policy Group")
     group = AvatarGroup.create!(
       account_surface: account_surface,
-      account_public_id: account_public_id,
+      persona_public_id: persona_public_id,
       name: "#{name}-#{SecureRandom.hex(3)}",
       state: state,
       archived_at: archived_at,
@@ -140,7 +140,7 @@ class AvatarGroupPolicyTest < ActiveSupport::TestCase
     Actor.install_context!(
       tld: :app,
       selection: Actor::SelectedContext.new(
-        account_public_id: @bootstrap.account.public_id,
+        persona_public_id: @bootstrap.account.public_id,
         collective_public_id: @bootstrap.collective.public_id,
         collective_unit_public_id: @bootstrap.unit.public_id,
       ),

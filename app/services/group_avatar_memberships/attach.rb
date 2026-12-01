@@ -5,14 +5,14 @@ module GroupAvatarMemberships
   class Attach < ApplicationService
     AuthorizationDenied = AvatarOwnerMembershipLockService::AuthorizationDenied
 
-    def initialize(group:, avatar:, actor:, surface:, subject_public_id:, account_public_id:, position: nil)
+    def initialize(group:, avatar:, actor:, surface:, subject_public_id:, persona_public_id:, position: nil)
       super()
       @group = group
       @avatar = avatar
       @actor = actor
       @surface = surface.to_s
       @subject_public_id = subject_public_id.to_s
-      @account_public_id = account_public_id.to_s
+      @persona_public_id = persona_public_id.to_s
       @position = position
     end
 
@@ -52,7 +52,7 @@ module GroupAvatarMemberships
 
     private
 
-    attr_reader :group, :avatar, :actor, :surface, :subject_public_id, :account_public_id, :position
+    attr_reader :group, :avatar, :actor, :surface, :subject_public_id, :persona_public_id, :position
 
     def active_avatar?(record)
       AvatarLifecycleState.find_by(id: record.lifecycle_state_id)&.key == "active" && record.accessible?
@@ -60,8 +60,8 @@ module GroupAvatarMemberships
 
     def authorize_same_owner!(locked_group, locked_avatar, observed_group_owner)
       unless %w(app org).include?(surface) &&
-          account_public_id.present? && account_public_id == subject_public_id &&
-          locked_group.account_surface == surface && locked_group.account_public_id == account_public_id
+          persona_public_id.present? && persona_public_id == subject_public_id &&
+          locked_group.account_surface == surface && locked_group.persona_public_id == persona_public_id
         raise AuthorizationDenied, "group account scope does not match actor context"
       end
 

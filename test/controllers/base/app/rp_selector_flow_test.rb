@@ -47,7 +47,7 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
 
       selection = RpBaseAppSessionSelection.find_by!(rp_session_id: @rp_session.id)
 
-      assert_equal candidate.fetch(:account_public_id), selection.account_public_id
+      assert_equal candidate.fetch(:persona_public_id), selection.persona_public_id
 
       unavailable = AvatarAuthorityClient::Result.new(status: :dependency, data: nil, errors: {})
       AvatarAuthorityClient.stub(:new, Struct.new(:dashboard_identity).new(unavailable)) do
@@ -56,12 +56,12 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
 
       assert_response :service_unavailable
       assert_includes response.headers["Cache-Control"], "no-store"
-      assert_equal candidate.fetch(:account_public_id), selection.reload.account_public_id
+      assert_equal candidate.fetch(:persona_public_id), selection.reload.persona_public_id
       assert_equal 1, RpBaseAppSession.where(op_session_binding_id: @rp_session.op_session_binding_id).count
     end
   end
 
-  test "dashboard links to the Avatar directory and groups development links separately" do
+  test "dashboard links to Persona and Avatar directories and groups development links separately" do
     with_rp_app_request do
       get "/avatars?ri=jp"
 
@@ -77,15 +77,28 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
       end
 
       assert_response :success
-      sections = inertia_props.fetch("sections")
+      props = inertia_props
+      menu = props.fetch("menu")
+      sections = props.fetch("sections")
       primary_heading = I18n.t("base.shared.dashboard.sections.primary_links")
       development_heading = I18n.t("base.shared.dashboard.sections.development_links")
       primary = sections.find { |section| section.fetch("heading") == primary_heading }
       development = sections.find { |section| section.fetch("heading") == development_heading }
 
+      assert_equal "Example", menu.dig("current_identity", "display_name")
+      assert_equal base_app_dashboard_avatar_image_path(v: "1"), menu.dig("current_identity", "avatar_image", "src")
+      assert_equal(
+        [base_app_identity_experience_path(ri: "jp"), base_app_identity_switcher_path(ri: "jp")],
+        menu.fetch("items").pluck("href"),
+      )
       assert_equal [base_app_sessions_path(ri: "jp"), base_app_identity_path(ri: "jp")],
                    primary.fetch("items").pluck("href").first(2)
       assert_includes primary.fetch("items").pluck("href"), base_app_avatars_path(ri: "jp")
+      assert_equal(
+        [{ "label" => I18n.t("base.shared.dashboard.links.persona"),
+           "href" => base_app_personas_path(ri: "jp"), }],
+        primary.fetch("items").select { |item| item.fetch("href") == base_app_personas_path(ri: "jp") },
+      )
       assert_equal(
         [base_app_dashboard_path(ri: "jp"), base_app_pwa_offline_path(ri: "jp")],
         development.fetch("items").pluck("href"),
@@ -129,7 +142,28 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_content
       assert_equal "invalid_selection", response.parsed_body.fetch("status")
       assert_not RpBaseAppSessionSelection.exists?(rp_session_id: @rp_session.id)
-      assert_equal other_bootstrap.account.public_id, other_candidate.fetch(:account_public_id)
+      assert_equal other_bootstrap.account.public_id, other_candidate.fetch(:persona_public_id)
+    end
+  end
+
+  test "RP selector accepts the legacy persona key and rejects conflicting keys without storing selection" do
+    candidate = BaseSelectorAuthority.new(
+      surface: :app, principal: @actor, session: @rp_session,
+    ).selectable_candidates.fetch(0).fetch(:public)
+    legacy = candidate.except(:persona_public_id).merge(account_public_id: candidate.fetch(:persona_public_id))
+
+    with_rp_app_request do
+      patch "/selector?ri=jp", params: legacy.merge(persona_public_id: "different"), as: :json
+
+      assert_response :bad_request
+      assert_not RpBaseAppSessionSelection.exists?(rp_session_id: @rp_session.id)
+
+      patch "/selector?ri=jp", params: legacy, as: :json
+
+      assert_response :success
+      selection = RpBaseAppSessionSelection.find_by!(rp_session_id: @rp_session.id)
+
+      assert_equal legacy.fetch(:account_public_id), selection.persona_public_id
     end
   end
 
@@ -143,15 +177,15 @@ class Base::App::RpSelectorFlowTest < ActionDispatch::IntegrationTest
       ).selectable_candidates.fetch(0).fetch(:public)
       selection = RpBaseAppSessionSelection.find_by!(rp_session_id: @rp_session.id)
 
-      assert_equal candidate.fetch(:account_public_id), selection.account_public_id
+      assert_equal candidate.fetch(:persona_public_id), selection.persona_public_id
 
       get "/identity/switcher?ri=jp", as: :json
 
       assert_response :success
-      assert_equal candidate.fetch(:account_public_id), response.parsed_body.dig("current", "account_public_id")
+      assert_equal candidate.fetch(:persona_public_id), response.parsed_body.dig("current", "persona_public_id")
 
       patch "/identity/switcher?ri=jp", params: {
-        account_public_id: candidate.fetch(:account_public_id),
+        persona_public_id: candidate.fetch(:persona_public_id),
         organization_public_id: candidate.fetch(:organization_public_id),
         organization_unit_public_id: candidate.fetch(:organization_unit_public_id),
         avatar_public_id: candidate.fetch(:avatar_public_id),

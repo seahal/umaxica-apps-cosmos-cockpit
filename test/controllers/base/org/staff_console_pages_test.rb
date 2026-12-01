@@ -85,6 +85,20 @@ class Base::Org::StaffConsolePagesTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal "base/org/dashboards/show", inertia_component
+    props = inertia_props
+
+    assert_equal(
+      [base_org_identity_experience_path(ri: "jp"), base_org_identity_path(ri: "jp"), base_org_switcher_path(ri: "jp")],
+      props.dig("menu", "items").pluck("href"),
+    )
+    assert_predicate props.dig("menu", "current_identity", "display_name"), :present?
+    assert_equal(
+      [
+        base_org_dashboard_path(ri: "jp"), base_org_accounts_path(ri: "jp"),
+        base_org_organizations_path(ri: "jp"), base_org_identity_path(ri: "jp"), base_org_pwa_offline_path(ri: "jp"),
+      ],
+      props.fetch("sections").sole.fetch("items").pluck("href"),
+    )
     assert_equal before, selection.reload.attributes
     assert_equal 1, RpBaseOrgSessionSelection.where(rp_session_id: session.id).count
   end

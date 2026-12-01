@@ -14,13 +14,13 @@ class PreferenceGlobalParamContextTest < ActionDispatch::IntegrationTest
   DOMAINS = [
     { name: "base_app",
       host: ENV.fetch("PUBLIC_BASE_SERVICE_URL", "base.app.localhost"),
-      preference_url_method: :base_app_preference_url, },
+      preference_url_method: :base_app_guest_experience_url, },
     { name: "base_org",
       host: ENV.fetch("PUBLIC_BASE_STAFF_URL", "base.org.localhost"),
-      preference_url_method: :base_org_preference_url, },
+      preference_url_method: :base_org_guest_experience_url, },
     { name: "base_com",
       host: ENV.fetch("PUBLIC_BASE_CORPORATE_URL", "base.com.localhost"),
-      preference_url_method: :base_com_preference_url, },
+      preference_url_method: :base_com_guest_experience_url, },
   ].freeze
 
   # =============================================================================
@@ -80,7 +80,7 @@ class PreferenceGlobalParamContextTest < ActionDispatch::IntegrationTest
       host!(domain[:host])
 
       surface = domain[:name].delete_prefix("base_")
-      get public_send("edit_base_#{surface}_preference_timezone_url", ri: "jp", lx: "ja")
+      get public_send("edit_base_#{surface}_guest_experience_timezone_url", ri: "jp", lx: "ja")
 
       assert_response :success
       assert_select "html[lang='ja']"
@@ -267,13 +267,13 @@ class PreferenceGlobalParamContextTest < ActionDispatch::IntegrationTest
       host!(domain[:host])
 
       surface = domain[:name].delete_prefix("base_")
-      get public_send("edit_base_#{surface}_preference_theme_url", ri: "us", lx: "en", tz: "jst")
+      get public_send("edit_base_#{surface}_guest_experience_theme_url", ri: "us", lx: "en", tz: "jst")
 
       assert_response :redirect
       location = URI.parse(response.headers.fetch("Location"))
       query = Rack::Utils.parse_query(location.query)
 
-      assert_equal "/preference/theme/edit", location.path
+      assert_equal "/guest/experience/theme/edit", location.path
       assert_equal "us", query["ri"]
       assert_equal "en", query["lx"]
       assert_not query.key?("tz")
@@ -283,13 +283,13 @@ class PreferenceGlobalParamContextTest < ActionDispatch::IntegrationTest
       host!(domain[:host])
 
       surface = domain[:name].delete_prefix("base_")
-      get public_send("edit_base_#{surface}_preference_theme_url", ri: "jp", tz: "Asia/Tokyo")
+      get public_send("edit_base_#{surface}_guest_experience_theme_url", ri: "jp", tz: "Asia/Tokyo")
 
       assert_response :redirect
       location = URI.parse(response.headers.fetch("Location"))
       query = Rack::Utils.parse_query(location.query)
 
-      assert_equal "/preference/theme/edit", location.path
+      assert_equal "/guest/experience/theme/edit", location.path
       assert_equal "jp", query["ri"]
       assert_equal "asia/tokyo", query["tz"]
     end

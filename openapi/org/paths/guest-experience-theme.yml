@@ -1,0 +1,71 @@
+# GET and PATCH /api/v0/guest/experience/theme on the org surface.
+servers:
+  - url: https://www.umaxica.org
+    description: Base public host for the organization surface.
+get:
+  summary: Read browser color theme
+  description: Returns the current browser color theme. Only signed-out visitors use this endpoint.
+  operationId: getGuestExperienceTheme
+  tags: [Settings]
+  security: []
+  responses:
+    "200":
+      description: Current theme code.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/ColorTheme"
+    "403":
+      description: A signed-in browser cannot use the guest endpoint.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/Problem"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"
+patch:
+  summary: Update browser color theme
+  description:
+    Writes the browser color theme. Requires a same-origin request with valid CSRF protection.
+  operationId: patchGuestExperienceTheme
+  tags: [Settings]
+  security: []
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../shared/components.yml#/schemas/ColorThemeWrite"
+  responses:
+    "200":
+      description: Theme code after the update.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/ColorTheme"
+    "400":
+      $ref: "../../shared/components.yml#/responses/BadRequest"
+    "403":
+      description:
+        A signed-in browser cannot use the guest endpoint. CSRF verification failed or a supplied
+        browser experience reference is no longer valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/Problem"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "415":
+      $ref: "../../shared/components.yml#/responses/UnsupportedMediaType"
+    "422":
+      $ref: "../../shared/components.yml#/responses/ValidationFailed"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"

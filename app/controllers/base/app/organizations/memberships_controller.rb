@@ -4,7 +4,7 @@
 module Base
   module App
     module Organizations
-      class MembershipsController < Base::App::ApplicationController
+      class MembershipsController < Base::App::FullAccessController
         include ::SurfaceInertiaPage
 
         include ::BaseMembershipRelay
@@ -21,30 +21,27 @@ module Base
         public
 
         def index
-          result = membership_result!(membership_authority.memberships(org_ref))
-          return unless result
+          organization = readable_organization
+          authorize!(organization, to: :index?, with: OrganizationMembershipPolicy)
 
           respond_to do |format|
             format.json { render json: [] }
-            format.html { render inertia: true, props: membership_index_props(result.data) }
+            format.html { render inertia: true, props: membership_index_props(organization) }
           end
         end
 
         def show
-          result = membership_result!(membership_authority.membership(org_ref, membership_id))
-          return unless result
+          organization = readable_organization
+          membership = organization.persona_memberships.find(membership_id)
+          authorize!(membership, to: :show?, with: OrganizationMembershipPolicy)
 
           respond_to do |format|
             format.json { render json: {} }
             format.html do
               render inertia: true, props: {
-                title: t("base.app.navigation.membership", id: membership_id),
-                body: t("base.app.navigation.membership_unavailable"),
+                title: membership.enterprise_unit.name,
+                body: t("base.app.navigation.membership_detail_description", organization: organization.name),
                 up_link: membership_index_link,
-                action_link: result.data["can_edit"] ? {
-                  label: t("actions.edit"),
-                  href: edit_base_app_organization_membership_path(org_ref, membership_id, ri: params[:ri]),
-                } : nil,
               }
             end
           end
@@ -99,22 +96,42 @@ module Base
           { label: t("actions.up"), href: base_app_organization_memberships_path(org_ref, ri: params[:ri]) }
         end
 
-        def membership_index_props(data)
+        def readable_organization
+          authority = BaseSwitcherAuthority.new(
+            surface: :app, principal: current_client, session: browser_rp_access_state.rp_session,
+          )
+          selection = Actor.selection
+          candidate = authority.candidate_for_public_ids(
+            persona_public_id: selection.persona_public_id,
+            organization_public_id: selection.collective_public_id,
+            organization_unit_public_id: selection.collective_unit_public_id,
+            avatar_public_id: selection.avatar_public_id,
+          )
+          raise ActiveRecord::RecordNotFound, "selected context is not available to this principal" unless candidate
+
+          organization = authority.find_organization(org_ref) || raise(ActiveRecord::RecordNotFound)
+          authorize!(organization, to: :show?, with: OrganizationPolicy)
+          organization
+        end
+
+        def membership_index_props(organization)
+          entries =
+            organization.persona_memberships.joins(persona: :client_identity)
+              .where(client_identities: { source_record_id: current_client.id })
+              .includes(:enterprise_unit).order(:id).filter_map do |membership|
+              next unless allowed_to?(:show?, membership, with: OrganizationMembershipPolicy)
+
+              { public_id: membership.id.to_s,
+                label: membership.enterprise_unit.name,
+                href: base_app_organization_membership_path(org_ref, membership.id, ri: params[:ri]), }
+            end
+
           {
             title: t("base.app.navigation.memberships"),
-            body: t("base.app.navigation.membership_unavailable"),
+            body: organization.name,
             empty: t("base.app.navigation.memberships_empty"),
             up_link: { label: t("actions.up"), href: base_app_organization_path(org_ref, ri: params[:ri]) },
-            create_action: data.fetch("can_new") ? {
-              label: t("base.app.navigation.new_membership"),
-              href: new_base_app_organization_membership_path(org_ref, ri: params[:ri]),
-            } : nil,
-            entries: data.fetch("memberships").map { |membership|
-              id = membership.fetch("id")
-              { public_id: id.to_s,
-                label: t("base.app.navigation.membership", id:),
-                href: base_app_organization_membership_path(org_ref, id, ri: params[:ri]), }
-            },
+            entries:,
           }
         end
       end

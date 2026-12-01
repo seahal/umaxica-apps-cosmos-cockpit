@@ -219,6 +219,8 @@ Rails.application.configure do
   config.hosts.concat(
     (boot_config_hosts + localhost_tunnel_hosts + env_hosts + %w(
       mission-governance.umaxica.dev
+      mission-access.umaxica.dev
+      mission-cockpit.umaxica.dev
       flipper-governance.umaxica.dev
       blazer-governance.umaxica.dev
       pghero-governance.umaxica.dev

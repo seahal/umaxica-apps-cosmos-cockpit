@@ -3,6 +3,8 @@ import { useId } from "react";
 import Button from "@/components/ui/Button";
 import ErrorList from "@/components/ui/ErrorList";
 import Page, { type PageUpLink } from "@/components/ui/Page";
+import type { TurnstileProps } from "@/features/identity/types";
+import TurnstileWidget from "@/features/turnstile/TurnstileWidget";
 import { csrfToken } from "@/lib/csrf";
 
 type Props = {
@@ -12,6 +14,7 @@ type Props = {
   form: {
     action: string;
     submit_label: string;
+    turnstile: TurnstileProps;
     available: boolean;
     unavailable_reason: string | null;
   };
@@ -53,6 +56,12 @@ export default function SocialIdentityEdit({
             value={csrfToken()}
           />
           <ErrorList errors={error ? [error] : []} />
+          <TurnstileWidget
+            site_key={form.turnstile.site_key}
+            mode={form.turnstile.mode}
+            action={form.turnstile.action}
+            cdata={form.turnstile.cdata}
+          />
           <Button
             variant="danger"
             type="submit"

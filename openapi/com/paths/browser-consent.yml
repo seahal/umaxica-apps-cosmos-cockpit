@@ -1,0 +1,67 @@
+# GET and PATCH /api/v0/browser/consent on the com surface.
+servers:
+  - url: https://www.umaxica.com
+    description: Base public host for the public and corporate surface.
+get:
+  summary: Read cookie-consent banner state
+  description: >-
+    Reports whether this browser needs to make a choice. Both acceptance and refusal suppress the
+    banner while the saved choice remains valid.
+  operationId: getBrowserConsent
+  tags: [Settings]
+  security: []
+  responses:
+    "200":
+      description: Banner visibility for the current browser.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/CookieBanner"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"
+patch:
+  summary: Record browser cookie consent
+  description: >-
+    Requires a same-origin request with valid CSRF protection. The top-level `consented` choice
+    takes precedence over the nested form when both are supplied. Nested optional categories default
+    to the overall choice. An overall refusal disables all optional categories.
+  operationId: patchBrowserConsent
+  tags: [Settings]
+  security: []
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../shared/components.yml#/schemas/ConsentWrite"
+  responses:
+    "200":
+      description: The saved consent choice.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/ConsentReceipt"
+    "400":
+      $ref: "../../shared/components.yml#/responses/BadRequest"
+    "403":
+      description: CSRF verification failed or a supplied consent reference is no longer valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/Problem"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "415":
+      $ref: "../../shared/components.yml#/responses/UnsupportedMediaType"
+    "422":
+      $ref: "../../shared/components.yml#/responses/ValidationFailed"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"

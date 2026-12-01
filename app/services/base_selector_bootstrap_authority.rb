@@ -82,8 +82,8 @@ class BaseSelectorBootstrapAuthority
     result = [
       connection_owner(config.rp_account_class),
       connection_owner(config.identity_class),
-      connection_owner(config.account_class),
-      connection_owner(config.account_assignment_class),
+      connection_owner(config.persona_class),
+      connection_owner(config.persona_assignment_class),
       connection_owner(config.collective_class),
       connection_owner(config.unit_class),
       connection_owner(config.membership_class),
@@ -127,34 +127,34 @@ class BaseSelectorBootstrapAuthority
   end
 
   def ensure_account!(identity)
-    association_key = :"#{config.account_identity_association}_id"
-    existing = config.account_class.find_by(association_key => identity.id)
+    association_key = :"#{config.persona_identity_association}_id"
+    existing = config.persona_class.find_by(association_key => identity.id)
     return existing if existing
 
     lock_resource_family_for!(:account)
-    existing = config.account_class.find_by(association_key => identity.id)
+    existing = config.persona_class.find_by(association_key => identity.id)
     return existing if existing
 
     reject_ineligible_new_resource_after_cutover!(:account)
     return create_account_with_authority!(identity) if authority_owner_eligible?
 
     create_unique(
-      config.account_class,
-      { association_key => identity.id, :moniker => config.account_moniker, :title => config.account_title },
+      config.persona_class,
+      { association_key => identity.id, :moniker => config.persona_moniker, :title => config.persona_title },
       lookup: { association_key => identity.id },
     )
   end
 
   def ensure_account_assignment!(account:, identity:)
     create_unique(
-      config.account_assignment_class,
+      config.persona_assignment_class,
       {
-        config.account_assignment_account_key => account.id,
-        config.account_assignment_identity_key => identity.id,
+        config.persona_assignment_persona_key => account.id,
+        config.persona_assignment_identity_key => identity.id,
       },
       lookup: {
-        config.account_assignment_account_key => account.id,
-        config.account_assignment_identity_key => identity.id,
+        config.persona_assignment_persona_key => account.id,
+        config.persona_assignment_identity_key => identity.id,
       },
     )
   end
@@ -227,8 +227,8 @@ class BaseSelectorBootstrapAuthority
     attributes = {
       actor: principal,
       owner: principal,
-      moniker: config.account_moniker,
-      title: config.account_title,
+      moniker: config.persona_moniker,
+      title: config.persona_title,
     }
 
     case config.surface
@@ -269,7 +269,7 @@ class BaseSelectorBootstrapAuthority
     return existing if existing.present?
 
     config.membership_class.create!(
-      config.membership_account_association => account,
+      config.membership_persona_association => account,
       config.membership_collective_association => collective,
       config.membership_unit_association => unit,
       :membership_kind_id => config.membership_kind_class::OWNER,

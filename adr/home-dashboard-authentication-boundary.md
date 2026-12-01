@@ -4,6 +4,22 @@
 
 Accepted (2026-09-28). Supersedes `adr/base-warp-canonical-root-dashboard.md`.
 
+## Amendment: Base Home is retired (2026-12-02)
+
+Confirmed by the owner on 2026-12-02. Base app, com and org have no Home page, and it will not be
+restored. The `root` routes were removed in the 2026-11-29 checkpoint (`f5584d1ef`); the unreachable
+`index` actions, the Base Com roots controller, the Home-only response concern and the Base root
+Inertia pages were removed afterwards. `/` on a Base host is not drawn by the Base route set and
+answers 404 for anonymous and authenticated requests alike.
+
+For Base, this supersedes the 2026-11-03 authenticated-Home 403 amendment and the anonymous Home
+kept by the 2026-11-07 amendment. The `/dashboard` contract, the post-sign-in landing on
+`/dashboard`, and the absence of any redirect between `/` and `/dashboard` are unchanged. Warp, Palm
+and Core are not affected by this amendment.
+
+The open-page contracts that Home used to carry (request id, region canonicalization and refused
+credential detachment) are now asserted on each Base surface's anonymous `/browser` page.
+
 ## Amendment: Core dashboard presentation (2026-10-03)
 
 In the target Core topology, TanStack Start owns Core's dashboard presentation. Rails retains
@@ -56,19 +72,19 @@ Dashboard authentication boundary remains intact. Warp retains its Regional cont
 ## Amendment: RP Home and post-sign-in landing (2026-11-07)
 
 By the owner's decision, Base app/org, Palm app, and Warp app/org keep an anonymous Home available
-and answer an authenticated request to `/` with 403, no redirect, and `Cache-Control: private,
-no-store`. Invalid or expired RP sessions are treated as signed out. After a successful OIDC callback,
-those RPs use their own `/dashboard` when the validated `target_link_uri` is absent or invalid. A
-validated target continues to take precedence. Base retains its existing selector flow after landing
-on `/dashboard`.
+and answer an authenticated request to `/` with 403, no redirect, and
+`Cache-Control: private, no-store`. Invalid or expired RP sessions are treated as signed out. After
+a successful OIDC callback, those RPs use their own `/dashboard` when the validated
+`target_link_uri` is absent or invalid. A validated target continues to take precedence. Base
+retains its existing selector flow after landing on `/dashboard`.
 
 Core app/org are the explicit exception: their roots continue to render for signed-in and signed-out
 visitors, and a callback without a validated target lands on `/`. Core has no Rails dashboard; its
 screens are shared with the TanStack Start frontend, so the root remains its entry point.
 
-The signed-out Dashboard behavior remains a documented residual: Base and Palm redirect to their
-own `/sign` entry with the Dashboard path as the target, while Warp returns 404. This amendment does
-not change that difference, `/sign`, or CSRF configuration.
+The signed-out Dashboard behavior remains a documented residual: Base and Palm redirect to their own
+`/sign` entry with the Dashboard path as the target, while Warp returns 404. This amendment does not
+change that difference, `/sign`, or CSRF configuration.
 
 ## Decision
 
@@ -82,28 +98,28 @@ The selector remains outside the sign-in state machine for now; connecting it is
 
 The active Home and Dashboard contracts are:
 
-| Surface      | Session       | `GET /`              | `GET /dashboard`                                  |
-| ------------ | ------------- | -------------------- | ------------------------------------------------- |
-| Base app/org | Anonymous     | 200 Home             | Redirect to `/sign` with the Dashboard as target  |
-| Base app/org | Authenticated | 403, no redirect     | 200 Dashboard or selector flow                   |
-| Palm app     | Anonymous     | 200 Home             | Redirect to `/sign` with the Dashboard as target  |
-| Palm app     | Authenticated | 403, no redirect     | 200 Dashboard                                     |
-| Warp app/org | Anonymous     | 200 Home             | 404                                               |
-| Warp app/org | Authenticated | 403, no redirect     | 200 Dashboard                                     |
-| Core app/org | Either        | 200 shared Home      | No Rails Dashboard route                         |
+| Surface      | Session       | `GET /`          | `GET /dashboard`                                 |
+| ------------ | ------------- | ---------------- | ------------------------------------------------ |
+| Base app/org | Anonymous     | 200 Home         | Redirect to `/sign` with the Dashboard as target |
+| Base app/org | Authenticated | 403, no redirect | 200 Dashboard or selector flow                   |
+| Palm app     | Anonymous     | 200 Home         | Redirect to `/sign` with the Dashboard as target |
+| Palm app     | Authenticated | 403, no redirect | 200 Dashboard                                    |
+| Warp app/org | Anonymous     | 200 Home         | 404                                              |
+| Warp app/org | Authenticated | 403, no redirect | 200 Dashboard                                    |
+| Core app/org | Either        | 200 shared Home  | No Rails Dashboard route                         |
 
 Base com routes were removed; no Base com Home or Dashboard contract remains. No redirect connects
 Home with Dashboard. The signed-out Dashboard difference is retained: Base and Palm redirect to
-their own `/sign` entry with the Dashboard path as target, while Warp returns 404. A refused signed-in
-Home request on Base, Palm, or Warp is expected control flow and returns 403 with
+their own `/sign` entry with the Dashboard path as target, while Warp returns 404. A refused
+signed-in Home request on Base, Palm, or Warp is expected control flow and returns 403 with
 `Cache-Control: private, no-store`; invalid or expired RP credentials follow the signed-out row.
 Dashboard actions retain their surface authorization checks.
 
 Responses whose outcome depends on RP authentication state are not stored by shared caches. Public
 HTML 404 responses also carry `Cache-Control: private, no-store`.
 
-Successful direct sign-in returns to the surface's `/dashboard`, never through `/`, on Base and
-Warp app/org and Palm app. Core app/org retain their explicit `/` exception above. A protocol
+Successful direct sign-in returns to the surface's `/dashboard`, never through `/`, on Base and Warp
+app/org and Palm app. Core app/org retain their explicit `/` exception above. A protocol
 continuation already in progress (OIDC authorization resume, a verified signed `pt`) keeps its own
 destination. Every controller that completes a sign-in, including Base controllers such as the app
 social completion, resolves its surface explicitly; a controller without a sign-in surface fails

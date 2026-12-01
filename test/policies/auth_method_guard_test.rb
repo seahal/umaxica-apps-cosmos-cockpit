@@ -18,16 +18,30 @@ class AuthMethodGuardTest < ActiveSupport::TestCase
 
     assert_not AuthMethodGuard.can_remove_email?(client, email)
 
-    client.client_passkeys.create!(
+    passkey = client.client_passkeys.create!(
       webauthn_id: SecureRandom.uuid,
       public_key: "email-removal-fallback",
       uv_verified_at: now,
     )
 
+    assert_not AuthMethodGuard.can_remove_email?(client, email)
+    client.client_telephones.create!(
+      number: "+819012345679",
+      user_identity_telephone_status_id: ClientTelephoneStatus::VERIFIED,
+      binding_finalized_at: now,
+    )
+
+    assert_not AuthMethodGuard.can_remove_email?(client, email)
+
+    ClientPasskeyCredentialRecord.create!(
+      client_passkey: passkey, credential_record_jwt: "signed-fixture",
+      credential_record_digest: SecureRandom.hex(32), version: 1, created_at: Client.database_now,
+    )
+
     assert AuthMethodGuard.can_remove_email?(client, email)
   end
 
-  test "telephone removal is refused when it is the only contact for an active secret credential" do
+  test "contact and passkey removal cannot leave Secret as the only sign-in path" do
     client = Client.create!(security_mode_id: SecurityModeConfigurable::NORMAL)
     now = Client.database_now
     telephone = ClientTelephone.create!(
@@ -55,7 +69,26 @@ class AuthMethodGuardTest < ActiveSupport::TestCase
       confirmed_at: now,
     )
 
+    email = client.client_emails.create!(
+      address: "secret-only-#{SecureRandom.uuid}@example.com",
+      user_email_status_id: ClientEmailStatus::VERIFIED,
+      binding_finalized_at: now,
+    )
+
+    assert_not AuthMethodGuard.can_remove_email?(client, email)
+    email.release_binding!
+
+    passkey = client.client_passkeys.create!(
+      webauthn_id: SecureRandom.uuid, public_key: "secret-only-fallback", uv_verified_at: now,
+    )
+    ClientPasskeyCredentialRecord.create!(
+      client_passkey: passkey, credential_record_jwt: "signed-fixture",
+      credential_record_digest: SecureRandom.hex(32), version: 1, created_at: now,
+    )
+
+    assert_equal [:passkey], AuthenticationCredentialInventory.call(client).sign_in_methods
     assert_not AuthMethodGuard.can_remove_telephone?(client, telephone)
+    assert_not AuthMethodGuard.can_remove_passkey?(client, passkey)
   end
 
   test "TOTP removal is refused until another step-up method remains" do
@@ -92,10 +125,24 @@ class AuthMethodGuardTest < ActiveSupport::TestCase
 
     assert_not AuthMethodGuard.can_remove_external_identity?(client, identity)
 
-    client.client_passkeys.create!(
+    passkey = client.client_passkeys.create!(
       webauthn_id: SecureRandom.uuid,
       public_key: "external-identity-removal-fallback",
       uv_verified_at: Client.database_now,
+    )
+
+    assert_not AuthMethodGuard.can_remove_external_identity?(client, identity)
+    client.client_telephones.create!(
+      number: "+819012345680",
+      user_identity_telephone_status_id: ClientTelephoneStatus::VERIFIED,
+      binding_finalized_at: Client.database_now,
+    )
+
+    assert_not AuthMethodGuard.can_remove_external_identity?(client, identity)
+
+    ClientPasskeyCredentialRecord.create!(
+      client_passkey: passkey, credential_record_jwt: "signed-fixture",
+      credential_record_digest: SecureRandom.hex(32), version: 1, created_at: Client.database_now,
     )
 
     assert AuthMethodGuard.can_remove_external_identity?(client, identity)
@@ -112,7 +159,14 @@ class AuthMethodGuardTest < ActiveSupport::TestCase
     assert_not_includes AuthenticationCredentialInventory.call(client, for_app_passkey_removal: true)
       .usable_step_up_capabilities, :email_otp
 
+    assert_empty AuthenticationCredentialInventory.call(client).contact_identifiers
+    assert_empty AuthenticationCredentialInventory.call(client).sign_in_methods
+    assert_nil ClientSecretIdentityResolverQuery.call(identifier: email.address, client:)
+    assert_not AuthMethodGuard.can_remove_email?(client, email)
+
     email.update!(user_email_status_id: ClientEmailStatus::VERIFIED)
+
+    assert_equal client, ClientSecretIdentityResolverQuery.call(identifier: email.address, client:)
 
     assert_includes AuthenticationCredentialInventory.call(client, for_app_passkey_removal: true)
       .usable_step_up_capabilities, :email_otp

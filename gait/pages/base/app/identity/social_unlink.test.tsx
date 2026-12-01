@@ -5,6 +5,8 @@ import { expect, it } from "vitest";
 import SocialIdentityEdit from "@/pages/base/app/identity/social/edit";
 import SocialIdentityShow from "@/pages/base/app/identity/social/show";
 
+const turnstile = { site_key: "site", mode: "execute" as const, action: null, cdata: null };
+
 it("shows the unavailable unlink reason as the disabled provider button's description", async () => {
   const user = userEvent.setup();
   const reason = "Unlinking is currently unavailable.";
@@ -115,6 +117,7 @@ it("shows a disabled confirmation and no submittable form when unlinking is unav
       form={{
         action: "/identity/social/apple",
         submit_label: "Unlink",
+        turnstile,
         available: false,
         unavailable_reason: reason,
       }}
@@ -138,6 +141,7 @@ it("supplies the confirmation form when Governance enables unlinking", () => {
       form={{
         action: "/identity/social/apple",
         submit_label: "Unlink",
+        turnstile,
         available: true,
         unavailable_reason: null,
       }}
@@ -149,4 +153,6 @@ it("supplies the confirmation form when Governance enables unlinking", () => {
   expect(button.hasAttribute("disabled")).toBe(false);
   expect(button.getAttribute("type")).toBe("submit");
   expect(container.querySelector("form")?.getAttribute("action")).toBe("/identity/social/apple");
+  // The stealth challenge's token travels with the unlink request (docs/security/turnstile.md).
+  expect(container.querySelector('form input[name="cf-turnstile-response"]')).not.toBeNull();
 });

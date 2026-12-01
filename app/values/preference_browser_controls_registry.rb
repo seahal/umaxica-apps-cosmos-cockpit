@@ -18,24 +18,30 @@
 module PreferenceBrowserControlsRegistry
   Controls = Data.define(:theme_endpoint_path, :cookie_endpoint_path)
 
-  API_V0 = Controls.new(
-    theme_endpoint_path: "/api/v0/preferences/theme",
-    cookie_endpoint_path: "/api/v0/preferences/cookie",
+  GUEST = Controls.new(
+    theme_endpoint_path: "/api/v0/guest/experience/theme",
+    cookie_endpoint_path: "/api/v0/browser/consent",
+  )
+  IDENTITY = Controls.new(
+    theme_endpoint_path: "/api/v0/identity/experience/theme",
+    cookie_endpoint_path: "/api/v0/browser/consent",
   )
   MATRIX = {
-    "base" => { "app" => API_V0, "com" => API_V0, "org" => API_V0 }.freeze,
+    "base" => { "app" => IDENTITY, "com" => GUEST, "org" => IDENTITY }.freeze,
   }.freeze
 
   module_function
 
-  def fetch(family:, surface:)
+  def fetch(family:, surface:, signed_in: false)
     surfaces =
       MATRIX.fetch(family.to_s) do
         raise KeyError, "no preference browser controls declared for family #{family.inspect}"
       end
 
-    surfaces.fetch(surface.to_s) do
-      raise KeyError, "no preference browser controls declared for #{family}/#{surface.inspect}"
-    end
+    identity_controls =
+      surfaces.fetch(surface.to_s) do
+        raise KeyError, "no preference browser controls declared for #{family}/#{surface.inspect}"
+      end
+    signed_in ? identity_controls : GUEST
   end
 end

@@ -2,9 +2,15 @@
 
 ## Status
 
-Open design and implementation work. The owner approved the three-unit direction recorded in the
-2026-11-04 decision log, but the log still contains unresolved design decisions. No new persistence
-model, route or cookie for these units is authorized by this backlog entry alone.
+Phase 1 is implemented for Base App, Com, and Org. Its
+[specification](../../specs/base-experience-cutover/spec.md) and
+[verification record](../../evidence/2026-11-30-base-experience-cutover-P1X4.md) record targeted
+acceptance and remaining repository-wide gate failures. Phase 2 is implemented and locally verified
+for App and Org. The separate [Phase 2 specification](../../specs/base-sign-in-completion/spec.md)
+tracks the accepted sign-in behavior, ordinary grant delivery, and the one-time Visa Cookie delivery
+flow for App and Org. The
+[Phase 2 verification record](../../evidence/2026-11-30-base-sign-in-completion-P2V1.md) records
+results in both repositories. The coordinated rollout flag remains off.
 
 ## Scope
 
@@ -203,18 +209,17 @@ supplied to the page as `endpoint_url`. Under the new design:
 - Move the cookie-consent API (`preferences/cookie`) to the Cookie Consent unit, and keep the Web
   Push API on the identity side only.
 - Auth and Visa have no Experience controls. Unlike Jump and Away, they must still reflect the
-  visitor's Experience (language, theme and other display values) when rendering. The delivery
-  mechanism is open; the candidate is the existing `lx`/`ct`/`tz` request context.
+  visitor's Experience (language, theme and other display values) when rendering (resolved in the
+  2026-11-29 decision below: signed Display Snapshot cookie as base, overlaid by explicit
+  `ri`/`lx`/`ct`/`tz` request parameters).
 - Future, low priority: a language switcher on Auth and Visa, similar to the one on Google's sign-in
   pages. Not part of this redesign. It must not write Experience records unless a later decision
   assigns Auth or Visa a writer role.
 
-Still open: the Browser Experience cookie and record shape (the Affinity pattern, an opaque
-reference in a host-only cookie resolving to a server-side record, is a candidate); endpoint paths;
-nested screens and HTTP methods under both paths; the refusal status and copy; how Auth and Visa
-pages receive display values (candidate: the existing `lx`/`ct`/`tz` request context, which depends
-on the `ri`-propagation fix above); and amendments to the
-[Visa writer boundary](../../adr/preference-visa-writer-boundary.md) ADR. Implementation is pending.
+(The 2026-11-23 open items above — cookie/record pattern, route paths, nested screens and HTTP
+methods, refusal status, and cross-host display delivery — are updated by the 2026-11-29 decision
+below. Amendments to [Visa writer boundary](../../adr/preference-visa-writer-boundary.md) and other
+owning ADRs remain required before implementation.)
 
 ### Decision 2026-11-29: `/browser`, `/guest/experience`, `/identity/experience`, and aligned API namespaces
 
@@ -257,14 +262,18 @@ The owner updated the 2026-11-23 routing and naming decisions:
     - `namespace :identity` (App and Org only) containing
       `resource :experience, only: %i(show destroy)`, `namespace :experience` with the 11 items
       (`only: %i(edit update)`), and `resource :notification, only: %i(edit update)`.
-- **Explicit refusal response**: do not redirect on sign-in state mismatch. Return
-  `401 Unauthorized` for signed-out requests to `/identity/...` (and `/api/v0/identity/...`) and
-  `403 Forbidden` for signed-in requests to `/guest/...` (and `/api/v0/guest/...`). HTML endpoints
-  respond with a plain-text error (`render plain:`), since normal navigation does not lead visitors
-  to the wrong surface; JSON API endpoints return standard JSON error responses. Evaluate the
-  sign-in exclusivity check **before** `set_region` so a mismatched request without `ri` returns
-  `401`/`403` directly instead of redirecting to append `ri`.
-- **Legacy route and data cutover table (breaking change for legacy data)**:
+- **Explicit refusal response (scoped to the new routes only)**: do not redirect on sign-in state
+  mismatch. Scope this behavior strictly to the new `/guest/experience*`, `/identity/experience*`,
+  and `/identity/notification` routes (and their corresponding `/api/v0/...` endpoints); do not
+  alter existing `/identity/*` routes (sessions, passkeys, standing, etc.). Return
+  `401 Unauthorized` for signed-out requests to the new identity routes and `403 Forbidden` for
+  signed-in requests to the new guest routes. HTML endpoints respond with a plain-text error
+  (`render plain:`), since normal navigation does not lead visitors to the wrong surface; JSON API
+  endpoints return standard JSON error responses. Callback order on these new controllers: CSRF
+  verification runs first for state-changing requests (invalid CSRF returns the normal CSRF error),
+  followed by authentication resolution, the `401`/`403` exclusivity check, and then `set_region`,
+  so a mismatched request without `ri` returns `401`/`403` directly instead of redirecting.
+- **Legacy route and data cutover table (app cutover separated from physical deletion)**:
   - `preference/emails` (Base App and Org promotional email unsubscribe): **keep in place** as the
     sole remaining route under `/preference` until its dedicated redesign
     ([2026-11-03-promotional-email-unsubscribe-redesign.md](2026-11-03-promotional-email-unsubscribe-redesign.md))
@@ -281,10 +290,13 @@ The owner updated the 2026-11-23 routing and naming decisions:
   - `preference/{calendar,clock,currency,density,language,motion,pagination,region,screen,theme,timezone}`
     and `/api/v0/preferences/theme`: **remove** without redirect or alias once replaced by
     `/guest/experience/*`, `/identity/experience/*`, and the split theme APIs.
-  - Legacy persisted data (old Preference rows, legacy consent records, legacy notification flags,
-    old adult-gate / Chronicle preference bindings): **breaking change** — no data migration or
-    backward-compatibility layer; old tables/data are retired under explicit schema/cutover approval
-    (authoritative audit history rules still apply to non-retired audit tables).
+  - Legacy persisted data separation:
+    - **Ordinary display preferences (legacy Preference rows)**: breaking cutover — start fresh with
+      no data migration or compatibility layer, and stop application reads/writes on cutover.
+    - **Evidence, audit, and regulatory state (legacy consent receipts/evidence, Chronicle audit
+      events, and adult-gate state)**: retain existing records during Phase 1 (do not physically
+      drop or purge them as part of the display-preference cutover). Any future archival or physical
+      deletion requires separate review and explicit approval against retention rules.
 - **Region (`ri`) and Language (`lx`) precedence and regional-bundle behavior**:
   - Region resolution: explicit valid `?ri` -> explicitly saved region -> default `jp` (`ri` remains
     mandatory request context).
@@ -314,29 +326,66 @@ The owner updated the 2026-11-23 routing and naming decisions:
   - Persist setting state as an explicit NOT NULL three-state value (`unset`, `enabled`,
     `disabled`), distinguishing explicit opt-out (`disabled`, suppresses prompts/nudges) from
     `unset`.
-  - On sign-out, stop/invalidate delivery for browser subscriptions bound to that browser/session;
-    on sign-in as a different account in the same browser, never inherit the prior account's
-    settings or subscriptions and ensure any reused browser subscription endpoint detaches from the
+  - Delivery/subscription invariants (to be recorded in the amended ADR as mandatory acceptance
+    gates when actual PushSubscription storage and delivery jobs are introduced): on sign-out,
+    stop/invalidate queued and future delivery for browser subscriptions bound to that
+    browser/session; on sign-in as a different account in the same browser, never inherit the prior
+    account's settings or subscriptions and detach any reused browser subscription endpoint from the
     prior account.
-  - Phase 1 scope covers amending
+  - Because no PushSubscription storage or delivery pipeline exists in the repository yet, Phase 1
+    scope covers amending
     [adr/preference-extended-option-reference-tables.md](../../adr/preference-extended-option-reference-tables.md)
     (removing Base Com / signed-out Web Push and recording the delivery/sign-out invariants),
-    persisting the three-state setting, and implementing `/identity/notification` (HTML and JSON
-    API).
+    persisting the three-state setting, implementing `/identity/notification` (HTML and JSON API),
+    and removing Base Com's Web Push API.
 - **Cross-host Experience delivery (Display Snapshot Cookie)**:
   - Base issues a read-only, signed Display Snapshot cookie scoped to each registrable domain
     (`Domain=.umaxica.{app,com,org}`) so non-Base hosts (Warp, Auth, Visa, etc.) render display
-    values with zero DB queries. The snapshot carries no write authority and is refreshed or
-    invalidated immediately on Experience writes, reset, sign-in, and sign-out.
-- **Phased delivery (decoupled from sign-in completion redesign)**:
-  - Deliver **Phase 1** as a standalone breaking cutover (App + Com + Org Experience, Cookie
-    Consent, Affinity, Notification, route/API split, legacy route/data retirement, and `ri`/`lx`
-    precedence fix) without coupling it to other in-flight auth changes.
-  - Keep **Phase 2** (pre-session Experience diff review during sign-in completion, dependent on
-    [2026-11-22-base-app-sign-in-completion.md](../../docs/backlog/2026-11-22-base-app-sign-in-completion.md))
-    separate as a follow-up task.
-- Implementation remains pending while the detailed DB/cookie schemas, TTLs, and owning ADRs/spec
-  are drafted and approved.
+    values with zero DB queries. Explicit request parameters (`?ri`, `?lx`, `?ct`, `?tz`) overlay
+    the snapshot per request.
+  - **Payload and exposure boundary**: because `Domain=.umaxica.{app,com,org}` sends the cookie to
+    all subdomains (including delegated/third-party hosts under that domain), carry only
+    non-sensitive display values (language, theme, timezone, date/clock format, currency, density,
+    motion, pagination, screen, region). Never include Consent, Web Push, or account identifiers,
+    and never treat the snapshot as write authority.
+  - **Freshness and failure behavior**: Base overwrites or clears the cookie on every Experience
+    write, reset, sign-in, and sign-out response. Because non-Base hosts verify the signature
+    without DB lookups, server-side immediate revocation is not guaranteed if a response is missed
+    or a stale cookie is replayed; bound the stale window with a short signed TTL (refreshed on Base
+    visits; exact TTL to be finalized in the spec). Missing, expired, or invalid snapshots fall back
+    to default display values with zero DB access.
+- **Workstream split (Base standalone cutover vs. auth-flow integration)**:
+  - **Base cutover (Phase 1 — current target)**: standalone breaking cutover on Base App, Com, and
+    Org covering Experience, Cookie Consent, Affinity, Notification settings, route/API split,
+    legacy display-preference retirement, Display Snapshot delivery, and `ri`/`lx` precedence fix,
+    with no changes to Auth/Visa session issuance.
+  - **Auth-flow integration (Phase 2 — approved direction 2026-11-30)**: registration-time
+    initialization of Account Experience from Browser Experience and pre-session Experience diff
+    review during sign-in completion across **Base App and Base Org** together, adopting the pending
+    sign-in completion boundary in
+    [2026-11-22-base-app-sign-in-completion.md](../../docs/backlog/2026-11-22-base-app-sign-in-completion.md#owner-decisions-2026-11-30)
+    (host-only pending cookie capped at 30 min, diff shown only when both stores have differing
+    explicit values, Browser Experience preserved, final commit order: Visa activation -> Base RP
+    session issuance -> staged Account Experience apply & Display Snapshot refresh, with step-3
+    transient failure leaving sign-in completed).
+- The approved Phase 1 shapes, lifetimes, and open verification items are tracked in the cutover
+  specification.
+
+### Naming confirmation (2026-11-30): keeping `/browser`
+
+- Reviewed whether `/browser` (as in `/browser`, `/browser/consent`, `/browser/affinity`) is the
+  right term for the cookie-jar/profile scope or whether an alternative such as `instance` should be
+  used.
+- Confirmed keeping `/browser`:
+  - Matches user-facing Web conventions ("this browser") and existing repository terminology
+    (`Browser Experience`, `browser_consents`, `browser_affinities`, `browser_binding`).
+  - Avoids ambiguity and collisions introduced by alternatives: `instance` is unclear to visitors
+    and overloaded across servers/containers/objects; `device` falsely implies cross-browser sharing
+    on the same machine; `client` collides with the App principal model (`Client`); `profile` can be
+    confused with account/Avatar profiles.
+  - Handle profile/private-window separation through screen help copy (stating that settings apply
+    to the current browser and are not carried over to other browsers or private windows) rather
+    than renaming the route namespace.
 
 ## Work before implementation
 

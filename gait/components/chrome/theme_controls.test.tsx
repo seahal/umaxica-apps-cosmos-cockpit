@@ -9,12 +9,10 @@ import type { ChromeThemeControls } from "@/types/inertia";
 
 import { jsonBody, jsonResponse, stubFetchAnswering, stubFetchByMethod } from "../../support/http";
 
-// The React port of the `theme` Stimulus controller is verified against the same behaviour: the
-// stored preference read on mount, a choice persisted then applied from the server's answer, and
-// the system setting followed while "system" is selected.
 const controls: ChromeThemeControls = {
   hidden: false,
-  endpoint_url: "/api/v0/preferences/theme",
+  endpoint_url: "/api/v0/guest/experience/theme",
+  current_theme: "system",
   title: "テーマ",
   description: "この端末の表示テーマを選びます。",
   options: { system: "システム", light: "ライト", dark: "ダーク" },
@@ -54,8 +52,6 @@ const choose = async (value: string) => {
   });
 };
 
-// The mount read and the write hit the same endpoint, so the responses are separated by method:
-// a read that answers nothing keeps the control on the cookie theme until a choice is made.
 const stubFetch = (patch: { theme?: string } | Error) => {
   const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
     if (init?.method !== "PATCH") {
@@ -136,106 +132,51 @@ describe("ThemeControls rendering", () => {
     expect(container?.textContent).toBe("");
   });
 
-  // Rails renders `data-theme` from the `ct` cookie, so the attribute is what the first paint
-  // already shows and what the control starts from; the cookie itself is read asynchronously now.
-  test("starts from the theme the document was rendered with", async () => {
-    document.documentElement.dataset["theme"] = "dark";
-
-    await mount();
+  test("uses the effective theme supplied by the server", async () => {
+    await mount({ current_theme: "dark" });
 
     expect(selectedTheme()).toBe("dark");
+    expect(document.documentElement.dataset["theme"]).toBe("dark");
   });
 
-  test("starts from system when the document carries no theme", async () => {
-    await mount();
-
-    expect(selectedTheme()).toBe("system");
-  });
-
-  // Rendered without a document there is no rendered theme to read, so the control starts from
-  // system rather than reaching for one.
-  test("starts from system when rendered without a document", () => {
+  test("uses the effective theme on server-side rendering", () => {
     vi.stubGlobal("document", undefined);
 
-    const html = renderToStaticMarkup(<ThemeControls controls={controls} />);
+    const html = renderToStaticMarkup(
+      <ThemeControls controls={{ ...controls, current_theme: "light" }} />,
+    );
 
-    expect(html).toContain('checked="" value="system"');
-    expect(html).not.toContain('checked="" value="dark"');
+    expect(html).toContain('checked="" value="light"');
   });
 });
 
-describe("ThemeControls mount", () => {
-  test("adopts the stored preference the server answers with", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ theme: "li" }) }),
-    );
-    document.cookie = "ct=dr; path=/";
+describe("ThemeControls navigation", () => {
+  test("updates the document and radio selection when a new page supplies a different theme", async () => {
+    await mount({ current_theme: "dark" });
 
-    await mount();
+    await act(async () => {
+      root?.render(<ThemeControls controls={{ ...controls, current_theme: "light" }} />);
+    });
 
     expect(selectedTheme()).toBe("light");
     expect(document.documentElement.dataset["theme"]).toBe("light");
   });
 
-  // The visitor is more current than an in-flight read, so a choice made first must win.
-  test("does not overwrite a choice made before the stored preference arrives", async () => {
-    // The PATCH answers at once; the GET is held open until this test decides it lands.
-    const { settlePending } = stubFetchByMethod({ PATCH: jsonResponse({ theme: "dr" }) });
-
-    await mount();
-    await choose("dark");
-
-    await act(async () => {
-      settlePending(jsonResponse({ theme: "li" }));
-    });
-
-    expect(selectedTheme()).toBe("dark");
-  });
-
   test("stops following the system setting once unmounted", async () => {
     await mount();
 
-    const mounted = root;
     act(() => {
-      mounted?.unmount();
+      root?.unmount();
     });
 
     expect(removedListeners).toEqual(listeners);
-  });
-
-  // The control sits in the persistent layout, so a visit never remounts it. The theme preference
-  // screen writes the same cookie through the server, and the radio has to follow it.
-  test("follows the cookie when the server changes it", async () => {
-    await mount();
-    expect(selectedTheme()).toBe("system");
-
-    await act(async () => {
-      await cookieStore.set({ name: "ct", value: "dr" });
-    });
-
-    expect(selectedTheme()).toBe("dark");
-  });
-
-  test("stops following the cookie once unmounted", async () => {
-    await mount();
-
-    const mounted = root;
-    act(() => {
-      mounted?.unmount();
-    });
-    await act(async () => {
-      await cookieStore.set({ name: "ct", value: "dr" });
-    });
-
-    expect(container?.textContent).toBe("");
   });
 });
 
 describe("ThemeControls endpoint", () => {
   // The path comes from the server-declared prop, so a family with a different endpoint is
   // served without the component knowing which family it is on.
-  test("reads and writes the endpoint the chrome declared", async () => {
+  test("writes to the endpoint the chrome declared", async () => {
     const fetchMock = stubFetch({ theme: "dr" });
 
     await mount({ endpoint_url: "/declared/theme" });
@@ -259,7 +200,7 @@ describe("ThemeControls selection", () => {
     expect(selectedTheme()).toBe("dark");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(fetchMock).toHaveBeenLastCalledWith(
-      "http://localhost:3000/api/v0/preferences/theme?ri=jp",
+      "http://localhost:3000/api/v0/guest/experience/theme?ri=jp",
       {
         method: "PATCH",
         headers: {
@@ -285,21 +226,33 @@ describe("ThemeControls selection", () => {
   });
 
   test("leaves the rendered theme in place when the write fails", async () => {
-    document.documentElement.dataset["theme"] = "dark";
     stubFetch(new Error("offline"));
 
-    await mount();
+    await mount({ current_theme: "dark" });
     await choose("light");
 
     expect(selectedTheme()).toBe("dark");
     expect(document.documentElement.dataset["theme"]).toBe("dark");
   });
 
-  test("does not apply a colour until the server accepts the write", async () => {
-    document.documentElement.dataset["theme"] = "light";
-    const { settlePending } = stubFetchByMethod({ GET: jsonResponse({ theme: "li" }) });
+  test("keeps the displayed theme when the old guest endpoint refuses a state change", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 403 }));
+    vi.stubGlobal("fetch", fetchMock);
 
-    await mount();
+    await mount({ current_theme: "dark" });
+    await choose("light");
+
+    expect(new URL(String(fetchMock.mock.calls[0]?.[0])).pathname).toBe(
+      "/api/v0/guest/experience/theme",
+    );
+    expect(selectedTheme()).toBe("dark");
+    expect(document.documentElement.dataset["theme"]).toBe("dark");
+  });
+
+  test("does not apply a colour until the server accepts the write", async () => {
+    const { settlePending } = stubFetchByMethod({});
+
+    await mount({ current_theme: "light" });
     expect(selectedTheme()).toBe("light");
 
     act(() => {

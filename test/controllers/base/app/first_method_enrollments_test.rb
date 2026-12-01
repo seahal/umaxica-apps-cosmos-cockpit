@@ -36,6 +36,39 @@ class Base::App::FirstMethodEnrollmentsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a cancelled Access registration returns to identity without completing an enrollment" do
+    %w(email totp).each do |kind|
+      get base_app_identity_first_enrollment_completion_path(kind:, error: "access_denied", ri: "jp"), headers: @headers
+
+      assert_redirected_to base_app_identity_path(ri: "jp"), status: :see_other
+    end
+  end
+
+  test "a completion return without a result reference or a cancellation is refused" do
+    get base_app_identity_first_enrollment_completion_path(kind: "totp", error: "server_error", ri: "jp"),
+        headers: @headers
+
+    assert_response :bad_request
+  end
+
+  test "first-method mutations reject callers without an authenticated App session" do
+    paths =
+      %w(email totp).flat_map do |kind|
+        [
+          base_app_identity_first_enrollment_admission_path(kind:, ri: "jp"),
+          base_app_identity_first_enrollment_completion_path(kind:, ri: "jp"),
+        ]
+      end
+
+    assert_no_difference ["ClientFirstMethodEnrollment.count", "ClientEmail.count", "ClientTotpCredential.count"] do
+      paths.each do |path|
+        post path
+
+        assert_response :redirect
+      end
+    end
+  end
+
   test "Advanced mode cannot directly start a first email or TOTP enrollment" do
     @client.update!(security_mode_id: SecurityModeConfigurable::ADVANCED)
     assert_no_difference "ClientFirstMethodEnrollment.count" do

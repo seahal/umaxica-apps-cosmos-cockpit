@@ -1128,6 +1128,8 @@ en:
       mutate.
   base:
     app:
+      guest:
+        title: Guest dashboard
       credential_lists:
         operation_title: Manage credentials
         operation_unavailable: This operation is currently unavailable.
@@ -1182,6 +1184,7 @@ en:
           max_bytes: Name must use at most %{count} UTF-8 bytes.
           max_graphemes: Name must contain at most %{count} visible characters.
       identity:
+        contact_methods: Contact methods
         log_out_session: Sign out of this session
         log_out_other_sessions: Sign out of other Base App sessions
         mfa_challenge: "MFA challenge"
@@ -1190,6 +1193,7 @@ en:
         mfa_mode_normal: "Security mode: Normal"
         mfa_success_sign_out: "You will be signed out of this site after successful verification."
         rp_sessions_description: "Active sessions for this account on Base App."
+        social_connections: Social connections
         emails:
           registrations:
             edit:
@@ -1246,10 +1250,12 @@ en:
         groups: Groups
         groups_empty: No groups
         membership: Membership %{id}
+        membership_detail_description: "Your membership in %{organization}."
         membership_unavailable: Membership management is not yet available.
         memberships: Memberships
         memberships_empty: No memberships
         new_membership: New Membership
+        organization_description: Browse this organization’s groups and your memberships.
         telephone_registration: Telephone verification registration
       preference:
         currency:
@@ -1912,6 +1918,65 @@ en:
         update_success: Preferences updated successfully
       roots:
         message: Continue to your organization account and preferences.
+    experience_cutover:
+      account_experience: Account display and language
+      affinity: Remembered choices
+      affinity_description:
+        Clear the remembered choices that affect the order of options on this website.
+      back: Back
+      browser_experience: Browser display and language
+      browser_settings: Browser settings
+      consent: Cookie settings
+      consent_description: Choose which optional cookies this website can use.
+      consent_functional: Functional cookies
+      consent_necessary: Strictly necessary cookies
+      consent_performance: Performance cookies
+      consent_save_failed: Could not save your cookie settings. Try again.
+      consent_targeting: Targeting cookies
+      edit_consent: Edit cookie settings
+      invalid_choice: Choose an available option.
+      items:
+        calendar: Date format
+        clock: Time format
+        currency: Currency
+        density: Density
+        language: Language
+        motion: Motion
+        pagination: Items per page
+        region: Region
+        screen: Screen
+        theme: Theme
+        timezone: Time zone
+      japan: Japan
+      notifications: Notifications
+      reset: Reset settings
+      groups:
+        region: Region
+        regional_formats: Language and regional formats
+        display: Appearance and display
+        browser: Browser
+        notifications: Notifications
+        reset: Reset
+      reset_account_title: Reset account display settings
+      reset_account_description:
+        This restores the account’s display and language defaults without changing browser settings.
+      reset_affinity_title: Reset remembered choices
+      reset_consent_title: Reset cookie settings
+      reset_consent_description:
+        Clear the saved cookie choice for this website. You can choose which optional cookies to
+        allow again.
+      reset_confirmation: I want to reset these settings.
+      resetting: Resetting…
+      save: Save
+      signed_in_required: Sign in to access these settings.
+      signed_out_required: Sign out to access these settings.
+      standard_screen: Standard screen
+      submitting: Saving…
+      united_states: United States
+      web_push: Web push notifications
+      web_push_disabled: Disabled
+      web_push_enabled: Enabled
+      web_push_unset: No choice made
     shared:
       dashboard:
         description: Signed in
@@ -1928,6 +1993,7 @@ en:
           offline: Offline
           oidc_discovery: OIDC discovery
           organization: Organization
+          persona: Persona
           preference: Preferences
           root: Root
           selector: Selector
@@ -1978,6 +2044,7 @@ en:
           unknown_device: Unknown device
           unknown_location: Location unavailable
         links:
+          experience: Display and language
           activities: Activity
           birthdate: Birthdate
           emails: Email
@@ -2023,6 +2090,7 @@ en:
           promotional: Promotional emails
           locked: Preferences can be changed after this address is verified.
         sections:
+          experience: Display preferences
           account: Account
           external_services: External services
           profile: Profile
@@ -2041,9 +2109,9 @@ en:
           emergency: Emergency
           empty: No active sessions.
           expires_at_description: This session ends at this time. This limit cannot be extended.
+          loading: Loading sessions…
           normal: Normal
           revoke: Revoke
-          loading: Loading sessions…
           title: Sessions
           unavailable: Could not load sessions. Reload the page to try again.
           unknown_device: Unknown device
@@ -2067,6 +2135,30 @@ en:
         heading: Lobby
         sign_in: Sign in
         title: Lobby
+    sign_in_completion:
+      account_choice: Account choice
+      adopt_browser_choice: Use browser choice
+      app_selection_title: Select an avatar
+      bootstrap: Create your first persona
+      browser_choice: Browser choice
+      cancel: Cancel sign-in
+      confirmation_description: Confirm this selection to finish signing in.
+      confirmation_title: Confirm sign-in
+      confirm: Finish signing in
+      continue: Continue
+      empty_selection: No eligible choices are available yet.
+      expired: This sign-in attempt expired. Start again.
+      invalid_review: Your settings changed. Review the updated choices.
+      invalid_selection: That choice is no longer available. Select again.
+      keep_account_choice: Keep account choice
+      org_selection_title: Select an organization
+      review_description: Choose which display settings to use for your account.
+      review_title: Review display settings
+      selection_description: Choose what to use when you sign in.
+      selection_label: Available choices
+      skip_review: Skip review
+      submitting: Working…
+      unavailable: Sign-in could not be completed. Try again.
   billings:
     signed_in_required: Signed in required.
   com_document_categories:
@@ -2474,8 +2566,6 @@ en:
   jump:
     redirector:
       unavailable: This jump link is unavailable.
-  landing:
-    thin_endpoint: Use the options below to continue.
   languages:
     english: English
     japanese: 日本語

@@ -3,8 +3,8 @@
 require "test_helper"
 
 class PreferenceBrowserControlsRegistryTest < ActiveSupport::TestCase
-  API_THEME = "/api/v0/preferences/theme"
-  API_COOKIE = "/api/v0/preferences/cookie"
+  API_THEME = "/api/v0/guest/experience/theme"
+  API_COOKIE = "/api/v0/browser/consent"
 
   test "Base app, com, and org declare same-origin theme and cookie endpoints" do
     %w(app com org).each do |surface|
@@ -12,6 +12,15 @@ class PreferenceBrowserControlsRegistryTest < ActiveSupport::TestCase
 
       assert_equal API_THEME, controls.theme_endpoint_path, "base/#{surface} theme"
       assert_equal API_COOKIE, controls.cookie_endpoint_path, "base/#{surface} cookie"
+    end
+  end
+
+  test "signed-in App and Org use their identity theme endpoint without changing consent" do
+    %w(app org).each do |surface|
+      controls = PreferenceBrowserControlsRegistry.fetch(family: "base", surface: surface, signed_in: true)
+
+      assert_equal "/api/v0/identity/experience/theme", controls.theme_endpoint_path
+      assert_equal API_COOKIE, controls.cookie_endpoint_path
     end
   end
 

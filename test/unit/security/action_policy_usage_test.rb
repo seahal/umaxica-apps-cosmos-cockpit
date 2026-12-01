@@ -46,6 +46,11 @@ class ActionPolicyUsageTest < ActiveSupport::TestCase
 
     # Identity registration and credential ceremony endpoints are sequence-bound controllers.
     # They create or complete pending identity artifacts scoped to the authenticated actor.
+    # First-method mutations use FirstEnrollments::BaseController's before_action, which selects
+    # the email/TOTP policy from the route kind and authorizes the authenticated actor before the
+    # action and its step-up work. Keep these two callback-authorized actions narrowly enumerated.
+    "app/controllers/base/app/identity/first_enrollments/admissions_controller.rb#create",
+    "app/controllers/base/app/identity/first_enrollments/completions_controller.rb#create",
     "app/controllers/base/app/identity/telephones_controller.rb#create",
     "app/controllers/base/org/identity/rotations_controller.rb#create",
     "app/controllers/base/org/identity/telephones_controller.rb#create",

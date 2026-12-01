@@ -15,6 +15,15 @@ scope(module: :base, as: :base) do
         resource :interruption, only: :show, module: :sign
         resource :cancellation, only: :show, module: :sign
       end
+      namespace :sign do
+        namespace :in do
+          resource :review, only: %i(edit update)
+          resource :selection, only: %i(edit update)
+          resource :arrival, only: :show
+          resource :bootstrap, only: :create
+          resource :completion, only: %i(create destroy)
+        end
+      end
       namespace :oidc do
         resource :callback, only: :show
         resources :closures, only: :create
@@ -46,31 +55,61 @@ scope(module: :base, as: :base) do
       resources :groups, only: %i(index create update destroy) do
         resources :avatar_memberships, controller: :group_avatar_memberships, only: %i(create update destroy)
       end
-      resources :accounts, only: %i(index show)
+      resources :personas, only: %i(index show)
       resources :avatars, only: %i(index show)
       resources :organizations, only: %i(index show) do
         resources :groups, only: %i(index show), module: :organizations
         resources :memberships, module: :organizations
       end
-      resource :preference, only: :show
+      resource :browser, only: :show
+      namespace :browser do
+        resource :affinity, only: %i(show edit destroy)
+        resource :consent, only: %i(show edit update destroy)
+        namespace :consent do
+          resource :reset, only: :show
+        end
+      end
+
+      resource :guest, only: :show
+      namespace :guest do
+        resource :experience, only: %i(show destroy)
+        namespace :experience do
+          resource :calendar, only: %i(edit update)
+          resource :clock, only: %i(edit update)
+          resource :currency, only: %i(edit update)
+          resource :density, only: %i(edit update)
+          resource :language, only: %i(edit update)
+          resource :motion, only: %i(edit update)
+          resource :pagination, only: %i(edit update)
+          resource :region, only: %i(edit update)
+          resource :screen, only: %i(edit update)
+          resource :theme, only: %i(edit update)
+          resource :timezone, only: %i(edit update)
+        end
+      end
+
+      namespace :identity do
+        resource :experience, only: %i(show edit destroy)
+        namespace :experience do
+          resource :calendar, only: %i(edit update)
+          resource :clock, only: %i(edit update)
+          resource :currency, only: %i(edit update)
+          resource :density, only: %i(edit update)
+          resource :language, only: %i(edit update)
+          resource :motion, only: %i(edit update)
+          resource :pagination, only: %i(edit update)
+          resource :region, only: %i(edit update)
+          resource :screen, only: %i(edit update)
+          resource :theme, only: %i(edit update)
+          resource :timezone, only: %i(edit update)
+        end
+        resource :notification, only: %i(edit update)
+      end
+
       namespace :preference do
-        resource :calendar, only: %i(edit update)
-        resource :clock, only: %i(edit update)
-        resource :cookie, only: %i(edit update)
-        resource :currency, only: %i(edit update)
-        resource :density, only: %i(edit update)
         resources :emails, only: :edit
         delete "emails/:id", to: "emails#destroy", as: :email
         post "emails/:id", to: "emails#create"
-        resource :language, only: %i(edit update)
-        resource :motion, only: %i(edit update)
-        resource :notification, only: %i(edit update)
-        resource :pagination, only: %i(edit update)
-        resource :region, only: %i(edit update)
-        resource :customization, only: %i(edit destroy)
-        resource :screen, only: %i(edit update)
-        resource :theme, only: %i(edit update)
-        resource :timezone, only: %i(edit update)
       end
 
       # Paths fixed by OIDC Discovery spec; resource names stay nouns.
@@ -169,13 +208,25 @@ scope(module: :base, as: :base) do
       # 2026-10-02 amendment).
       namespace :api do
         namespace :v0 do
-          namespace :preferences do
-            get :cookie, to: "cookies#show"
-            patch :cookie, to: "cookies#update"
-            get :theme, to: "themes#show"
-            patch :theme, to: "themes#update"
-            get :web_push, to: "web_pushes#show"
-            patch :web_push, to: "web_pushes#update"
+          namespace :browser do
+            get :consent, to: "consents#show"
+            patch :consent, to: "consents#update"
+          end
+          namespace :guest do
+            namespace :experience do
+              get :theme, to: "themes#show"
+              patch :theme, to: "themes#update"
+            end
+          end
+          namespace :identity do
+            namespace :experience do
+              get :theme, to: "themes#show"
+              patch :theme, to: "themes#update"
+            end
+            namespace :notification do
+              get :web_push, to: "web_pushes#show"
+              patch :web_push, to: "web_pushes#update"
+            end
           end
         end
       end
@@ -254,23 +305,30 @@ scope(module: :base, as: :base) do
            ENV["PUBLIC_BASE_CORPORATE_URL"], "base.com.localhost",].compact,
   ) do
     scope(module: :com, as: :com) do
-      resource :preference, only: :show
+      resource :browser, only: :show
+      namespace :browser do
+        resource :affinity, only: %i(show edit destroy)
+        resource :consent, only: %i(show edit update destroy)
+        namespace :consent do
+          resource :reset, only: :show
+        end
+      end
 
-      namespace :preference do
-        resource :calendar, only: %i(edit update)
-        resource :clock, only: %i(edit update)
-        resource :cookie, only: %i(edit update)
-        resource :currency, only: %i(edit update)
-        resource :density, only: %i(edit update)
-        resource :language, only: %i(edit update)
-        resource :motion, only: %i(edit update)
-        resource :notification, only: %i(edit update)
-        resource :pagination, only: %i(edit update)
-        resource :region, only: %i(edit update)
-        resource :customization, only: %i(edit destroy)
-        resource :screen, only: %i(edit update)
-        resource :theme, only: %i(edit update)
-        resource :timezone, only: %i(edit update)
+      namespace :guest do
+        resource :experience, only: %i(show destroy)
+        namespace :experience do
+          resource :calendar, only: %i(edit update)
+          resource :clock, only: %i(edit update)
+          resource :currency, only: %i(edit update)
+          resource :density, only: %i(edit update)
+          resource :language, only: %i(edit update)
+          resource :motion, only: %i(edit update)
+          resource :pagination, only: %i(edit update)
+          resource :region, only: %i(edit update)
+          resource :screen, only: %i(edit update)
+          resource :theme, only: %i(edit update)
+          resource :timezone, only: %i(edit update)
+        end
       end
 
       # Deployment identifier endpoint.
@@ -294,13 +352,15 @@ scope(module: :base, as: :base) do
           # Browser preference API for this host's own chrome controls (theme, cookie consent).
           # GET + PATCH only: `resource ... only: :update` would also map PUT
           # (adr/api-route-vocabulary-consolidation.md, 2026-10-02 amendment).
-          namespace :preferences do
-            get :cookie, to: "cookies#show"
-            patch :cookie, to: "cookies#update"
-            get :theme, to: "themes#show"
-            patch :theme, to: "themes#update"
-            get :web_push, to: "web_pushes#show"
-            patch :web_push, to: "web_pushes#update"
+          namespace :browser do
+            get :consent, to: "consents#show"
+            patch :consent, to: "consents#update"
+          end
+          namespace :guest do
+            namespace :experience do
+              get :theme, to: "themes#show"
+              patch :theme, to: "themes#update"
+            end
           end
         end
       end
@@ -330,6 +390,15 @@ scope(module: :base, as: :base) do
         resource :interruption, only: :show, module: :sign
         resource :cancellation, only: :show, module: :sign
       end
+      namespace :sign do
+        namespace :in do
+          resource :review, only: %i(edit update)
+          resource :selection, only: %i(edit update)
+          resource :arrival, only: :show
+          resource :bootstrap, only: :create
+          resource :completion, only: %i(create destroy)
+        end
+      end
       namespace :oidc do
         resource :callback, only: :show
         resources :closures, only: :create
@@ -347,31 +416,60 @@ scope(module: :base, as: :base) do
       end
       resource :selector, only: %i(show update)
       resource :switcher, only: %i(show update)
-      resource :preference, only: :show
       resources :organizations, only: %i(index show) do
         # Org memberships are read-only: who may add, change, or end an Agent's membership in a
         # Bureau is not yet specified (adr/operator-capability-authorization.md, Not provided).
         resources :memberships, only: %i(index show), module: :organizations
       end
 
+      resource :browser, only: :show
+      namespace :browser do
+        resource :affinity, only: %i(show edit destroy)
+        resource :consent, only: %i(show edit update destroy)
+        namespace :consent do
+          resource :reset, only: :show
+        end
+      end
+
+      namespace :guest do
+        resource :experience, only: %i(show destroy)
+        namespace :experience do
+          resource :calendar, only: %i(edit update)
+          resource :clock, only: %i(edit update)
+          resource :currency, only: %i(edit update)
+          resource :density, only: %i(edit update)
+          resource :language, only: %i(edit update)
+          resource :motion, only: %i(edit update)
+          resource :pagination, only: %i(edit update)
+          resource :region, only: %i(edit update)
+          resource :screen, only: %i(edit update)
+          resource :theme, only: %i(edit update)
+          resource :timezone, only: %i(edit update)
+        end
+      end
+
+      namespace :identity do
+        resource :experience, only: %i(show edit destroy)
+        namespace :experience do
+          resource :calendar, only: %i(edit update)
+          resource :clock, only: %i(edit update)
+          resource :currency, only: %i(edit update)
+          resource :density, only: %i(edit update)
+          resource :language, only: %i(edit update)
+          resource :motion, only: %i(edit update)
+          resource :pagination, only: %i(edit update)
+          resource :region, only: %i(edit update)
+          resource :screen, only: %i(edit update)
+          resource :theme, only: %i(edit update)
+          resource :timezone, only: %i(edit update)
+        end
+        resource :notification, only: %i(edit update)
+      end
+
       namespace :preference do
-        resource :calendar, only: %i(edit update)
-        resource :clock, only: %i(edit update)
-        resource :cookie, only: %i(edit update)
-        resource :currency, only: %i(edit update)
-        resource :density, only: %i(edit update)
         resources :emails, only: :edit
         delete "emails/:id", to: "emails#destroy", as: :email
         post "emails/:id", to: "emails#create"
-        resource :language, only: %i(edit update)
-        resource :motion, only: %i(edit update)
-        resource :notification, only: %i(edit update)
-        resource :pagination, only: %i(edit update)
-        resource :region, only: %i(edit update)
-        resource :customization, only: %i(edit destroy)
-        resource :screen, only: %i(edit update)
-        resource :theme, only: %i(edit update)
-        resource :timezone, only: %i(edit update)
       end
 
       namespace(:well_known, path: ".well-known") do
@@ -524,13 +622,25 @@ scope(module: :base, as: :base) do
       # 2026-10-02 amendment).
       namespace :api do
         namespace :v0 do
-          namespace :preferences do
-            get :cookie, to: "cookies#show"
-            patch :cookie, to: "cookies#update"
-            get :theme, to: "themes#show"
-            patch :theme, to: "themes#update"
-            get :web_push, to: "web_pushes#show"
-            patch :web_push, to: "web_pushes#update"
+          namespace :browser do
+            get :consent, to: "consents#show"
+            patch :consent, to: "consents#update"
+          end
+          namespace :guest do
+            namespace :experience do
+              get :theme, to: "themes#show"
+              patch :theme, to: "themes#update"
+            end
+          end
+          namespace :identity do
+            namespace :experience do
+              get :theme, to: "themes#show"
+              patch :theme, to: "themes#update"
+            end
+            namespace :notification do
+              get :web_push, to: "web_pushes#show"
+              patch :web_push, to: "web_pushes#update"
+            end
           end
         end
       end

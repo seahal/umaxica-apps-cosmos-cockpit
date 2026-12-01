@@ -7,7 +7,7 @@ import ErrorList from "@/components/ui/ErrorList";
 import Page from "@/components/ui/Page";
 
 type Candidate = {
-  account_public_id: string;
+  persona_public_id: string;
   organization_public_id: string;
   organization_unit_public_id: string;
   avatar_public_id: string;
@@ -29,7 +29,7 @@ type Props = {
 
 function candidateKey(candidate: Candidate) {
   return [
-    candidate.account_public_id,
+    candidate.persona_public_id,
     candidate.organization_public_id,
     candidate.organization_unit_public_id,
     candidate.avatar_public_id,
@@ -99,7 +99,7 @@ export default function SelectorShow({
                     />
                     <span className="flex flex-col gap-1 break-all">
                       <span>
-                        {accountLabel}: {candidate.account_public_id}
+                        {accountLabel}: {candidate.persona_public_id}
                       </span>
                       <span>
                         {organizationLabel}: {candidate.organization_public_id}

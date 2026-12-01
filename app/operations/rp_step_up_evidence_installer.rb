@@ -132,7 +132,7 @@ class RpStepUpEvidenceInstaller
       RpBaseAppSessionSelection.create!(
         rp_session: replacement,
         **selection.attributes.symbolize_keys.slice(
-          :account_public_id, :organization_public_id, :organization_unit_public_id, :avatar_public_id, :selected_at,
+          :persona_public_id, :organization_public_id, :organization_unit_public_id, :avatar_public_id, :selected_at,
         ),
       )
     end

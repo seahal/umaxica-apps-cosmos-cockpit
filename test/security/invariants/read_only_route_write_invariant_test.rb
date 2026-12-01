@@ -6,7 +6,37 @@ require "test_helper"
 module Security
   module Invariants
     class ReadOnlyRouteWriteInvariantTest < ActionDispatch::IntegrationTest
-      test "ordinary Base GET navigation does not write authentication or preference state" do
+      HOSTS = {
+        "app" => "base.app.localhost",
+        "com" => "base.com.localhost",
+        "org" => "base.org.localhost",
+      }.freeze
+
+      test "ordinary Base GET and HEAD navigation do not write authentication state" do
+        surfaces = {
+          "app" => { "/" => :success, "/dashboard" => :see_other },
+          "com" => { "/" => :success },
+          "org" => { "/" => :success, "/dashboard" => :see_other, "/sign" => :success },
+        }
+
+        surfaces.each { |surface, paths| assert_read_only_navigation(surface, paths) }
+      end
+
+      test "browser and guest Experience navigation does not persist settings" do
+        paths = {
+          "/browser" => :success,
+          "/browser/consent" => :success,
+          "/guest/experience" => :success,
+          "/guest/experience/region/edit" => :success,
+          "/guest/experience/theme/edit" => :success,
+        }
+
+        HOSTS.each_key { |surface| assert_read_only_navigation(surface, paths) }
+      end
+
+      private
+
+      def assert_read_only_navigation(surface, paths)
         observed_writes = []
 
         callback =
@@ -19,67 +49,23 @@ module Security
             observed_writes << sql
           end
 
-        # The com surface is anonymous-only: it has no dashboard or sign-out page, so its
-        # read-only navigation set is the public root and the preference entry points.
-        surfaces = {
-          "app" => {
-            host: "base.app.localhost",
-            paths: [
-              ["/", :success],
-              # Anonymous Base App Dashboard redirects to neutral Sign without starting a flow.
-              ["/dashboard", :see_other],
-              ["/preference", :success],
-              ["/preference/region/edit", :success],
-              ["/preference/theme/edit", :success],
-            ],
-          },
-          "com" => {
-            host: "base.com.localhost",
-            paths: [
-              ["/", :success],
-              ["/preference", :success],
-              ["/preference/region/edit", :success],
-              ["/preference/theme/edit", :success],
-            ],
-          },
-          "org" => {
-            host: "base.org.localhost",
-            paths: [
-              ["/", :success],
-              ["/dashboard", :see_other],
-              ["/sign", :success],
-              ["/preference", :success],
-              ["/preference/region/edit", :success],
-              ["/preference/theme/edit", :success],
-            ],
-          },
-        }
-        methods = [
-          "GET",
-          "HEAD",
-        ]
+        %w(GET HEAD).each do |method_name|
+          paths.each do |path, expected_status|
+            reset!
+            host!(HOSTS.fetch(surface))
+            observed_writes.clear
 
-        surfaces.each do |surface, config|
-          host = config.fetch(:host)
-          paths = config.fetch(:paths)
-          methods.each do |method_name|
-            paths.each do |path, expected_status|
-              reset!
-              host! host
-              observed_writes.clear
-
-              ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
-                if method_name == "GET"
-                  get "#{path}?ri=jp"
-                else
-                  head "#{path}?ri=jp"
-                end
+            ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+              if method_name == "GET"
+                get("#{path}?ri=jp")
+              else
+                head "#{path}?ri=jp"
               end
-
-              assert_response expected_status, "#{surface} #{method_name} #{path} response"
-              assert_empty observed_writes,
-                           "#{surface} #{method_name} #{path} must not persist preference or auth state"
             end
+
+            assert_response expected_status, "#{surface} #{method_name} #{path} response"
+            assert_empty observed_writes,
+                         "#{surface} #{method_name} #{path} must not persist browser settings or authentication state"
           end
         end
       end

@@ -83,3 +83,101 @@ absent from browser history and diagnostics.
 - Cover wrong session, browser, account, method, expiry and replay.
 - Verify browser history retains neither raw reference while `no-store`, `no-referrer`, CSRF and
   idempotent completion remain intact.
+
+## Expanded Scope: Cross-Surface GET Parameter Audit (`auth` / `visa` / `base`)
+
+Added 2026-12-01 (owner decision): before implementing remediation for this finding, expand the
+audit beyond first-method and passkey enrollment (`attempt_ref` / `result_ref`) to cover every GET
+query and path parameter transmitted across `auth`, `visa` (Access) and `base` (Cockpit).
+
+### Audit Criteria (URL Shared or Leaked to Another Party)
+
+For every GET parameter carried in redirects, links or browser URLs across `auth`, `visa` and
+`base`, verify whether sharing or leaking the URL (copy, history, screenshot, proxy logs, Referer)
+is safe across four dimensions:
+
+1. **Account takeover / session fixation**: Opening the URL in another browser or session must not
+   complete authentication, registration, linking, logout or state-changing actions; browser-binding
+   cookies (`HttpOnly`, `SameSite`) and current RP/OP session ownership must be strictly enforced.
+2. **Ceremony interference / DoS**: Another party visiting the URL first must not consume,
+   invalidate, lock or cancel the original user's ceremony; `GET` requests must not mutate durable
+   state.
+3. **Information disclosure**: URLs must not expose raw secret proof references, PII (email,
+   telephone, account identifiers), `id_token_hint` where avoidable, internal paths
+   (`target_link_uri`), or sensitive error details.
+4. **Tampering / open redirect / replay**: Modifying or replaying parameters across parties must not
+   cause open redirects, Login/Logout CSRF or unauthorized state transitions.
+
+### Required Process
+
+1. **Inventory**: Enumerate all `GET` routes and redirect targets across `auth`, `visa` and `base`
+   and classify each parameter as:
+   - **Safe public handle** (non-authorizing handle, strictly browser- and session-bound, read-only
+     on `GET`).
+   - **Protocol-required** (e.g., OIDC `code`/`state`; verify PKCE, short TTL, single-use and
+     browser binding).
+   - **Requires remediation** (raw secret reference, PII, insufficient binding, or state mutation on
+     `GET`).
+2. **Coordinated remediation**: Align all parameters classified as requiring remediation to the
+   non-secret public flow handle + server-side reconstruction pattern across both `cockpit` and
+   `access` in a coordinated change.
+
+### Preliminary Pre-Audit Notes (2026-12-01)
+
+A lightweight pre-audit of `GET` query and path parameters across `access` (`auth` / `visa`) and
+`cockpit` (`base`) found no immediate account-takeover bypass; the main open themes are pre-attach
+ceremony interference (DoS) and URL/history exposure.
+
+#### Priority Candidates for Formal Audit
+
+1. **Access `entry_ref` (`GET /ceremony`, `GET /verification/handoff`)** —
+   `app/controllers/concerns/base_fapi_auth_admission.rb:18-46`: if another browser opens the URL
+   before the originating browser attaches, `attach_browser_session!` mutates `issued` to `attached`
+   on `GET`, burning the victim's `entry_ref` (pre-attach DoS).
+2. **Access `attempt_ref` (`GET /verification/registration/{passkey,email,totp}/new`)** —
+   `app/controllers/auth/app/settings_passkeys_controller.rb:34-43`,
+   `app/controllers/auth/app/verification/registration/emails_controller.rb:34-39`,
+   `app/controllers/auth/app/verification/registration/totps_controller.rb:39-44`: `GET` only
+   validates reference format without session/browser binding; counterpart to this finding on the
+   Access side.
+3. **Cockpit `:binding_ref`, `h`, `s` (`GET /ceremony/:binding_ref/confirmation`)** —
+   `app/controllers/base/app/registration/starts_controller.rb:60-78`,
+   `app/controllers/base/app/registration/cancellations_controller.rb:28-35`: `:bare` `GET`
+   endpoints invoke committers (`ClientRegistrationStartCommitter#call!` /
+   `ClientRegistrationCancellationCommitter.call!`). Verify whether a leaked H1 start URL can be
+   claimed by another browser before `presented_browser_secret_digest` is bound.
+4. **Access & Cockpit `rt` (Jump Return Token)** —
+   `app/controllers/concerns/jump_rt_return_verification.rb:11-40`: verify whether
+   `JumpRtReturnVerifier` consumes single-use `jti` without browser binding (potential pre-open
+   interference).
+5. **Cockpit `:id`, `token` (`GET /preference/emails/:id/edit?token=...`)** —
+   `app/controllers/concerns/promotional_email_unsubscribe_actions.rb:21-53`: unbound bearer
+   capability token in URL (standard for email unsubscribe; record as an explicit reviewed
+   exception).
+6. **Access `toggle_handoff` (`GET /oidc/toggle`)** —
+   `app/controllers/visa/app/oidc/toggles_controller.rb:11-33`: cross-browser opens fail closed
+   (`400`), but same-browser `GET` mutates state via `ceremony.cancel!`.
+
+#### Observed Safe / Protocol-Required Parameters
+
+- **Browser- and session-bound handles**: Access `fb`, `result_ref`/`transaction_ref` (browser
+  binding checked before consumption), `cancellation_ref`, `transaction_id`, `h` (`guard`),
+  `link_handoff`, `link_challenge`, `ticket`, `ri`/`lx`; Cockpit `target_link_uri` (same-origin
+  relative normalization), `scope`/`pt`, `flow_id`/`flow_version` (social link completion), and
+  `result_ref` on `POST` (though URL/history exposure remains covered by this finding).
+- **OIDC / FAPI protocol-required**: `code`, `state`, `iss`, `error`, `request_uri`,
+  `id_token_hint`, `post_logout_redirect_uri` (protected by PKCE, `__Host` slot cookies and
+  registered URI validation; note `id_token_hint` carries JWT claims in GET URLs if emitted).
+
+#### PII and Caching Check (2026-12-01)
+
+- No raw PII (email addresses, telephone numbers, names) was observed in `GET` parameters across
+  `auth`, `visa` or `base`; parameters are opaque handles, signed/encrypted tokens or allowlisted
+  values, and ceremony/callback responses generally set `Cache-Control: no-store` and
+  `Referrer-Policy: no-referrer`.
+- Two items to double-check during the formal audit:
+  1. `id_token_hint` on `GET /oidc/logout`: confirm emitted JWTs carry only opaque `sub` values with
+     no PII claims, since unencrypted JWTs in GET queries remain readable in logs/history.
+  2. Admin/org search queries (e.g., `q` on `base/org` list views): confirm
+     `Cache-Control: no-store` and log parameter filtering apply when operators search by email or
+     other PII.

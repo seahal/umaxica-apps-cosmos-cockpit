@@ -79,6 +79,7 @@ class BaseIdentityReadOnlyPagesTest < ActionDispatch::IntegrationTest
     get base_app_identity_activities_url(ri: "jp", host: host), headers: headers
 
     assert_response :success
+    assert_equal "/identity?ri=jp", inertia_props.dig("back_link", "href")
     assert_equal %w(occurred_at activity device source risk), inertia_props.fetch("columns").keys
     rows = inertia_props.fetch("activities")
 

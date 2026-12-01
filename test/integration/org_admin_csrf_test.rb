@@ -71,7 +71,7 @@ class OrgAdminCsrfTest < ActionDispatch::IntegrationTest
       ActionController::Base.allow_forgery_protection = true
       begin
         # csrf_meta_tags renders only while forgery protection is on.
-        get(base_org_root_url(ri: "jp", host: @host), headers: host_headers(@host))
+        get(base_org_browser_url(ri: "jp", host: @host), headers: host_headers(@host))
 
         assert_response :success
         assert_predicate css_select("meta[name='csrf-token']").first&.[]("content"), :present?,
@@ -115,7 +115,7 @@ class OrgAdminCsrfTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = true
 
     begin
-      get(base_org_root_url(ri: "jp", host: @host), headers: host_headers(@host))
+      get(base_org_browser_url(ri: "jp", host: @host), headers: host_headers(@host))
 
       assert_response :success
       csrf_token = css_select("meta[name='csrf-token']").first["content"]

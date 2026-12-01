@@ -12,7 +12,7 @@ class GroupManagementTest < ActiveSupport::TestCase
     bootstrap = BaseSelectorBootstrapAuthority.call(surface: :app, principal: actor)
     group = GroupManagement::Create.call(
       account_surface: "app",
-      account_public_id: bootstrap.account.public_id,
+      persona_public_id: bootstrap.account.public_id,
       owner_surface: "app",
       owner_collective_public_id: bootstrap.collective.public_id,
       actor: actor,
@@ -23,7 +23,7 @@ class GroupManagementTest < ActiveSupport::TestCase
 
     assert_predicate group, :persisted?
     assert_equal "app", group.account_surface
-    assert_equal bootstrap.account.public_id, group.account_public_id
+    assert_equal bootstrap.account.public_id, group.persona_public_id
     assert_equal "active", group.state
     assert_equal "app", group.current_ownership_period.owner_surface
     assert_equal bootstrap.collective.public_id, group.current_ownership_period.owner_collective_public_id
@@ -44,7 +44,7 @@ class GroupManagementTest < ActiveSupport::TestCase
 
       group = GroupManagement::Create.call(
         account_surface: "app",
-        account_public_id: bootstrap.account.public_id,
+        persona_public_id: bootstrap.account.public_id,
         owner_surface: "app",
         owner_collective_public_id: bootstrap.collective.public_id,
         actor: actor,
@@ -55,7 +55,7 @@ class GroupManagementTest < ActiveSupport::TestCase
 
       assert_instance_of AvatarGroupConcreteOwnershipPeriod, owner
       assert_equal 0, AvatarGroupOwnershipPeriod.where(avatar_group_id: group.id).count
-      assert_equal bootstrap.account.public_id, group.account_public_id
+      assert_equal bootstrap.account.public_id, group.persona_public_id
       assert_equal bootstrap.collective.public_id, owner.owner_collective_public_id
 
       GroupManagement::Update.call(
@@ -64,19 +64,19 @@ class GroupManagementTest < ActiveSupport::TestCase
         actor: actor,
         surface: "app",
         subject_public_id: bootstrap.account.public_id,
-        account_public_id: bootstrap.account.public_id,
+        persona_public_id: bootstrap.account.public_id,
       )
       GroupManagement::Archive.call(
         group: group,
         actor: actor,
         surface: "app",
         subject_public_id: bootstrap.account.public_id,
-        account_public_id: bootstrap.account.public_id,
+        persona_public_id: bootstrap.account.public_id,
       )
 
       assert_equal "Managed after cutover", group.reload.name
       assert_equal "archived", group.state
-      assert_equal bootstrap.account.public_id, group.account_public_id
+      assert_equal bootstrap.account.public_id, group.persona_public_id
       assert_equal owner.id, group.current_ownership_period.id
 
       # Roll back the marker and synthetic graph through the ordinary test transaction.
@@ -89,7 +89,7 @@ class GroupManagementTest < ActiveSupport::TestCase
       assert_raises(ArgumentError) do
         GroupManagement::Create.call(
           account_surface: "app",
-          account_public_id: "account-public-id",
+          persona_public_id: "account-public-id",
           name: "Unowned group",
         )
       end
@@ -103,7 +103,7 @@ class GroupManagementTest < ActiveSupport::TestCase
       assert_raises(ArgumentError) do
         GroupManagement::Create.call(
           account_surface: "com",
-          account_public_id: "account-public-id",
+          persona_public_id: "account-public-id",
           owner_surface: "com",
           owner_collective_public_id: "company-public-id",
           actor: actor,
@@ -188,7 +188,7 @@ class GroupManagementTest < ActiveSupport::TestCase
 
     group = GroupManagement::Create.call(
       account_surface: "app",
-      account_public_id: bootstrap.account.public_id,
+      persona_public_id: bootstrap.account.public_id,
       owner_surface: "app",
       owner_collective_public_id: bootstrap.collective.public_id,
       actor: actor,
@@ -210,7 +210,7 @@ class GroupManagementTest < ActiveSupport::TestCase
         assert_raises(GroupManagement::Create::AuthorizationDenied) do
           GroupManagement::Create.call(
             account_surface: "app",
-            account_public_id: context.fetch(:bootstrap).account.public_id,
+            persona_public_id: context.fetch(:bootstrap).account.public_id,
             owner_surface: "app",
             owner_collective_public_id: context.fetch(:bootstrap).collective.public_id,
             actor: client,
@@ -242,7 +242,7 @@ class GroupManagementTest < ActiveSupport::TestCase
         assert_raises(GroupManagement::Create::AuthorizationDenied) do
           GroupManagement::Create.call(
             account_surface: "app",
-            account_public_id: context.fetch(:bootstrap).account.public_id,
+            persona_public_id: context.fetch(:bootstrap).account.public_id,
             owner_surface: "app",
             owner_collective_public_id: context.fetch(:bootstrap).collective.public_id,
             actor: client,
@@ -264,7 +264,7 @@ class GroupManagementTest < ActiveSupport::TestCase
     )
     bootstrap = BaseSelectorBootstrapAuthority.call(surface: :app, principal: actor)
     group = AvatarGroup.create!(
-      account_surface: "app", account_public_id: bootstrap.account.public_id,
+      account_surface: "app", persona_public_id: bootstrap.account.public_id,
       name: name, state: "active",
     )
     AvatarGroupOwnershipPeriod.create!(
@@ -281,7 +281,7 @@ class GroupManagementTest < ActiveSupport::TestCase
       actor: context.fetch(:actor),
       surface: "app",
       subject_public_id: bootstrap.account.public_id,
-      account_public_id: bootstrap.account.public_id,
+      persona_public_id: bootstrap.account.public_id,
     }
   end
 end

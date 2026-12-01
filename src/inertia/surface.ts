@@ -160,7 +160,6 @@ function keepDocumentThemeInStep(): void {
   watchThemeCookie(applyTheme);
 }
 
-
 /**
  * Sends the Rails CSRF token on every same-origin Inertia request.
  *
@@ -171,7 +170,11 @@ http.onRequest((config) => {
   const token = csrfToken();
   const headers = config.headers ?? {};
   const alreadySet = Object.keys(headers).some((name) => name.toLowerCase() === "x-csrf-token");
-  if (token && !alreadySet && new URL(config.url, window.location.href).origin === window.location.origin) {
+  if (
+    token &&
+    !alreadySet &&
+    new URL(config.url, window.location.href).origin === window.location.origin
+  ) {
     config.headers = { ...headers, "X-CSRF-Token": token };
   }
   return config;
@@ -197,7 +200,10 @@ export function bootSurfaceInertiaApp(
   modules: Record<string, unknown>,
   surface: string,
 ): Promise<unknown> {
-  keepDocumentThemeInStep();
+  // Base receives the effective theme in server-rendered chrome.
+  if (!surface.startsWith("base/")) {
+    keepDocumentThemeInStep();
+  }
 
   if (surface === "base/app" || surface === "base/org") {
     router.on("httpException", (event) => {

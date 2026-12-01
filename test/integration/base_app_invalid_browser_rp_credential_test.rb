@@ -4,7 +4,7 @@
 require "test_helper"
 
 class BaseAppInvalidBrowserRpCredentialTest < ActionDispatch::IntegrationTest
-  test "JSON Home refuses a malformed RP credential and clears its browser cookies" do
+  test "JSON on an open page refuses a malformed RP credential and clears its browser cookies" do
     host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
     host!(host)
     access_cookie = OidcRpBrowserCredentialContract::ACCESS_COOKIE
@@ -12,7 +12,7 @@ class BaseAppInvalidBrowserRpCredentialTest < ActionDispatch::IntegrationTest
     cookies[access_cookie] = "malformed-access-credential"
     cookies[session_cookie] = "stale-local-session"
 
-    get base_app_root_url(ri: "jp", format: :json)
+    get base_app_browser_url(ri: "jp", format: :json)
 
     assert_response :unauthorized
     assert_equal "text/plain", response.media_type

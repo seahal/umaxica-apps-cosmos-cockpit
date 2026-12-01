@@ -6,9 +6,11 @@ class AppRailsEdgeOwnershipContractTest < ActiveSupport::TestCase
   ROUTE_CASES = begin
     hosts = Rails.configuration.x.boot_config.fetch(:hosts)
     [
-      [hosts.base_service.host, :get, "/", "base/app/roots", "index"],
-      [hosts.base_service.host, :get, "/api/v0/preferences/theme", "base/app/api/v0/preferences/themes", "show"],
-      [hosts.base_service.host, :patch, "/api/v0/preferences/theme", "base/app/api/v0/preferences/themes", "update"],
+      [hosts.base_service.host, :get, "/browser", "base/app/browsers", "show"],
+      [hosts.base_service.host, :get, "/api/v0/guest/experience/theme", "base/app/api/v0/guest/experience/themes",
+       "show",],
+      [hosts.base_service.host, :patch, "/api/v0/guest/experience/theme", "base/app/api/v0/guest/experience/themes",
+       "update",],
       [hosts.tech_staff.host, :get, "/", "tech/org/roots", "index"],
       [hosts.tech_staff.host, :get, "/health", "tech/org/healths", "show"],
     ]
@@ -31,11 +33,11 @@ class AppRailsEdgeOwnershipContractTest < ActiveSupport::TestCase
     end
   end
 
-  test "state-changing preference routes keep their declared verbs" do
+  test "state-changing Experience routes keep their declared verbs" do
     host = Rails.configuration.x.boot_config.fetch(:hosts).base_service.host
 
     assert_raises(ActionController::RoutingError) do
-      Rails.application.routes.recognize_path("https://#{host}/api/v0/preferences/theme", method: :put)
+      Rails.application.routes.recognize_path("https://#{host}/api/v0/guest/experience/theme", method: :put)
     end
   end
 end

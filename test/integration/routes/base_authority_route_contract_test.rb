@@ -22,16 +22,16 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
 
   test "base authority routes accept internal origin and cloudflared public hosts" do
     {
-      "base.app.localhost" => "base/app/roots",
-      "base.com.localhost" => "base/com/roots",
-      "base.org.localhost" => "base/org/roots",
-      "www.umaxica.app" => "base/app/roots",
-      "www.umaxica.com" => "base/com/roots",
-      "www.umaxica.org" => "base/org/roots",
+      "base.app.localhost" => "base/app/browsers",
+      "base.com.localhost" => "base/com/browsers",
+      "base.org.localhost" => "base/org/browsers",
+      "www.umaxica.app" => "base/app/browsers",
+      "www.umaxica.com" => "base/com/browsers",
+      "www.umaxica.org" => "base/org/browsers",
     }.each do |host, controller|
       assert_recognizes(
-        { controller: controller, action: "index" },
-        { path: "http://#{host}/", method: :get },
+        { controller: controller, action: "show" },
+        { path: "http://#{host}/browser", method: :get },
       )
     end
   end
@@ -50,11 +50,6 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
   end
 
   test "base authority app static and health routes" do
-    assert_recognizes(
-      { controller: "base/app/roots", action: "index" },
-      { path: "http://#{BASE_APP_HOST}/", method: :get },
-    )
-
     assert_recognizes(
       { controller: "base/app/well_known/jwks", action: "show" },
       { path: "http://#{BASE_APP_HOST}/.well-known/jwks.json", method: :get },
@@ -298,11 +293,11 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
     end
 
     {
-      index: { path: "/accounts", method: :get },
-      show: { path: "/accounts/example", method: :get, id: "example" },
+      index: { path: "/personas", method: :get },
+      show: { path: "/personas/example", method: :get, id: "example" },
     }.each do |action, opts|
       assert_recognizes(
-        { controller: "base/app/accounts", action: action.to_s, id: opts[:id] }.compact,
+        { controller: "base/app/personas", action: action.to_s, id: opts[:id] }.compact,
         { path: "http://#{BASE_APP_HOST}#{opts[:path]}", method: opts[:method], id: opts[:id] }.compact,
       )
     end
@@ -310,45 +305,6 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
     assert_recognizes(
       { controller: "base/app/identities", action: "show" },
       { path: "http://#{BASE_APP_HOST}/identity", method: :get },
-    )
-
-    assert_recognizes(
-      { controller: "base/app/preferences", action: "show" },
-      { path: "http://#{BASE_APP_HOST}/preference", method: :get },
-    )
-
-    {
-      region: %w(edit patch),
-      timezone: %w(edit patch),
-      language: %w(edit patch),
-      currency: %w(edit patch),
-      calendar: %w(edit patch),
-      clock: %w(edit patch),
-      motion: %w(edit patch),
-      density: %w(edit patch),
-      pagination: %w(edit patch),
-      theme: %w(edit patch),
-      cookie: %w(edit patch),
-    }.each do |name, (edit_action, _update_verb)|
-      assert_recognizes(
-        { controller: "base/app/preference/#{name.to_s.pluralize}", action: edit_action },
-        { path: "http://#{BASE_APP_HOST}/preference/#{name}/edit", method: :get },
-      )
-
-      assert_recognizes(
-        { controller: "base/app/preference/#{name.to_s.pluralize}", action: "update" },
-        { path: "http://#{BASE_APP_HOST}/preference/#{name}", method: :patch },
-      )
-    end
-
-    assert_recognizes(
-      { controller: "base/app/preference/customizations", action: "edit" },
-      { path: "http://#{BASE_APP_HOST}/preference/customization/edit", method: :get },
-    )
-
-    assert_recognizes(
-      { controller: "base/app/preference/customizations", action: "destroy" },
-      { path: "http://#{BASE_APP_HOST}/preference/customization", method: :delete },
     )
 
     assert_recognizes(
@@ -378,11 +334,6 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
   end
 
   test "base authority com route contract" do
-    assert_recognizes(
-      { controller: "base/com/roots", action: "index" },
-      { path: "http://#{BASE_COM_HOST}/", method: :get },
-    )
-
     {
       "/health" => ["base/com/healths", "show"],
       "/health/liveness" => ["base/com/health/livenesses", "show"],
@@ -404,62 +355,6 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
       { controller: "base/com/csp_violation_reports", action: "create" },
       { path: "http://#{BASE_COM_HOST}/csp-violation-report", method: :post },
     )
-
-    # Anonymous visitors choose a region, language and presentation without signing in.
-    assert_recognizes(
-      { controller: "base/com/preferences", action: "show" },
-      { path: "http://#{BASE_COM_HOST}/preference", method: :get },
-    )
-
-    {
-      calendar: "base/com/preference/calendars",
-      clock: "base/com/preference/clocks",
-      cookie: "base/com/preference/cookies",
-      currency: "base/com/preference/currencies",
-      density: "base/com/preference/densities",
-      language: "base/com/preference/languages",
-      motion: "base/com/preference/motions",
-      pagination: "base/com/preference/paginations",
-      region: "base/com/preference/regions",
-      screen: "base/com/preference/screens",
-      theme: "base/com/preference/themes",
-      timezone: "base/com/preference/timezones",
-    }.each do |name, controller|
-      assert_recognizes(
-        { controller: controller, action: "edit" },
-        { path: "http://#{BASE_COM_HOST}/preference/#{name}/edit", method: :get },
-      )
-
-      assert_recognizes(
-        { controller: controller, action: "update" },
-        { path: "http://#{BASE_COM_HOST}/preference/#{name}", method: :patch },
-      )
-    end
-
-    assert_recognizes(
-      { controller: "base/com/preference/customizations", action: "edit" },
-      { path: "http://#{BASE_COM_HOST}/preference/customization/edit", method: :get },
-    )
-
-    assert_recognizes(
-      { controller: "base/com/preference/customizations", action: "destroy" },
-      { path: "http://#{BASE_COM_HOST}/preference/customization", method: :delete },
-    )
-
-    {
-      "/api/v0/preferences/theme" => "base/com/api/v0/preferences/themes",
-      "/api/v0/preferences/cookie" => "base/com/api/v0/preferences/cookies",
-    }.each do |path, controller|
-      assert_recognizes(
-        { controller: controller, action: "show" },
-        { path: "http://#{BASE_COM_HOST}#{path}", method: :get },
-      )
-
-      assert_recognizes(
-        { controller: controller, action: "update" },
-        { path: "http://#{BASE_COM_HOST}#{path}", method: :patch },
-      )
-    end
   end
 
   test "base authority com no longer routes credential, session, or identity resources" do
@@ -487,11 +382,6 @@ class BaseAuthorityRouteContractTest < ActionDispatch::IntegrationTest
     end
   end
   test "base authority org route contract" do
-    assert_recognizes(
-      { controller: "base/org/roots", action: "index" },
-      { path: "http://#{BASE_ORG_HOST}/", method: :get },
-    )
-
     assert_recognizes(
       { controller: "base/org/well_known/jwks", action: "show" },
       { path: "http://#{BASE_ORG_HOST}/.well-known/jwks.json", method: :get },

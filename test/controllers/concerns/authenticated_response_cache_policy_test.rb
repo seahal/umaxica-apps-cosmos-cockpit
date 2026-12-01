@@ -86,7 +86,7 @@ class AuthenticatedResponseCachePolicyTest < ActionDispatch::IntegrationTest
   end
 
   test "an anonymous public HTML page carries the Global default no-store" do
-    get edit_base_app_preference_cookie_url(ri: "jp", host: @host), headers: host_headers(@host)
+    get edit_base_app_browser_consent_url(ri: "jp", host: @host), headers: host_headers(@host)
 
     assert_response :success
     assert_equal "text/html", response.media_type
@@ -95,7 +95,7 @@ class AuthenticatedResponseCachePolicyTest < ActionDispatch::IntegrationTest
 
   test "an open page answered for a signed-in user is no-store" do
     as_rp_cell("base-app-ww") do
-      get edit_base_app_preference_cookie_url(ri: "jp", host: @host),
+      get edit_base_app_browser_consent_url(ri: "jp", host: @host),
           headers: as_user_headers(@user, host: @host)
 
       assert_response :success
@@ -123,7 +123,7 @@ class AuthenticatedResponseCachePolicyTest < ActionDispatch::IntegrationTest
     rp_session = RpBaseAppSession.includes(:op_session_binding).find_by!(public_id: session_id)
     rp_session.op_session_binding.revoke!
 
-    get base_app_root_url(ri: "jp", host: @host), headers: headers
+    get base_app_browser_url(ri: "jp", host: @host), headers: headers
 
     assert_response :success
     assert inertia_page.fetch("clearHistory")

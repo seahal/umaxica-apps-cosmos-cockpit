@@ -72,7 +72,7 @@ class DomainAuthorityProtocolTest < ActiveSupport::TestCase
 
   test "APP Avatar requests carry the complete RP-selected context for owner verification" do
     selection = Actor::SelectedContext.new(
-      account_public_id: "persona-public-id",
+      persona_public_id: "persona-public-id",
       collective_public_id: "organization-public-id",
       collective_unit_public_id: "unit-public-id",
       avatar_public_id: "avatar-public-id",
