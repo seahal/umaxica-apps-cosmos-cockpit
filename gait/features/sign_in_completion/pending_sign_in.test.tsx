@@ -1,7 +1,7 @@
 import type { router as inertiaRouter } from "@inertiajs/react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, assert, expect, it, vi } from "vitest";
 
 import AppPendingSignIn from "@/pages/base/app/sign/in/pending";
 import OrgPendingSignIn from "@/pages/base/org/sign/in/pending";
@@ -238,4 +238,38 @@ it("shows the current refusal and cancels through the pending completion action"
     "/sign/in/completion",
     expect.objectContaining({ method: "delete", data: { revision: 4 } }),
   );
+});
+
+it("ignores a second submission while the first request is in flight", () => {
+  render(
+    <AppPendingSignIn
+      kind="review"
+      {...reviewCopy}
+      items={[
+        { field: "theme", label: "Theme", account_value: "System default", browser_value: "Dark" },
+      ]}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  const onStart = visit.mock.calls[0]?.[1]?.onStart;
+  const onFinish = visit.mock.calls[0]?.[1]?.onFinish;
+  assert(onStart, "the review form did not pass a start callback");
+  assert(onFinish, "the review form did not pass a finish callback");
+
+  // The form's callbacks ignore the visit argument, so they are invoked without one.
+  act(() => {
+    Reflect.apply(onStart, undefined, []);
+  });
+  const busyButton = screen.getByRole<HTMLButtonElement>("button", { name: "Working…" });
+  const form = busyButton.closest("form");
+  assert(form, "the review button is not inside a form");
+  fireEvent.submit(form);
+
+  expect(visit).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    Reflect.apply(onFinish, undefined, []);
+  });
+  expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
 });

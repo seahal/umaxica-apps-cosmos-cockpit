@@ -105,3 +105,35 @@ test("closing the banner makes no consent decision", () => {
   expect(screen.queryByRole("region")).toBeNull();
   expect(request).not.toHaveBeenCalled();
 });
+
+test("renders nothing on a page that hides the cookie controls", () => {
+  render(<CookieBanner controls={{ ...controls, hidden: true }} />);
+
+  expect(screen.queryByRole("region")).toBeNull();
+});
+
+test("keeps the prompt and announces a failure when the request cannot be sent", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network down")));
+
+  render(<CookieBanner controls={controls} />);
+  fireEvent.click(screen.getByRole("button", { name: "Reject all" }));
+
+  await waitFor(() =>
+    expect(screen.getByText("Could not save your cookie settings.")).toBeTruthy(),
+  );
+  expect(screen.getByRole("button", { name: "Reject all" })).toBeTruthy();
+});
+
+test("offers only the settings link when the page has no consent endpoint", () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+
+  render(<CookieBanner controls={{ ...controls, endpoint_url: null }} />);
+
+  expect(screen.getByRole("region", { name: controls.title })).toBeTruthy();
+  expect(screen.getByRole("link", { name: controls.open_settings }).getAttribute("href")).toBe(
+    controls.settings_url,
+  );
+  expect(screen.queryByRole("button", { name: controls.reject_all })).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});

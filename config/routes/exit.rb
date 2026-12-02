@@ -13,7 +13,7 @@ namespace :exit, path: "" do
       resource :recovery, only: %i(show create)
       resource :termination, only: %i(show create)
       resource :completion, only: :show
-      resources :exports, only: %i(create show), param: :public_id
+      resources :exports, only: %i(create show)
     end
   end
 

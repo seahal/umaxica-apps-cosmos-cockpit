@@ -6,7 +6,7 @@ module Exit
       public
 
       def show
-        file = ClientWithdrawalExportOperation.download!(session: exit_session, public_id: params.expect(:public_id))
+        file = ClientWithdrawalExportOperation.download!(session: exit_session, public_id: params.expect(:id))
 
         send_data(
           file.payload, filename: "umaxica-withdrawal-export.json",

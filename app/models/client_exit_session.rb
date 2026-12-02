@@ -13,6 +13,7 @@ class ClientExitSession < AppPrincipalRecord
 
   self.filter_attributes += [:token_digest]
 
+  validates :public_id, presence: true, length: { is: PublicId::GENERATION_SIZE }
   validates :status, inclusion: { in: STATUSES }
 
   class << self

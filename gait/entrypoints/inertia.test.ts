@@ -1,5 +1,5 @@
-import { createInertiaApp, router } from "@inertiajs/react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { createInertiaApp, http, router } from "@inertiajs/react";
+import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   bootSurfaceInertiaApp,
@@ -56,6 +56,10 @@ function pageModules(surface: string, names: string[]): Record<string, PageModul
 }
 
 const LAYOUT = () => null;
+
+// `surface.ts` registers its CSRF request hook once, when the module is first imported. The mocked
+// `http.onRequest` recorded that callback before any test cleared the mocks, so it is captured here.
+const csrfRequestHook = vi.mocked(http.onRequest).mock.calls[0]?.[0];
 
 const own = () => null;
 
@@ -358,4 +362,115 @@ describe.each([
     },
     ENTRYPOINT_IMPORT_TIMEOUT_MS,
   );
+});
+
+function publishCsrfToken(value: string): void {
+  const meta = document.createElement("meta");
+  meta.setAttribute("name", "csrf-token");
+  meta.setAttribute("content", value);
+  document.head.append(meta);
+}
+
+describe("CSRF header on Inertia requests", () => {
+  type RequestConfig = Parameters<NonNullable<typeof csrfRequestHook>>[0];
+
+  async function sendThroughHook(config: RequestConfig): Promise<RequestConfig> {
+    assert(csrfRequestHook, "surface.ts did not register an http.onRequest hook");
+    return await csrfRequestHook(config);
+  }
+
+  beforeEach(() => {
+    for (const meta of document.querySelectorAll('meta[name="csrf-token"]')) {
+      meta.remove();
+    }
+  });
+
+  test("adds the layout token to a same-origin request", async () => {
+    publishCsrfToken("rails-token");
+
+    const config = await sendThroughHook({
+      method: "post",
+      url: "/groups",
+      headers: { Accept: "text/html" },
+    });
+
+    expect(config.headers).toEqual({ Accept: "text/html", "X-CSRF-Token": "rails-token" });
+  });
+
+  test("adds the token when the request carries no headers yet", async () => {
+    publishCsrfToken("rails-token");
+
+    const config = await sendThroughHook({
+      method: "post",
+      url: `${window.location.origin}/groups`,
+    });
+
+    expect(config.headers).toEqual({ "X-CSRF-Token": "rails-token" });
+  });
+
+  test("never sends the token to another origin", async () => {
+    publishCsrfToken("rails-token");
+
+    const config = await sendThroughHook({
+      method: "post",
+      url: "https://attacker.example/collect",
+      headers: {},
+    });
+
+    expect(config.headers).toEqual({});
+  });
+
+  test("keeps a token the caller already set, whatever its header case", async () => {
+    publishCsrfToken("rails-token");
+
+    const config = await sendThroughHook({
+      method: "post",
+      url: "/groups",
+      headers: { "x-csrf-token": "caller" },
+    });
+
+    expect(config.headers).toEqual({ "x-csrf-token": "caller" });
+  });
+
+  test("adds nothing when the layout published no token", async () => {
+    const config = await sendThroughHook({ method: "post", url: "/groups", headers: {} });
+
+    expect(config.headers).toEqual({});
+  });
+});
+
+describe("document theme on a non-Base surface", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    document.cookie = "ct=; path=/; max-age=0";
+    delete document.documentElement.dataset["theme"];
+  });
+
+  test("applies the display cookie at boot and follows later cookie writes", async () => {
+    document.body.innerHTML = "";
+    await cookieStore.set({ name: "ct", value: "dr" });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await bootSurfaceInertiaApp({}, "tech/org");
+    await vi.waitFor(() => expect(document.documentElement.dataset["theme"]).toBe("dark"));
+
+    await cookieStore.set({ name: "ct", value: "li" });
+    await vi.waitFor(() => expect(document.documentElement.dataset["theme"]).toBe("light"));
+    errorSpy.mockRestore();
+  });
+
+  test("does not register the Base Step-Up challenge handler", async () => {
+    document.body.innerHTML = "";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await bootSurfaceInertiaApp({}, "tech/org");
+
+    expect(vi.mocked(router.on).mock.calls.some(([event]) => event === "httpException")).toBe(
+      false,
+    );
+    errorSpy.mockRestore();
+  });
 });

@@ -159,3 +159,38 @@ describe("Base step-up admission", () => {
     }
   });
 });
+
+describe("Base step-up admission without a method", () => {
+  it("refuses to render a form-less page that does not say why no method is available", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.error);
+      event.preventDefault();
+    };
+    window.addEventListener("error", onError);
+    const consoleError = console.error;
+    console.error = () => {};
+    try {
+      expect(() =>
+        act(() => {
+          root.render(
+            <StepUpAdmission
+              title="Verify identity"
+              description="Confirm before continuing."
+              form={null}
+              cancel={{ href: "/identity?ri=jp", label: "Cancel" }}
+            />,
+          );
+        }),
+      ).toThrow("Step-up page without a form must state why no method is available");
+    } finally {
+      console.error = consoleError;
+      window.removeEventListener("error", onError);
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+});

@@ -207,9 +207,6 @@ class Client < AppPrincipalRecord
   has_many :client_withdrawal_flows,
            dependent: :restrict_with_error,
            inverse_of: :client
-  has_many :client_withdrawal_ceremonies,
-           dependent: :delete_all,
-           inverse_of: :client
   has_many :client_privacy_requests,
            dependent: :restrict_with_error,
            inverse_of: :client

@@ -82,8 +82,8 @@ class ExitSurfaceTest < ActionDispatch::IntegrationTest
     assert_response :see_other
     assert_redirected_to "http://#{host}/"
     assert_equal "signed_out", result.session.reload.status
-    assert_match(/exit-app=;/, response.headers.fetch("Set-Cookie"))
-    assert_no_match(/domain=/i, response.headers.fetch("Set-Cookie"))
+    assert_match(/exit-app=;/, Array(response.headers.fetch("Set-Cookie")).join("\n"))
+    assert_no_match(/domain=/i, Array(response.headers.fetch("Set-Cookie")).join("\n"))
 
     cookies["exit-app"] = result.token
     get("/withdrawal")
