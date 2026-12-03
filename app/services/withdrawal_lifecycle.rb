@@ -2,22 +2,31 @@
 # frozen_string_literal: true
 
 class WithdrawalLifecycle
+  ChecklistBlocked = Class.new(StandardError)
   RECOVERY_PERIOD = Withdrawable::WITHDRAWAL_RECOVERY_PERIOD
 
-  def self.start!(actor:, current_session_public_id: nil, request: nil)
-    new(actor:, current_session_public_id:, request:).start!
-  end
+  class << self
+    public
 
-  def self.suspend!(actor:, current_session_public_id: nil, request: nil)
-    new(actor:, current_session_public_id:, request:).suspend!
-  end
+    def start!(actor:, current_session_public_id: nil, request: nil)
+      new(actor:, current_session_public_id:, request:).start!
+    end
 
-  def self.recover!(actor:, request: nil)
-    new(actor:, request:).recover!
-  end
+    def cancel!(actor:, current_session_public_id: nil, request: nil)
+      new(actor:, current_session_public_id:, request:).cancel!
+    end
 
-  def self.terminate!(actor:, request: nil)
-    new(actor:, request:).terminate!
+    def suspend!(actor:, current_session_public_id: nil, request: nil)
+      new(actor:, current_session_public_id:, request:).suspend!
+    end
+
+    def recover!(actor:, exit_session: nil, request: nil)
+      new(actor:, request:).recover!(exit_session:)
+    end
+
+    def terminate!(actor:, exit_session: nil, request: nil)
+      new(actor:, request:).terminate!(exit_session:)
+    end
   end
 
   def initialize(actor:, current_session_public_id: nil, request: nil)
@@ -26,85 +35,111 @@ class WithdrawalLifecycle
     @request = request
   end
 
+  public
+
   def start!
-    now = Time.current
+    with_client_lock do
+      ensure_active_client!
+      next if requested_flow
 
-    actor.class.transaction do
-      actor.lock!
-      ensure_withdrawal_flow_requested!(now: now)
+      now = Client.database_now
+      ClientWithdrawalFlow.create!(client: actor, status_id: ClientWithdrawalFlowStatus::REQUESTED, began_at: now)
+      record_after_commit!("withdrawal.requested")
     end
+    actor
+  end
 
-    notify("requested")
-    record_occurrence!("withdrawal.requested")
+  def cancel!
+    with_client_lock do
+      ensure_active_client!
+      require_requested_flow!.cancel_withdrawal!(**event_attrs(now: Client.database_now, reason: "cancelled"))
+      record_after_commit!("withdrawal.cancelled")
+    end
     actor
   end
 
   def suspend!
-    now = Time.current
-    deactivated = actor.deactivated_at.presence || now
+    with_client_lock do
+      if current_confirmation
+        schedule_rp_revocation!(current_confirmation)
+        next
+      end
 
-    actor.class.transaction do
-      actor.lock!
-      ensure_withdrawal_flow_discarded!(now: now)
-      actor.update!(
-        withdrawal_started_at: actor.withdrawal_started_at.presence || now,
-        deactivated_at: deactivated,
-        discarded_at: deactivated,
-        purged_at: if actor.purged_at.present? && finite_future_time?(actor.purged_at)
-                     actor.purged_at
-                   else
-                     deactivated + RECOVERY_PERIOD
-                   end,
+      ensure_active_client!
+      flow = require_requested_flow!
+      raise ChecklistBlocked unless ClientWithdrawalChecklistQuery.call(client: actor).values.all?
+
+      now = Client.database_now
+      timing = Umaxica::Withdrawal::TimingPolicyValue.current
+      confirmation = ClientWithdrawalConfirmation.create!(
+        client: actor,
+        client_withdrawal_flow: flow,
+        cause: "self",
+        confirmed_at: now,
+        recovery_available_at: now + timing.recovery_delay_seconds,
+        early_termination_available_at: now + timing.early_termination_delay_seconds,
+        access_deadline_at: now + ClientWithdrawalConfirmation::ACCESS_WINDOW_SECONDS,
       )
-      revoke_sessions
+      flow.confirm_withdrawal!(**event_attrs(now:, reason: "confirmed"))
+      flow.discard_withdrawal!(**event_attrs(now:, reason: "discarded"))
+      actor.update!(
+        withdrawal_started_at: flow.began_at,
+        deactivated_at: now,
+        recovery_available_at: confirmation.recovery_available_at,
+        early_termination_available_at: confirmation.early_termination_available_at,
+        discard_at: now,
+        purge_eligible_at: confirmation.access_deadline_at,
+      )
+      IdentityAuthenticationStopRecorder.call(actor:, reason: "withdrawal_suspend")
+      schedule_rp_revocation!(confirmation)
+      record_after_commit!("withdrawal.deactivated")
     end
-
-    notify(
-      "suspended", deactivated_at: actor.deactivated_at, discarded_at: actor.discarded_at,
-                   purged_at: actor.purged_at,
-    )
-    record_occurrence!("withdrawal.deactivated")
     actor
   end
 
-  def recover!
-    raise Sign::WithdrawalRecoveryNotAvailableError unless actor.can_recover?
-    raise Sign::WithdrawalRecoveryNotAvailableError if privacy_request_blocks_recovery?
-
-    actor.class.transaction do
-      actor.lock!
+  def recover!(exit_session:)
+    with_client_lock do
+      recovery_policy!(exit_session)
+      # Recovery makes normal RP access possible again. Complete revocation first, including
+      # when the asynchronous retry worker has yet to run.
+      ClientWithdrawalRpRevocation.call(client: actor)
+      policy, now = recovery_policy!(exit_session)
+      confirmation = policy.confirmation
       cancel_received_privacy_requests!
-      ensure_withdrawal_flow_recovered!(now: Time.current)
+      revoke_exit_access!(confirmation:, now:)
+      confirmation_flow(confirmation).recover_withdrawal!(**event_attrs(now:, reason: "recovered"))
       actor.update!(
         withdrawal_started_at: nil,
         deactivated_at: nil,
-        discarded_at: Float::INFINITY,
-        purged_at: Float::INFINITY,
+        recovery_available_at: nil,
+        early_termination_available_at: nil,
+        discard_at: Float::INFINITY,
+        purge_eligible_at: Float::INFINITY,
         withdrawn_at: nil,
       )
+      record_after_commit!("withdrawal.recovered")
     end
-
-    notify("recovered")
-    record_occurrence!("withdrawal.recovered")
     actor
   end
 
-  def terminate!
-    raise Sign::InvalidWithdrawalStateError, actor.class.name unless actor.early_terminatable?
-
-    actor.class.transaction do
-      actor.lock!
-      ensure_withdrawal_flow_terminated!(now: Time.current)
-      if actor.respond_to?(:terminated_at=)
-        actor.terminated_at = Time.current
-        actor.save!(validate: false)
+  def terminate!(exit_session:)
+    with_client_lock do
+      now = Client.database_now
+      policy = exit_session&.authorize_locked!(client: actor, now:)
+      raise Sign::InvalidWithdrawalStateError, "DISCARDED" unless policy&.terminate?
+      if actor.client_retention_holds.active_at(now).exists? || enforcement_blocks_termination?
+        raise Sign::InvalidWithdrawalStateError, "retention restricted"
       end
-      WithdrawalPersonalDataAnonymizer.call(actor:)
-      revoke_sessions
-    end
 
-    notify("terminated", terminated_at: actor.try(:terminated_at))
-    record_occurrence!("withdrawal.terminated")
+      confirmation = policy.confirmation
+      revoke_exit_access!(confirmation:, now:)
+      confirmation_flow(confirmation).terminate_withdrawal!(**event_attrs(now:, reason: "terminated"))
+      # Complete the irreversible access transition. Existing retention handling owns erasure.
+      actor.update!(withdrawn_at: now, terminated_at: now)
+      IdentityAuthenticationStopRecorder.call(actor:, reason: "withdrawal_terminate")
+      schedule_rp_revocation!(confirmation)
+      record_after_commit!("withdrawal.terminated")
+    end
     actor
   end
 
@@ -112,175 +147,82 @@ class WithdrawalLifecycle
 
   attr_reader :actor, :current_session_public_id, :request
 
-  def ensure_withdrawal_flow_requested!(now:)
-    cycle = active_withdrawal_flow || create_withdrawal_flow!(status: "REQUESTED", now: now)
-    return cycle if cycle.withdrawal_requested?
-    return cycle if cycle.withdrawal_closing? || cycle.withdrawal_discarded?
+  def with_client_lock(&block)
+    raise Sign::InvalidWithdrawalStateError, actor.class.name unless actor.is_a?(Client)
 
-    raise Sign::InvalidWithdrawalStateError, withdrawal_flow_class.status_name_for(cycle.status_id)
+    AppZenithRecord.connected_to(role: :writing) { actor.with_lock(&block) }
   end
 
-  def ensure_withdrawal_flow_discarded!(now:)
-    cycle = active_withdrawal_flow || create_withdrawal_flow!(status: "REQUESTED", now: now)
-    cycle.confirm_withdrawal!(
-      **withdrawal_flow_event_attrs(
-        now: now,
-        reason: "confirmed",
-      ),
-    ) if cycle.withdrawal_requested?
-    cycle.discard_withdrawal!(
-      **withdrawal_flow_event_attrs(
-        now: now,
-        reason: "discarded",
-      ),
-    ) if cycle.withdrawal_closing?
-    cycle
+  def ensure_active_client!
+    return if actor.sign_in_allowed? && actor.access_enabled? && !actor.deactivated?
+
+    raise Sign::InvalidWithdrawalStateError, "client unavailable"
   end
 
-  def ensure_withdrawal_flow_recovered!(now:)
-    cycle = active_withdrawal_flow || create_withdrawal_flow!(status: "DISCARDED", now: now)
-    cycle.recover_withdrawal!(
-      **withdrawal_flow_event_attrs(
-        now: now,
-        reason: "recovered",
-      ),
-    ) if cycle.withdrawal_discarded?
-    cycle
+  def requested_flow
+    actor.client_withdrawal_flows.active.find_by(status_id: ClientWithdrawalFlowStatus::REQUESTED)
   end
 
-  def ensure_withdrawal_flow_terminated!(now:)
-    cycle = active_withdrawal_flow || create_withdrawal_flow!(status: "DISCARDED", now: now)
-    cycle.terminate_withdrawal!(
-      **withdrawal_flow_event_attrs(
-        now: now,
-        reason: "terminated",
-      ),
-    ) if cycle.withdrawal_discarded?
-    cycle
+  def require_requested_flow!
+    requested_flow || raise(Sign::InvalidWithdrawalStateError, "REQUESTED")
   end
 
-  def active_withdrawal_flow
-    withdrawal_flow_scope.active.recent_first.first
+  def current_confirmation
+    return unless actor.deactivated?
+
+    ClientWithdrawalConfirmation.find_by(client_id: actor.id, confirmed_at: actor.deactivated_at)
   end
 
-  def create_withdrawal_flow!(status:, now:)
-    withdrawal_flow_class.create!(
-      withdrawal_flow_actor_key => actor,
-      :status_id => withdrawal_flow_class.status_id_for(status),
-      :began_at => actor.withdrawal_started_at.presence || now,
-    )
+  def confirmation_flow(confirmation)
+    ClientWithdrawalFlow.find(confirmation.client_withdrawal_flow_id)
   end
 
-  def withdrawal_flow_scope
-    actor.public_send(withdrawal_flow_association)
-  end
-
-  def withdrawal_flow_class
-    case actor.class.name
-    when "Client" then ClientWithdrawalFlow
-    when "Visitor" then VisitorWithdrawalFlow
-    else
-      raise Sign::InvalidWithdrawalStateError, actor.class.name
+  def recovery_policy!(exit_session)
+    now = Client.database_now
+    policy = exit_session&.authorize_locked!(client: actor, now:)
+    unless policy&.recover? && actor.access_enabled? && !privacy_requests.open_for_recovery_block.exists?
+      raise Sign::WithdrawalRecoveryNotAvailableError
     end
+
+    [policy, now]
   end
 
-  def withdrawal_flow_association
-    case actor.class.name
-    when "Client" then :client_withdrawal_flows
-    when "Visitor" then :visitor_withdrawal_flows
-    else
-      raise Sign::InvalidWithdrawalStateError, actor.class.name
-    end
+  def revoke_exit_access!(confirmation:, now:)
+    ClientExitSession.revoke_for_confirmation!(confirmation:, now:)
+    ClientWithdrawalExportOperation.revoke_for_confirmation!(confirmation:, now:)
   end
 
-  def withdrawal_flow_actor_key
-    case actor.class.name
-    when "Client" then :client
-    when "Visitor" then :visitor
-    else
-      raise Sign::InvalidWithdrawalStateError, actor.class.name
-    end
-  end
-
-  def withdrawal_flow_event_attrs(now:, reason:)
-    {
-      now: now,
-      token_public_id: current_session_public_id,
-      reason: reason,
-    }
-  end
-
-  def revoke_sessions(except_public_id: nil)
-    scope = AuthenticationSessionRevoker.tokens_for(actor)
-    scope = exclude_session_identifier(scope, except_public_id) if except_public_id.present?
-    scope.find_each(&:revoke!)
-  end
-
-  def exclude_session_identifier(scope, identifier)
-    excluded = scope.where.not(public_id: identifier)
-    return excluded unless scope.klass.column_names.include?("oidc_sid") && uuid_identifier?(identifier)
-
-    excluded.where.not(oidc_sid: identifier)
-  end
-
-  def uuid_identifier?(value)
-    /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i.match?(
-      value.to_s,
-    )
-  end
-
-  def finite_future_time?(value)
-    return false if value.blank?
-    return false if value.respond_to?(:infinite?) && value.infinite?
-
-    value.future?
+  def enforcement_blocks_termination?
+    AppEnforcementCase.principal_effect_blocking?(actor.public_id, :withdrawal_purge_blocked) ||
+      AppEnforcementCase.principal_effect_blocking?(actor.public_id, :principal_hard_delete_blocked)
   end
 
   def privacy_requests
-    case actor
-    when Client then actor.client_privacy_requests
-    when Visitor then actor.visitor_privacy_requests
-    else
-      raise Sign::InvalidWithdrawalStateError, actor.class.name
-    end
-  end
-
-  def privacy_request_blocks_recovery?
-    privacy_requests.open_for_recovery_block.exists?
+    actor.client_privacy_requests
   end
 
   def cancel_received_privacy_requests!
     privacy_requests.received.find_each do |privacy_request|
       privacy_request.cancel_from_recovery!
-      record_occurrence!("privacy_erasure.cancelled", privacy_request_public_id: privacy_request.public_id)
+      record_after_commit!("privacy_erasure.cancelled", privacy_request_public_id: privacy_request.public_id)
     end
   end
 
-  def record_occurrence!(event_type, context = {})
-    WithdrawalOccurrenceRecording.record!(
-      subject: actor,
-      event_type: event_type,
-      request: request,
-      context: context.merge(session_public_id: current_session_public_id.to_s),
-    )
+  def event_attrs(now:, reason:)
+    { now:, token_public_id: current_session_public_id, reason: }
   end
 
-  def notify(state, payload = {})
-    Rails.logger.info(
-      JitLogEvent.format(
-        "#{actor_event_prefix}.withdrawal.#{state}",
-        actor_id_key => actor.id,
-        :ip_address => request&.remote_ip,
-        **payload,
-      ),
-    )
+  def schedule_rp_revocation!(confirmation)
+    Client.current_transaction.after_commit do
+      ClientWithdrawalRpRevocationJob.perform_later(confirmation.id)
+    end
   end
 
-  def actor_event_prefix
-    actor.is_a?(Visitor) ? "visitor" : "user"
-  end
-
-  def actor_id_key
-    actor.is_a?(Visitor) ? :visitor_id : :user_id
+  def record_after_commit!(event_type, **context)
+    Client.current_transaction.after_commit do
+      WithdrawalOccurrenceRecording.record!(
+        subject: actor, event_type:, request:, context: context.merge(session_public_id: current_session_public_id.to_s),
+      )
+    end
   end
 end

@@ -1,0 +1,70 @@
+# GET and PATCH /api/v0/identity/experience/theme on the org surface.
+servers:
+  - url: https://www.umaxica.org
+    description: Base public host for the organization surface.
+get:
+  summary: Read account color theme
+  description:
+    Returns the current account color theme. Only signed-in account holders use this endpoint.
+  operationId: getIdentityExperienceTheme
+  tags: [Settings]
+  security:
+    - BaseSession: []
+  responses:
+    "200":
+      description: Current theme code.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/ColorTheme"
+    "401":
+      $ref: "../../shared/components.yml#/responses/AuthenticationRequired"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"
+patch:
+  summary: Update account color theme
+  description:
+    Writes the account color theme. Requires a same-origin request with valid CSRF protection.
+  operationId: patchIdentityExperienceTheme
+  tags: [Settings]
+  security:
+    - BaseSession: []
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../shared/components.yml#/schemas/ColorThemeWrite"
+  responses:
+    "200":
+      description: Theme code after the update.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/ColorTheme"
+    "400":
+      $ref: "../../shared/components.yml#/responses/BadRequest"
+    "401":
+      $ref: "../../shared/components.yml#/responses/AuthenticationRequired"
+    "403":
+      description: The unsafe request did not pass this host's forgery protection.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/Problem"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "415":
+      $ref: "../../shared/components.yml#/responses/UnsupportedMediaType"
+    "422":
+      $ref: "../../shared/components.yml#/responses/ValidationFailed"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"

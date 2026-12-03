@@ -1,0 +1,7 @@
+<% content_for :ceremony_title, t("base.shared.identity.social_identities.link_prepare_title", provider:) %>
+
+<h1><%= t("base.shared.identity.social_identities.link_prepare_title", provider:) %></h1>
+<%= form_with url: base_app_identity_social_preparation_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+  <%= hidden_field_tag :link_challenge, challenge %>
+  <%= submit_tag t("actions.continue") %>
+<% end %>

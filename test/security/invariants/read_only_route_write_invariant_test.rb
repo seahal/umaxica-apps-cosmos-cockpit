@@ -6,8 +6,37 @@ require "test_helper"
 module Security
   module Invariants
     class ReadOnlyRouteWriteInvariantTest < ActionDispatch::IntegrationTest
-      test "GET preference bootstrap writes are observable and allowlisted lifecycle exceptions" do
-        host! "base.app.localhost"
+      HOSTS = {
+        "app" => "base.app.localhost",
+        "com" => "base.com.localhost",
+        "org" => "base.org.localhost",
+      }.freeze
+
+      test "ordinary Base GET and HEAD navigation do not write authentication state" do
+        surfaces = {
+          "app" => { "/" => :success, "/dashboard" => :see_other },
+          "com" => { "/" => :success },
+          "org" => { "/" => :success, "/dashboard" => :see_other, "/sign" => :success },
+        }
+
+        surfaces.each { |surface, paths| assert_read_only_navigation(surface, paths) }
+      end
+
+      test "browser and guest Experience navigation does not persist settings" do
+        paths = {
+          "/browser" => :success,
+          "/browser/consent" => :success,
+          "/guest/experience" => :success,
+          "/guest/experience/region/edit" => :success,
+          "/guest/experience/theme/edit" => :success,
+        }
+
+        HOSTS.each_key { |surface| assert_read_only_navigation(surface, paths) }
+      end
+
+      private
+
+      def assert_read_only_navigation(surface, paths)
         observed_writes = []
 
         callback =
@@ -20,22 +49,25 @@ module Security
             observed_writes << sql
           end
 
-        ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
-          get "/preference?ri=jp"
-        end
+        %w(GET HEAD).each do |method_name|
+          paths.each do |path, expected_status|
+            reset!
+            host!(HOSTS.fetch(surface))
+            observed_writes.clear
 
-        assert_response :success
-        assert_predicate observed_writes, :any?,
-                         "cookie-less preference GET should currently bootstrap preference state"
+            ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+              if method_name == "GET"
+                get("#{path}?ri=jp")
+              else
+                head "#{path}?ri=jp"
+              end
+            end
 
-        unallowlisted =
-          observed_writes.reject do |sql|
-            sql.match?(/\bapp_preferences\b/i) ||
-              sql.match?(/\bapp_preference_/i) ||
-              sql.match?(/\bsolid_queue_/i)
+            assert_response expected_status, "#{surface} #{method_name} #{path} response"
+            assert_empty observed_writes,
+                         "#{surface} #{method_name} #{path} must not persist browser settings or authentication state"
           end
-
-        assert_empty unallowlisted, "GET/HEAD writes must be added to docs/security/db-write-allowlist.md"
+        end
       end
     end
   end

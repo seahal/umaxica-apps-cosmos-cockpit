@@ -1,11 +1,13 @@
-import { createInertiaApp, type ResolvedComponent } from "@inertiajs/react";
+import { createInertiaApp, http, router, type ResolvedComponent } from "@inertiajs/react";
 
 import SurfaceLayout from "@/layouts/SurfaceLayout";
+import { csrfToken } from "@/lib/csrf";
+import { handleStepUpChallenge } from "@/lib/step_up_challenge";
 import { applyTheme, readThemeCookie, watchThemeCookie } from "@/lib/theme";
 
 // Shared pieces for the per-FQDN Inertia entrypoints.
 //
-// Every trust boundary (base/app, base/com, auth/org, ...) boots its own Inertia application from
+// Every trust boundary (base/app, base/com, tech/org, ...) boots its own Inertia application from
 // its own entrypoint and globs only its own page directory, so one surface can never resolve
 // another surface's page component. This module holds what is genuinely identical between them;
 // the glob itself stays a literal in each entrypoint because Vite can only rewrite a literal.
@@ -141,7 +143,7 @@ export function reportInertiaBootFailure(error: unknown): void {
 }
 
 /**
- * Keeps `<html data-theme>` in step with the `ct` cookie.
+ * Keeps `<html data-theme>` in step with the current surface's display cookie.
  *
  * Rails renders the attribute from the cookie, and every `dark:` utility and every `--ui-*` token
  * is keyed on it, so the document's colours are only ever as current as the last document load.
@@ -157,6 +159,26 @@ function keepDocumentThemeInStep(): void {
   void readThemeCookie().then(applyTheme);
   watchThemeCookie(applyTheme);
 }
+
+/**
+ * Sends the Rails CSRF token on every same-origin Inertia request.
+ *
+ * The server does not issue inertia_rails' `XSRF-TOKEN` cookie, because its fixed name cannot carry
+ * the `__Host-` prefix. The token comes from the `csrf-token` meta tag the layout renders instead.
+ */
+http.onRequest((config) => {
+  const token = csrfToken();
+  const headers = config.headers ?? {};
+  const alreadySet = Object.keys(headers).some((name) => name.toLowerCase() === "x-csrf-token");
+  if (
+    token &&
+    !alreadySet &&
+    new URL(config.url, window.location.href).origin === window.location.origin
+  ) {
+    config.headers = { ...headers, "X-CSRF-Token": token };
+  }
+  return config;
+});
 
 /** The exact options every surface boots with. Exported so a test can name the shape it asserts. */
 export type SurfaceInertiaAppOptions = {
@@ -178,7 +200,21 @@ export function bootSurfaceInertiaApp(
   modules: Record<string, unknown>,
   surface: string,
 ): Promise<unknown> {
-  keepDocumentThemeInStep();
+  // Base receives the effective theme in server-rendered chrome.
+  if (!surface.startsWith("base/")) {
+    keepDocumentThemeInStep();
+  }
+
+  if (surface === "base/app" || surface === "base/org") {
+    router.on("httpException", (event) => {
+      if (handleStepUpChallenge(event.detail.response)) {
+        event.preventDefault();
+        return false;
+      }
+
+      return true;
+    });
+  }
 
   const nonce = cspNonce();
 

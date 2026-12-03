@@ -1,0 +1,11 @@
+<% content_for :ceremony_title, t("withdrawal_preparation.confirm_title") %>
+<h1 class="ceremony-title"><%= t("withdrawal_preparation.confirm_title") %></h1>
+<p><%= t("withdrawal_preparation.confirm_description") %></p>
+<%= form_with url: confirm_base_app_identity_withdrawal_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+  <label>
+    <%= check_box_tag :acknowledge, "1", false, required: true %>
+    <%= t("withdrawal_preparation.confirm_acknowledgement") %>
+  </label>
+  <%= submit_tag t("withdrawal_preparation.confirm"), class: "ceremony-button ceremony-button--primary" %>
+<% end %>
+<%= link_to t("withdrawal_preparation.checklist_title"), checklist_base_app_identity_withdrawal_path(ri: params[:ri]) %>

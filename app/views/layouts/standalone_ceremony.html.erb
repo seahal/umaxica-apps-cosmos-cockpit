@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="<%= I18n.locale %>" data-edition="<%= brand_tld.downcase %>">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="<%= response.get_header("Referrer-Policy") || "no-referrer" %>">
+    <%= display_meta_tags site: "#{ENV.fetch("BRAND_NAME").upcase} (#{brand_tld})",
+                          title: content_for(:ceremony_title),
+                          separator: "—",
+                          reverse: true %>
+    <%= render "shared/ui/standalone_ceremony_style" %>
+    <% if controller.is_a?(::Base::App::ApplicationController) %>
+      <%= render "layouts/base/app/session_tabs" %>
+    <% end %>
+  </head>
+  <body>
+    <header class="ceremony-header">
+      <p class="ceremony-brand"><%= ENV.fetch("BRAND_NAME").upcase %> <span><%= brand_tld %></span></p>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="ceremony">
+        <%= yield %>
+      </div>
+    </main>
+    <footer class="ceremony-footer">
+      <small>© <%= Time.zone.today.year %> <%= ENV.fetch("BRAND_NAME") %></small>
+    </footer>
+  </body>
+</html>

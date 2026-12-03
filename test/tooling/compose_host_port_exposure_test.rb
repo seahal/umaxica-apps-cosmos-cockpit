@@ -8,27 +8,17 @@ require "yaml"
 # A `ports:` entry with no host address makes Podman bind 0.0.0.0, which places a development
 # service on every host interface (LAN, Wi-Fi, Ethernet, Tailscale). This test reads the Compose
 # files as text rather than running `podman compose config`, so it needs no container engine and
-# runs in CI.
+# runs in CI. It is a contract test over committed configuration, not a test of environment
+# construction (.agents/harnesses/rules/project/no-environment-tests.mdc).
 class ComposeHostPortExposureTest < Minitest::Test
   REPOSITORY_ROOT = File.expand_path("../..", __dir__)
 
-  # Every tracked Compose file that participates in a development `up`, plus the opt-in
-  # overlays. `.devcontainer/compose.yaml` defines `core`, whose publications the
-  # Dev Container relies on, so it belongs here too. The gitignored `compose.override.yaml` is
-  # deliberately absent: it is optional, per-machine, and not present on a fresh clone.
+  # Every tracked Compose file that participates in a development `up`. The gitignored
+  # `compose.override.yaml` is deliberately absent: it is optional, per-machine, and not present
+  # on a fresh clone.
   COMPOSE_FILES = %w(
     compose.yaml
-    .devcontainer/compose.yaml
-    compose.override.yaml.example
-    compose.remote-access.yaml
-    .devcontainer/compose.yaml
-    podman/fdw-poc/compose.fdw-poc.yml
-    docker/fdw-poc/compose.fdw-poc.yml
   ).freeze
-
-  # Services that must never be reachable from the host, at any bind address. Each is consumed
-  # only over a Compose network, by service name.
-  DATASTORE_SERVICES = %w(primary replica valkey-cache valkey-rate-limit).freeze
 
   # An IPv4 or IPv6 loopback host address is the only accepted publication target.
   LOOPBACK_HOST_ADDRESSES = ["127.0.0.1", "::1"].freeze
@@ -40,16 +30,6 @@ class ComposeHostPortExposureTest < Minitest::Test
                  "Compose port publications must name an explicit loopback host address " \
                  "(127.0.0.1 or ::1). A bare \"PORT:PORT\" binds 0.0.0.0 and exposes the " \
                  "service to the LAN."
-  end
-
-  def test_datastore_publications_are_loopback_only
-    offenders =
-      each_published_port.select do |entry|
-        DATASTORE_SERVICES.include?(entry.fetch(:service)) && !loopback?(entry.fetch(:published))
-      end
-
-    assert_empty offenders.map { |entry| describe(entry) },
-                 "Host-native Rails may use PostgreSQL and Valkey only through explicit loopback publications."
   end
 
   def test_no_service_uses_host_networking
@@ -64,10 +44,10 @@ class ComposeHostPortExposureTest < Minitest::Test
   end
 
   # fakecloud is the one AWS-facing service that is published, and only to loopback so OpenTofu
-  # and the AWS CLI can run from the host. It must never gain a container socket mount: that
+  # and the AWS CLI can run from the host. No service may gain a container socket mount: that
   # would hand it full container-management rights under the invoking user, which is a far
-  # larger grant than any port publication. See docs/operations/local-aws-fakecloud.md.
-  def test_fakecloud_mounts_no_container_socket
+  # larger grant than any port publication.
+  def test_no_service_mounts_a_container_socket
     offenders =
       each_service.flat_map do |file, service, definition|
         Array(definition["volumes"]).filter_map do |mount|
@@ -76,10 +56,7 @@ class ComposeHostPortExposureTest < Minitest::Test
         end
       end
 
-    assert_empty offenders,
-                 "No Compose service may mount a container runtime socket. fakecloud serves the " \
-                 "MSK control plane without one; handing it a socket to gain a real Kafka broker " \
-                 "would grant it the invoking user's full container-management rights."
+    assert_empty offenders, "No Compose service may mount a container runtime socket."
   end
 
   private
@@ -110,6 +87,12 @@ class ComposeHostPortExposureTest < Minitest::Test
 
     segments = text.split(":")
     (segments.length >= 3) ? segments.first : ""
+  end
+
+  # The host side of a mapping, with any `${VAR:-default}` resolved to its default. The default is
+  # what a fresh clone gets, so it is the value this contract pins.
+  def interpolate(text)
+    text.gsub(/\$\{[A-Z0-9_]+:-([^}]*)\}/, '\1')
   end
 
   def loopback?(address)

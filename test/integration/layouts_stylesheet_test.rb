@@ -6,34 +6,18 @@ require "test_helper"
 class StylesheetTagsTest < ActiveSupport::TestCase
   self.fixture_table_names = []
 
-  APPLICATION_LAYOUTS = {
-    "app/views/layouts/base/app/application.html.erb" => "entrypoints/base/app",
-    "app/views/layouts/base/com/application.html.erb" => "entrypoints/base/com",
-    "app/views/layouts/base/org/application.html.erb" => "entrypoints/base/org",
-    "app/views/layouts/auth/app/application.html.erb" => "entrypoints/sign/app",
-    "app/views/layouts/auth/com/application.html.erb" => "entrypoints/sign/com",
-    "app/views/layouts/auth/org/application.html.erb" => "entrypoints/sign/org",
-  }.freeze
-
   # One Inertia layout per user-facing FQDN, each loading only its own surface entrypoint.
   INERTIA_LAYOUTS = %w(
-    base/app base/com base/org
-    auth/app auth/com auth/org
-    side/app side/com side/org
-    core/app core/com core/org core/dev
-    palm/app
+    base/app base/com base/org tech/org
   ).to_h do |surface|
     family, boundary = surface.split("/")
     ["app/views/layouts/#{surface}/inertia.html.erb", "entrypoints/inertia/#{family}_#{boundary}.tsx"]
   end.freeze
 
   TURNSTILE_LAYOUTS = %w(
-    app/views/layouts/base/app/application.html.erb
-    app/views/layouts/base/com/application.html.erb
-    app/views/layouts/base/org/application.html.erb
-    app/views/layouts/auth/app/application.html.erb
-    app/views/layouts/auth/com/application.html.erb
-    app/views/layouts/auth/org/application.html.erb
+    app/views/layouts/base/app/inertia.html.erb
+    app/views/layouts/base/com/inertia.html.erb
+    app/views/layouts/base/org/inertia.html.erb
   ).freeze
 
   FORBIDDEN_TAILWIND_FRAGMENTS = %w(
@@ -54,25 +38,12 @@ class StylesheetTagsTest < ActiveSupport::TestCase
     hover:
   ).freeze
 
-  test "application layouts stay Importmap-owned and Inertia layouts stay Vite-owned" do
-    APPLICATION_LAYOUTS.each_key do |path|
-      contents = Rails.root.join(path).read
-
-      assert_includes contents, "javascript_importmap_tags", "missing Importmap tags in #{path}"
-      assert_includes contents, "stylesheet_link_tag", "missing Propshaft stylesheet in #{path}"
-      assert_not_includes contents, "vite_", "application layout must not load Vite: #{path}"
-    end
-
+  test "Inertia layouts stay Vite-owned and free of layout-level hacks" do
     INERTIA_LAYOUTS.each do |path, entrypoint|
       contents = Rails.root.join(path).read
 
       assert_includes contents, %(vite_typescript_tag "#{entrypoint}"), "missing Vite entrypoint in #{path}"
       assert_not_includes contents, "javascript_importmap_tags", "Inertia layout must not load Importmap: #{path}"
-    end
-
-    (APPLICATION_LAYOUTS.merge(INERTIA_LAYOUTS)).each_key do |path|
-      contents = Rails.root.join(path).read
-
       assert_includes contents, "<meta charset=\"utf-8\">", "missing charset meta tag in #{path}"
       assert_includes contents, "display_meta_tags", "missing title metadata helper in #{path}"
       assert_not_includes contents, "content_for", "layout #{path} must not use content_for"
@@ -97,26 +68,7 @@ class StylesheetTagsTest < ActiveSupport::TestCase
     end
   end
 
-  test "target layouts include shared chrome and semantic landmarks" do
-    APPLICATION_LAYOUTS.each_key do |path|
-      contents = Rails.root.join(path).read
-
-      assert_includes contents, "<header>", "layout #{path} must include a header"
-      assert_includes contents, "<nav aria-label=", "layout #{path} must label navigation"
-      assert_includes contents, 'id="main"', "layout #{path} must place content in main#main"
-      assert_includes contents, "<footer>", "layout #{path} must include a footer"
-      assert_includes contents, 'render "layouts/shared/flash_messages"', "layout #{path} must render flash messages"
-      assert_includes contents, 'render "layouts/shared/current_banner"', "layout #{path} must render the banner"
-      assert_includes contents, 'render "layouts/shared/footer_cookie_controls"',
-                      "layout #{path} must render cookie controls"
-      assert_includes contents, 'render "layouts/shared/footer_theme_controls"',
-                      "layout #{path} must render theme controls"
-      assert_includes contents, 'render "layouts/shared/copyright"',
-                      "layout #{path} must render copyright"
-    end
-  end
-
-  test "sign and base application layouts own turnstile api loading" do
+  test "Base inertia layouts own turnstile api loading" do
     TURNSTILE_LAYOUTS.each do |path|
       contents = Rails.root.join(path).read
 
@@ -132,17 +84,6 @@ class StylesheetTagsTest < ActiveSupport::TestCase
     gemfile = Rails.root.join("Gemfile").read
 
     assert_match(/^\s*gem\s+["']importmap-rails["']/, gemfile)
-  end
-
-  test "application layouts keep the turbo refresh contract" do
-    APPLICATION_LAYOUTS.each_key do |path|
-      contents = Rails.root.join(path).read
-
-      assert_includes contents, 'meta name="turbo-refresh-method" content="morph"',
-                      "missing turbo refresh method meta tag in #{path}"
-      assert_includes contents, 'meta name="turbo-refresh-scroll" content="preserve"',
-                      "missing turbo refresh scroll meta tag in #{path}"
-    end
   end
 
   # An Inertia shell owns the document and nothing else: the header, footer and preference controls

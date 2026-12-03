@@ -1,23 +1,18 @@
-import Page from "@/components/ui/Page";
-import type { IdentityLink } from "@/types/identity";
+import Page, { type PageUpLink } from "@/components/ui/Page";
 
 type Props = {
   title: string;
-  reset_unavailable: string;
-  back_link: IdentityLink;
+  description: string;
+  up_link: PageUpLink;
 };
 
-export default function MfaResetShow({
-  title,
-  reset_unavailable: resetUnavailable,
-  back_link: backLink,
-}: Props) {
+export default function MfaResetShow({ title, description, up_link: upLink }: Props) {
   return (
     <Page
       title={title}
-      description={resetUnavailable}
-      up={backLink}
-      width="narrow"
+      description={description}
+      up={upLink}
+      upVisit="inertia"
     />
   );
 }

@@ -1,0 +1,12 @@
+<h1><%= t("base.shared.identity.passkeys.enrollment_title") %></h1>
+<% if local_assigns[:step_up_unavailable] %>
+  <p role="alert"><%= unavailable_message %></p>
+<% elsif local_assigns[:capacity_reached] %>
+  <p role="alert"><%= t("base.shared.identity.passkeys.enrollment_capacity_reached") %></p>
+<% else %>
+  <%= form_with url: base_app_identity_passkey_enrollment_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+    <%= submit_tag t("actions.continue") %>
+  <% end %>
+  <%= render "base/app/identity/passkey_enrollments/form_submission" %>
+<% end %>
+<%= link_to t("actions.back"), base_app_identity_passkeys_path(ri: params[:ri]) %>

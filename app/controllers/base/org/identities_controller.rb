@@ -7,27 +7,72 @@ module Base
       include ::SurfaceInertiaPage
 
       AUTHENTICATION_MODE = :private
+
+      layout "base/org/inertia"
+      inertia_share chrome: -> { surface_chrome }
+      inertia_share clear_history: -> { session[:inertia_clear_history] == true }
+
       declare_authentication_mode! :private
 
-      before_action :authenticate_operator!
+      public
 
       def show
         authorize!(current_operator, to: :show?)
         render inertia: true, props: {
           title: "Identity",
           description: "Signed in",
-          sections: [
-            {
-              heading: "Account",
-              items: [
-                {
-                  label: t("sign.app.settings.show.logout"),
-                  href: new_base_org_sign_out_path(ri: params[:ri]),
-                },
-              ],
-            },
-          ],
+          up_link: dashboard_up_link(label: t("base.shared.identity.up_link")),
+          sections: identity_hub_sections,
         }
+      end
+
+      private
+
+      def identity_hub_sections
+        [
+          {
+            heading: t("base.shared.identity.sections.profile"),
+            items: [
+              identity_hub_link(:emails, base_org_identity_emails_path(ri: params[:ri])),
+              identity_hub_link(:telephones, base_org_identity_telephones_path(ri: params[:ri])),
+              identity_hub_link(:birthdate, base_org_identity_birthdate_path(ri: params[:ri])),
+            ],
+          },
+          {
+            heading: t("base.shared.identity.sections.experience"),
+            items: [identity_hub_link(:experience, base_org_identity_experience_path(ri: params[:ri]))],
+          },
+          {
+            heading: t("base.shared.identity.sections.security"),
+            items: identity_security_items,
+          },
+          {
+            heading: t("base.shared.identity.sections.external_services"),
+            items: [{
+              label: t("base.shared.identity.social_identities.title"),
+              href: base_org_identity_social_identities_path(ri: params[:ri]),
+            }],
+          },
+          {
+            heading: t("base.shared.identity.sections.account"),
+            items: [
+              identity_hub_link(:withdrawal, base_org_identity_withdrawal_path(ri: params[:ri])),
+            ],
+          },
+        ]
+      end
+
+      def identity_hub_link(key, href)
+        { label: t(key, scope: "base.shared.identity.links"), href: href }
+      end
+
+      def identity_security_items
+        [
+          identity_hub_link(:passkey, base_org_identity_passkeys_path(ri: params[:ri])),
+          identity_hub_link(:secrets, base_org_identity_secrets_path(ri: params[:ri])),
+          identity_hub_link(:activities, base_org_identity_activities_path(ri: params[:ri])),
+          identity_hub_link(:standing, base_org_identity_standing_path(ri: params[:ri])),
+        ]
       end
     end
   end

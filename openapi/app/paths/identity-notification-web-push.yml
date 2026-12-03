@@ -1,0 +1,66 @@
+# GET and PATCH /api/v0/identity/notification/web_push on the app surface.
+servers:
+  - url: https://www.umaxica.app
+    description: Base public host for the app surface.
+get:
+  summary: Read account Web Push setting
+  description: Returns `unset` when the account has made no explicit choice.
+  operationId: getIdentityNotificationWebPush
+  tags: [Settings]
+  security:
+    - BaseSession: []
+  responses:
+    "200":
+      description: Current Web Push setting.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/WebPushSetting"
+    "401":
+      $ref: "../../shared/components.yml#/responses/AuthenticationRequired"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"
+patch:
+  summary: Update account Web Push setting
+  description: >-
+    Saves an explicit choice. Requires a same-origin request with valid CSRF protection. The
+    explicit disabled setting suppresses browser permission prompts.
+  operationId: patchIdentityNotificationWebPush
+  tags: [Settings]
+  security:
+    - BaseSession: []
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: "../../shared/components.yml#/schemas/WebPushWrite"
+  responses:
+    "200":
+      description: Web Push setting after the update.
+      headers:
+        Cache-Control:
+          $ref: "../../shared/components.yml#/headers/NoStore"
+      content:
+        application/json:
+          schema:
+            $ref: "../../shared/components.yml#/schemas/WebPushWrite"
+    "400":
+      $ref: "../../shared/components.yml#/responses/BadRequest"
+    "401":
+      $ref: "../../shared/components.yml#/responses/AuthenticationRequired"
+    "403":
+      $ref: "../../shared/components.yml#/responses/CsrfVerificationFailed"
+    "406":
+      $ref: "../../shared/components.yml#/responses/NotAcceptable"
+    "415":
+      $ref: "../../shared/components.yml#/responses/UnsupportedMediaType"
+    "422":
+      $ref: "../../shared/components.yml#/responses/ValidationFailed"
+    "429":
+      $ref: "../../shared/components.yml#/responses/RateLimited"

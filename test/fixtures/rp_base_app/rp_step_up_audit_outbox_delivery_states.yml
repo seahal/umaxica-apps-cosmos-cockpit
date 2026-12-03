@@ -1,0 +1,9 @@
+# Fixed reference rows; the matching migration inserts them in deployed databases.
+_fixture:
+  model_class: RpStepUpAuditOutboxDeliveryState
+
+pending:
+  id: <%= RpStepUpAuditOutboxDeliveryState::PENDING %>
+
+delivered:
+  id: <%= RpStepUpAuditOutboxDeliveryState::DELIVERED %>

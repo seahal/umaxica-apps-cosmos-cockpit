@@ -1,163 +1,227 @@
-import { router } from "@inertiajs/react";
+import { useEffect, useState } from "react";
 
 import { useConfirm } from "@/components/ConfirmDialog";
 import Button from "@/components/ui/Button";
-import Page from "@/components/ui/Page";
-import Table from "@/components/ui/Table";
-import type { IdentityLink } from "@/types/identity";
+import { groupedListClass } from "@/components/ui/NavList";
+import Page, { type PageUpLink } from "@/components/ui/Page";
+import { csrfToken } from "@/lib/csrf";
 
 type SessionRow = {
-  public_id: string;
-  status: string;
-  kind: string;
-  binding: string;
-  last_activity: string;
-  created: string;
-  refresh_expires: string;
   current: boolean;
-  revoke_url: string;
+  created: string;
+  expires: string;
+  sign_out_url: string | null;
 };
 
-type BulkRevocation = {
-  others_label: string;
-  others_confirm: string;
-  others_url: string;
-  all_label: string;
-  all_confirm: string;
-  all_url: string;
+type Inventory = {
+  sessions: SessionRow[];
+  sign_out_all_url: string | null;
 };
+
+function isActionUrl(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    new URL(value, window.location.origin).origin === window.location.origin
+  );
+}
+
+function isSessionRow(value: unknown): value is SessionRow {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "current" in value &&
+    typeof value.current === "boolean" &&
+    "created" in value &&
+    typeof value.created === "string" &&
+    "expires" in value &&
+    typeof value.expires === "string" &&
+    "sign_out_url" in value &&
+    (value.current ? value.sign_out_url === null : isActionUrl(value.sign_out_url))
+  );
+}
+
+function isInventory(value: unknown): value is Inventory {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "sessions" in value &&
+    Array.isArray(value.sessions) &&
+    value.sessions.every(isSessionRow) &&
+    "sign_out_all_url" in value &&
+    (value.sign_out_all_url === null || isActionUrl(value.sign_out_all_url))
+  );
+}
 
 type Props = {
   title: string;
+  description: string;
+  inventory_url: string;
+  loading_message: string;
+  unavailable_message: string;
   empty_message: string;
-  back_link: IdentityLink;
-  table_headings: {
-    session: string;
-    kind: string;
-    binding: string;
-    last_activity: string;
-    created: string;
-    refresh_expires: string;
-  };
   current_label: string;
-  revoke_label: string;
-  revoke_confirm: string;
-  bulk_revocation: BulkRevocation | null;
-  sessions: SessionRow[];
+  created_label: string;
+  expires_label: string;
+  sign_out_label: string;
+  sign_out_all_label: string;
+  sign_out_confirmation: string;
+  sign_out_all_confirmation: string;
+  cancel_label: string;
+  up_link: PageUpLink;
 };
 
-export default function SessionsIndex({
-  title,
-  empty_message: emptyMessage,
-  back_link: backLink,
-  table_headings: headings,
-  current_label: currentLabel,
-  revoke_label: revokeLabel,
-  revoke_confirm: revokeConfirm,
-  bulk_revocation: bulkRevocation,
-  sessions,
-}: Props) {
-  const { confirm, dialog } = useConfirm();
+type InventoryState =
+  | { status: "loading" | "unavailable" }
+  | { status: "ready"; inventory: Inventory };
 
-  const revoke = (url: string, message: string, label: string) => {
-    confirm({ message, confirmLabel: label }, () => router.delete(url));
-  };
-
+export default function IdentitySessionsIndex(props: Props) {
   return (
     <Page
-      title={title}
-      up={backLink}
-      width="wide"
-      {...(bulkRevocation === null
-        ? {}
-        : {
-            actions: (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() =>
-                    revoke(
-                      bulkRevocation.others_url,
-                      bulkRevocation.others_confirm,
-                      bulkRevocation.others_label,
-                    )
-                  }
-                >
-                  {bulkRevocation.others_label}
-                </Button>
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onPress={() =>
-                    revoke(
-                      bulkRevocation.all_url,
-                      bulkRevocation.all_confirm,
-                      bulkRevocation.all_label,
-                    )
-                  }
-                >
-                  {bulkRevocation.all_label}
-                </Button>
-              </>
-            ),
-          })}
+      title={props.title}
+      description={props.description}
+      up={props.up_link}
+      upVisit="inertia"
     >
-      {sessions.length === 0 ? (
-        <p className="text-sm text-fg-muted">{emptyMessage}</p>
-      ) : (
-        <Table>
-          <thead>
-            <tr>
-              <th scope="col">{headings.session}</th>
-              <th scope="col">{headings.kind}</th>
-              <th scope="col">{headings.binding}</th>
-              <th scope="col">{headings.last_activity}</th>
-              <th scope="col">{headings.created}</th>
-              <th scope="col">{headings.refresh_expires}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {sessions.map((session) => (
-              <tr key={session.public_id}>
-                <td>
-                  <span className="font-mono break-all">{session.public_id}</span>
-                  {session.current ? (
-                    <span
-                      className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-medium
-                        text-accent-fg"
-                    >
-                      {currentLabel}
-                    </span>
-                  ) : null}
-                  <p className="text-xs text-fg-muted">{session.status}</p>
-                </td>
-                <td>{session.kind}</td>
-                <td>{session.binding}</td>
-                <td className="whitespace-nowrap text-fg-muted">{session.last_activity}</td>
-                <td className="whitespace-nowrap text-fg-muted">{session.created}</td>
-                <td className="whitespace-nowrap text-fg-muted">{session.refresh_expires}</td>
-                <td>
-                  {session.current ? null : (
-                    <Button
-                      type="button"
-                      variant="danger"
-                      size="sm"
-                      onPress={() => revoke(session.revoke_url, revokeConfirm, revokeLabel)}
-                    >
-                      {revokeLabel}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
-      {dialog}
+      <SessionInventory
+        key={props.inventory_url}
+        {...props}
+      />
     </Page>
+  );
+}
+
+function SessionInventory(props: Props) {
+  const [state, setState] = useState<InventoryState>({ status: "loading" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    // A standalone fetch keeps action URLs out of the Inertia page object and history.
+    async function load() {
+      try {
+        const response = await fetch(props.inventory_url, {
+          headers: { Accept: "application/json" },
+          mode: "same-origin",
+          credentials: "same-origin",
+          cache: "no-store",
+          redirect: "error",
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error("Session inventory request failed");
+        }
+        const inventory: unknown = await response.json();
+        if (!isInventory(inventory)) {
+          throw new Error("Invalid session inventory");
+        }
+        if (!controller.signal.aborted) {
+          setState({ status: "ready", inventory });
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setState({ status: "unavailable" });
+        }
+      }
+    }
+
+    void load();
+    return () => controller.abort();
+  }, [props.inventory_url]);
+
+  if (state.status !== "ready") {
+    return (
+      <output>
+        {state.status === "loading" ? props.loading_message : props.unavailable_message}
+      </output>
+    );
+  }
+
+  const { sessions, sign_out_all_url: signOutAllUrl } = state.inventory;
+
+  if (sessions.length === 0) {
+    return <p>{props.empty_message}</p>;
+  }
+
+  return (
+    <>
+      <ul className={groupedListClass}>
+        {sessions.map((session) => (
+          <li
+            key={session.sign_out_url ?? "current"}
+            className="flex flex-col items-start gap-3 p-4"
+          >
+            {session.current && <strong>{props.current_label}</strong>}
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+              <dt>{props.created_label}</dt>
+              <dd>{session.created}</dd>
+              <dt>{props.expires_label}</dt>
+              <dd>{session.expires}</dd>
+            </dl>
+            {session.sign_out_url && (
+              <SignOutForm
+                action={session.sign_out_url}
+                label={props.sign_out_label}
+                message={props.sign_out_confirmation}
+                cancelLabel={props.cancel_label}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      {signOutAllUrl && (
+        <SignOutForm
+          action={signOutAllUrl}
+          label={props.sign_out_all_label}
+          message={props.sign_out_all_confirmation}
+          cancelLabel={props.cancel_label}
+        />
+      )}
+    </>
+  );
+}
+
+function SignOutForm({
+  action,
+  label,
+  message,
+  cancelLabel,
+}: {
+  action: string;
+  label: string;
+  message: string;
+  cancelLabel: string;
+}) {
+  const { confirm, dialog } = useConfirm();
+  // A document submission lets Rails redirect to Step-Up without replaying the mutation.
+  return (
+    <form
+      action={action}
+      method="post"
+      data-turbo="false"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        confirm({ message, confirmLabel: label, cancelLabel }, () => form.submit());
+      }}
+    >
+      <input
+        type="hidden"
+        name="_method"
+        value="delete"
+      />
+      <input
+        type="hidden"
+        name="authenticity_token"
+        value={csrfToken()}
+      />
+      <Button
+        type="submit"
+        variant="danger"
+      >
+        {label}
+      </Button>
+      {dialog}
+    </form>
   );
 }

@@ -3,15 +3,15 @@
 
 ENV["BUNDLE_GEMFILE"] ||= File.expand_path("../Gemfile", __dir__)
 
-# Load the repository's non-secret local contract before Rails configuration is evaluated.
-# Compose may provide topology, but the application reads the same contract on bare metal and
-# in a Dev Container; it never needs Compose to decide its own configuration.
+# A browser E2E flag is valid only in an explicitly selected Rails test process.
+if ENV["RAILS_BROWSER_E2E"] && !(ENV.fetch("RAILS_BROWSER_E2E") == "1" && ENV.fetch("RAILS_ENV") == "test")
+  raise ArgumentError, "RAILS_BROWSER_E2E requires RAILS_ENV=test"
+end
+
 require_relative "../lib/local_environment"
-LocalEnvironment.load!
 
 require "bundler/setup" # Set up gems listed in the Gemfile.
 
-# In the devcontainer the workspace (including tmp/cache) is a ZFS bind mount;
 # test boots (16 parallel workers) hammer the bootsnap cache, so keep it on
 # tmpfs-backed /tmp for tests. Dev keeps the default tmp/cache so the cache
 # survives container restarts.

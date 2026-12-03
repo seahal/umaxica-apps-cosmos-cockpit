@@ -8,107 +8,112 @@ module Base
         include ::SurfaceInertiaPage
 
         AUTHENTICATION_MODE = :private
+
         declare_authentication_mode! :private
 
-        before_action :authenticate_client!
-        before_action :set_session, only: %i(show destroy)
+        step_up only: %i(destroy destroy_one), scope: "session_revoke_all", at: :action
+
+        public
 
         def index
-          authorize!(ClientToken, to: :index?)
-          sessions = visible_sessions.order(created_at: :desc)
-          render inertia: true, props: sessions_index_props(sessions)
-        end
+          authorize!(current_client, to: :show?)
+          response.headers["Vary"] = "Accept, X-Inertia"
 
-        def show
-          authorize!(@session)
-          render inertia: true, props: {
-            title: t(".page_title"),
-            session: serialize_session(@session),
-            back_link: {
-              label: t("sign.app.settings.show.back"),
-              href: base_app_identity_sessions_path(ri: params[:ri]),
-            },
-          }
+          respond_to do |format|
+            format.html { render inertia: true, props: inventory_page_props }
+            format.json do
+              if request.headers.key?("X-Inertia") || request.headers["Accept"] != "application/json"
+                head :not_acceptable
+              else
+                render json: session_inventory
+              end
+            end
+          end
         end
 
         def destroy
-          authorize!(@session)
-          return redirect_to(
-            base_app_identity_sessions_path(ri: params[:ri]),
-            status: :see_other,
-          ) if current_session_record?(@session)
+          authorize!(current_client, to: :update?)
+          revoke_sessions
+        end
 
-          revoke_selected_session!(@session)
-          redirect_to(base_app_identity_sessions_path(ri: params[:ri]), status: :see_other)
+        def destroy_one
+          authorize!(current_client, to: :update?)
+          revoke_sessions(target_ref: params.expect(:id))
         end
 
         private
 
-        def visible_sessions = current_client.client_tokens.session_inventory
-
-        def set_session = @session = visible_sessions.find_by!(public_id: params.expect(:id))
-
-        def current_session_record?(session) = session&.public_id == current_session_public_id
-
-        def sessions_index_props(sessions)
-          serialized = sessions.map { |session| serialize_session(session) }
-
+        def inventory_page_props
           {
-            title: "Sessions",
-            empty_message: t("base.app.identity.sessions.index.empty_message"),
-            back_link: {
-              label: t("sign.app.settings.show.back"),
-              href: base_app_identity_path(ri: params[:ri]),
+            title: t("base.shared.identity.sessions.title"),
+            description: t("base.app.identity.rp_sessions_description"),
+            inventory_url: base_app_identity_sessions_path(ri: params[:ri]),
+            loading_message: t("base.shared.identity.sessions.loading"),
+            unavailable_message: t("base.shared.identity.sessions.unavailable"),
+            empty_message: t("base.shared.identity.sessions.empty"),
+            current_label: t("base.shared.identity.sessions.current_session"),
+            created_label: t("base.shared.identity.sessions.columns.created"),
+            expires_label: t("base.shared.identity.sessions.columns.expires_at"),
+            sign_out_label: t("base.app.identity.log_out_session"),
+            sign_out_all_label: t("base.app.identity.log_out_other_sessions"),
+            sign_out_confirmation: t("base.app.identity.sessions.index.revoke_confirm"),
+            sign_out_all_confirmation: t("base.app.identity.sessions.index.revoke_others_confirm"),
+            cancel_label: t("actions.cancel"),
+            up_link: {
+              label: t("base.shared.identity.up_link"),
+              href: base_app_sessions_path(ri: params[:ri]),
             },
-            table_headings: {
-              session: "Session",
-              kind: "Kind",
-              binding: "Binding",
-              last_activity: "Last activity",
-              created: "Created",
-              refresh_expires: "Refresh expires",
-            },
-            current_label: "current",
-            revoke_label: "Revoke",
-            revoke_confirm: t("base.app.identity.sessions.index.revoke_confirm"),
-            bulk_revocation: (serialized.any? { |session| !session.fetch(:current) }) ? bulk_revocation_props : nil,
-            sessions: serialized,
           }
         end
 
-        def bulk_revocation_props
-          {
-            others_label: t("sign.app.settings.sessions.revoke.others_button"),
-            others_confirm: t("sign.app.settings.sessions.revoke.others_confirm"),
-            others_url: base_app_identity_other_sessions_path(ri: params[:ri]),
-            all_label: t("sign.app.settings.sessions.revoke.all_button"),
-            all_confirm: t("sign.app.settings.sessions.revoke.all_confirm"),
-            all_url: base_app_identity_session_set_path(ri: params[:ri]),
-          }
+        # Action URLs contain signed target references and must never enter Inertia history.
+        def session_inventory
+          current_session = browser_rp_access_state.rp_session
+          rows =
+            active_sessions_for(current_session).map do |record|
+              current = record.id == current_session.id
+              {
+                current:,
+                created: l(record.created_at, format: :short),
+                expires: l(record.absolute_expires_at, format: :short),
+                sign_out_url: current ? nil : session_sign_out_url(record),
+              }
+            end
+          sign_out_all_url = base_app_other_sessions_path(ri: params[:ri]) if rows.any? { |row| !row[:current] }
+          { sessions: rows, sign_out_all_url: }
         end
 
-        def serialize_session(session)
-          {
-            public_id: session.public_id,
-            status: session.user_token_status_id.to_s,
-            kind: session.user_token_kind_id.to_s,
-            binding: session.dbsc_enabled? ? "DBSC" : "NORMAL",
-            last_activity: I18n.l(session.last_used_at || session.created_at, format: :short),
-            created: I18n.l(session.created_at, format: :short),
-            refresh_expires: I18n.l(session.discarded_at, format: :short),
-            current: current_session_record?(session),
-            revoke_url: base_app_identity_session_path(session.public_id, ri: params[:ri]),
-          }
+        def active_sessions_for(current_session)
+          RpBaseAppRecord.connected_to(role: :writing) do
+            binding = RpBaseAppOpSessionBinding.find(current_session.op_session_binding_id)
+            RpBaseAppSession.active_for_identity(binding.identity_binding_id, now: RpBaseAppRecord.database_now)
+              .order(created_at: :desc, id: :desc)
+              .select(:id, :created_at, :absolute_expires_at).to_a
+          end
         end
 
-        def revoke_selected_session!(session)
-          AuthenticationSelectedSessionRevoker.call(
-            owner: current_client,
-            token: session,
-            current_token: current_session,
-            current_session_public_id: current_session_public_id,
-            reason: "settings.session.revoke",
+        def session_sign_out_url(record)
+          ref = record.signed_id(purpose: RpBaseAppSession::SIGN_OUT_REFERENCE_PURPOSE)
+          sign_out_base_app_session_path(ref, ri: params[:ri])
+        end
+
+        def revoke_sessions(target_ref: nil)
+          return if require_declared_step_up! == false
+
+          BaseAppOtherSessionsRevoker.call(
+            actor: current_client, current_session: browser_rp_access_state.rp_session,
+            evidence: current_step_up_evidence, target_ref:,
           )
+          redirect_to(base_app_identity_sessions_path(ri: params[:ri]), status: :see_other)
+        rescue BaseAppOtherSessionsRevoker::Denied
+          head :forbidden
+        rescue ActiveRecord::RecordNotFound
+          head :not_found
+        end
+
+        def step_up_navigation_targets
+          location = base_app_identity_sessions_path(ri: nil)
+          { return_target: location, cancel_target: location }
         end
       end
     end

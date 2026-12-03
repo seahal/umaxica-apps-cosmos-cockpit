@@ -4,6 +4,8 @@ require "test_helper"
 # require "helpers/global_test_support"
 
 class ObservabilityRedactorTest < ActiveSupport::TestCase
+  self.fixture_table_names = []
+
   test "scrubs nested sensitive values and urls" do
     value = ObservabilityRedactor.scrub(
       {
@@ -25,6 +27,71 @@ class ObservabilityRedactorTest < ActiveSupport::TestCase
 
   test "scrubs query-bearing strings" do
     assert_equal "https://example.com/path", ObservabilityRedactor.scrub("https://example.com/path?jwt=abc")
+  end
+
+  test "scrubs admission confirmation references embedded in URL paths" do
+    reference = SecureRandom.uuid
+
+    assert_equal "https://example.com/ceremony/[FILTERED]/confirmation",
+                 ObservabilityRedactor.scrub_url("https://example.com/ceremony/#{reference}/confirmation?ri=jp")
+  end
+
+  test "path redaction preserves missing and empty sentinels and unrelated neighboring routes" do
+    assert_nil ObservabilityRedactor.scrub_path(nil)
+    ["", "/", "/ceremony//confirmation", "/ceremony/fixture/confirmation-extra"].each do |path|
+      assert_equal path, ObservabilityRedactor.scrub_path(path)
+    end
+
+    assert_equal "/ceremony/[FILTERED]/confirmation",
+                 ObservabilityRedactor.scrub_path("/ceremony/fixture/confirmation")
+  end
+
+  test "relative confirmation redirects redact the reference and discard registration parameters" do
+    %w(ceremony ceremony_bindings).each do |prefix|
+      assert_equal "/#{prefix}/[FILTERED]/confirmation",
+                   ObservabilityRedactor.scrub_path("/#{prefix}/fixture/confirmation?h=payload&s=signature")
+    end
+  end
+
+  test "scrubs token-shaped values inside free-form diagnostic strings" do
+    raw_jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzZWNyZXQifQ.signature-value"
+
+    value = ObservabilityRedactor.scrub("verification failed: #{raw_jwt}; Bearer access-token-value")
+
+    assert_equal "verification failed: [FILTERED]; [FILTERED]", value
+  end
+
+  test "scrubs normalized forwarding and request-id header names" do
+    {
+      "X-Forwarded-For" => "198.51.100.10",
+      "X-Request-Id" => "request-reference",
+      "HTTP_X_FORWARDED_FOR" => "198.51.100.10",
+      "HTTP_CF_CONNECTING_IP" => "198.51.100.10",
+      "REMOTE_ADDR" => "198.51.100.10",
+      "HTTP_CLIENT_IP" => "198.51.100.10",
+    }.each do |key, value|
+      assert_equal({ key => "[FILTERED]" }, ObservabilityRedactor.scrub({ key => value }), key)
+    end
+  end
+
+  test "scrubs every sensitive key family shared with parameter filtering" do
+    %w(
+      telephone birthdate ssn cvv cvc pem certificate jwk jwks keyset recovery_code
+      h3_envelope h3_reference credential credential_id logout_intent_proof salt crypt
+    ).each do |key|
+      assert_equal({ key => "[FILTERED]" }, ObservabilityRedactor.scrub({ key => "private-value" }), key)
+    end
+  end
+
+  test "scrubs sensitive assignments in exception and diagnostic strings" do
+    assert_equal "failure jwk: [FILTERED] telephone=[FILTERED]",
+                 ObservabilityRedactor.scrub("failure jwk: private-key telephone=5551234")
+  end
+
+  test "scrubs named credential values inside free-form diagnostic strings" do
+    value = ObservabilityRedactor.scrub("failure token=secret-value access_token: another-secret")
+
+    assert_equal "failure [FILTERED] [FILTERED]", value
   end
 
   test "scrub_url returns REDACTED for an unparseable URI" do
@@ -81,6 +148,6 @@ class ObservabilityRedactorTest < ActiveSupport::TestCase
     assert_equal "def", result[:payload_digest12]
     assert_equal 10, result[:content_length]
     assert_equal 3, result[:message_parts]
-    assert_equal "keep", result[:normal_key]
+    assert_equal "[FILTERED]", result[:normal_key]
   end
 end

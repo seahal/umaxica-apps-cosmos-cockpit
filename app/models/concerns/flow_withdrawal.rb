@@ -4,12 +4,7 @@
 module FlowWithdrawal
   extend ActiveSupport::Concern
 
-  include FlowBase
-
-  included do
-    cycle_status_column :status_id
-  end
-
+  public
   def withdrawal_requested?
     cycle_status?(status_id_for("REQUESTED"))
   end
@@ -24,6 +19,10 @@ module FlowWithdrawal
 
   def withdrawal_recovered?
     cycle_status?(status_id_for("RECOVERED"))
+  end
+
+  def withdrawal_cancelled?
+    cycle_status?(status_id_for("CANCELLED"))
   end
 
   def withdrawal_terminated?
@@ -44,6 +43,18 @@ module FlowWithdrawal
 
   def discard_withdrawal!(now: Time.current, **event_attrs)
     transition_withdrawal_to!("DISCARDED", allowed_from: ["CLOSING"], now: now, **event_attrs)
+  end
+
+  # The member withdrew the request before confirming it. This is a completed user decision, not
+  # a failure, so it is recorded apart from FAILED.
+  def cancel_withdrawal!(now: Time.current, **event_attrs)
+    transition_withdrawal_to!(
+      "CANCELLED",
+      allowed_from: ["REQUESTED"],
+      changes: { completed_at: now },
+      now: now,
+      **event_attrs,
+    )
   end
 
   def recover_withdrawal!(now: Time.current, **event_attrs)

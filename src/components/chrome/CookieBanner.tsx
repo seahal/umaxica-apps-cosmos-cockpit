@@ -1,18 +1,12 @@
-// React port of the `cookie-banner` Stimulus controller.
-//
-// The consent decision itself stays on the server: this component only reports a choice to
-// /web/v0/cookie and reflects what the server answers. It never writes the consent cookie itself,
-// because the verified preference JWT is minted server-side.
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import Button from "@/components/ui/Button";
-import { hasRecordedCookieConsent } from "@/lib/cookies";
-import { readBoolean } from "@/lib/payload";
-import { csrfToken, preferenceQueryParameters } from "@/lib/request";
+import ButtonLink from "@/components/ui/ButtonLink";
+import { csrfToken, preferenceQueryParameters, sameOriginEndpoint } from "@/lib/request";
 import type { ChromeCookieControls } from "@/types/inertia";
 
-function cookieEndpointUrl(): string {
-  const endpoint = new URL("/web/v0/cookie", window.location.origin);
+function cookieEndpointUrl(endpointUrl: string): string {
+  const endpoint = sameOriginEndpoint(endpointUrl);
   for (const [key, value] of preferenceQueryParameters()) {
     endpoint.searchParams.set(key, value);
   }
@@ -20,74 +14,65 @@ function cookieEndpointUrl(): string {
 }
 
 export default function CookieBanner({ controls }: { controls: ChromeCookieControls }) {
-  // Nothing is painted until something says the visitor has not answered. The consent buffer
-  // cookie is a projection of the same decision the endpoint below reports, and reading it through
-  // the Cookie Store API is asynchronous, so it can no longer seed the first render - starting
-  // hidden is what keeps a visitor who already answered from seeing the banner flash on every
-  // load, which is the flash that projection exists to prevent.
-  const [visible, setVisible] = useState(false);
+  if (controls.hidden || !controls.show_banner) {
+    return null;
+  }
+
+  if (controls.endpoint_url === null) {
+    return (
+      <section
+        id="cookie-banner"
+        aria-labelledby="cookie-title"
+        className="border-t border-line bg-surface"
+      >
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-3 p-4">
+          <h2
+            id="cookie-title"
+            className="text-sm font-semibold text-fg"
+          >
+            {controls.title}
+          </h2>
+          <ButtonLink
+            variant="secondary"
+            size="sm"
+            href={controls.settings_url}
+          >
+            {controls.open_settings}
+          </ButtonLink>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <CookieBannerPrompt
+      controls={controls}
+      endpointUrl={controls.endpoint_url}
+    />
+  );
+}
+
+function CookieBannerPrompt({
+  controls,
+  endpointUrl,
+}: {
+  controls: ChromeCookieControls;
+  endpointUrl: string;
+}) {
+  const [dismissed, setDismissed] = useState<ChromeCookieControls>();
+  const [failed, setFailed] = useState<ChromeCookieControls>();
   const [submitting, setSubmitting] = useState(false);
-  // An answer given before the read returns wins, the same way a theme choice does: the visitor is
-  // more current than the in-flight request, and re-raising a banner they just dismissed is worse
-  // than showing a stale one.
-  const answered = useRef(false);
-  // The endpoint is the authority, so once it has answered the cookie must not speak again. The
-  // two reads race - one local, one over the network - and without this a slow cookie read could
-  // raise a banner the server had already said to hide.
-  const reconciled = useRef(false);
 
-  useEffect(() => {
-    let active = true;
-
-    // The projection only ever raises the banner. It cannot hide one, because a cookie recording
-    // consent is not itself proof the server still agrees; that is what the endpoint answers.
-    const readConsentBuffer = async () => {
-      const recorded = await hasRecordedCookieConsent();
-
-      if (active && !answered.current && !reconciled.current && !recorded) {
-        setVisible(true);
-      }
-    };
-
-    const readConsent = async () => {
-      try {
-        const response = await fetch(cookieEndpointUrl());
-        if (!response.ok) {
-          return;
-        }
-        const state: unknown = await response.json();
-        if (active && !answered.current) {
-          reconciled.current = true;
-          // `show_banner` is the field the endpoint answers with
-          // (`PreferenceWebCookieActions#show`). Reading `consented` here - a key that response
-          // has never carried - is why a recorded decision never suppressed the banner: the read
-          // silently found nothing and left it up on every load.
-          //
-          // Anything other than an explicit `false` leaves the banner visible, because a consent
-          // prompt that fails to appear is the worse of the two failures.
-          setVisible(readBoolean(state, "show_banner") !== false);
-        }
-      } catch {
-        // Keep the banner visible when the verified preference JWT cannot be read.
-      }
-    };
-
-    void readConsentBuffer();
-    void readConsent();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (!visible) {
+  if (dismissed === controls) {
     return null;
   }
 
   const submitConsent = async (consented: boolean) => {
     setSubmitting(true);
+    setFailed(undefined);
+
     try {
-      const response = await fetch(cookieEndpointUrl(), {
+      const response = await fetch(cookieEndpointUrl(endpointUrl), {
         method: "PATCH",
         headers: {
           Accept: "application/json",
@@ -95,10 +80,8 @@ export default function CookieBanner({ controls }: { controls: ChromeCookieContr
           "X-CSRF-Token": csrfToken(),
         },
         body: JSON.stringify({
-          // Recording a decision is itself consent to store it, so `consented` is true for both
-          // answers; the category flags carry the actual choice.
           cookie: {
-            consented: true,
+            consented,
             functional: consented,
             performant: consented,
             targetable: consented,
@@ -107,9 +90,12 @@ export default function CookieBanner({ controls }: { controls: ChromeCookieContr
       });
 
       if (response.ok) {
-        answered.current = true;
-        setVisible(false);
+        setDismissed(controls);
+      } else {
+        setFailed(controls);
       }
+    } catch {
+      setFailed(controls);
     } finally {
       setSubmitting(false);
     }
@@ -125,16 +111,13 @@ export default function CookieBanner({ controls }: { controls: ChromeCookieContr
     <section
       id="cookie-banner"
       aria-labelledby="cookie-title"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-surface shadow-lg"
+      className="border-t border-line bg-surface"
     >
       <div className="relative mx-auto flex max-w-4xl flex-col gap-3 p-4">
         <Button
           variant="ghost"
           size="sm"
-          onPress={() => {
-            answered.current = true;
-            setVisible(false);
-          }}
+          onPress={() => setDismissed(controls)}
           aria-label={controls.close_button}
           className="absolute top-2 right-2 rounded-full p-2"
         >
@@ -171,7 +154,16 @@ export default function CookieBanner({ controls }: { controls: ChromeCookieContr
           {controls.title}
         </h2>
 
-        <p className="text-sm text-fg-muted">{controls.description_html}</p>
+        <p className="text-base text-fg-muted">{controls.description_html}</p>
+
+        {failed === controls ? (
+          <p
+            role="alert"
+            className="text-base text-error"
+          >
+            {controls.save_error}
+          </p>
+        ) : null}
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -183,13 +175,13 @@ export default function CookieBanner({ controls }: { controls: ChromeCookieContr
             {controls.reject_all}
           </Button>
 
-          <Button
+          <ButtonLink
             variant="secondary"
             size="sm"
-            onPress={() => window.location.assign(controls.settings_url)}
+            href={controls.settings_url}
           >
             {controls.open_settings}
-          </Button>
+          </ButtonLink>
 
           <Button
             size="sm"

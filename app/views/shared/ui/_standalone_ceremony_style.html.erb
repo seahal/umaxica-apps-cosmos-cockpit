@@ -1,0 +1,84 @@
+<%# Standalone ceremony documents stay independent of application chrome and asset runtimes. The
+    tokens below encode the same roles and values as application.css (docs/design.md); keep them
+    in step when the palette changes. %>
+<style nonce="<%= content_security_policy_nonce %>">
+  :root {
+    color-scheme: light dark;
+    --ui-tint: oklch(55.2% 0.016 285.938);
+    --ui-canvas: color-mix(in oklab, #fff 85%, var(--ui-tint));
+    --ui-surface: #fff;
+    --ui-fg: oklch(21% 0.006 285.885);
+    --ui-fg-muted: oklch(44.2% 0.017 285.786);
+    --ui-line: oklch(87.1% 0.006 286.286);
+    --ui-control: oklch(55.2% 0.016 285.938);
+    --ui-link: oklch(48.8% 0.243 264.376);
+    --ui-link-visited: oklch(43.8% 0.218 303.724);
+    --ui-link-active: oklch(47% 0.157 37.304);
+    --ui-accent: oklch(54.6% 0.245 262.881);
+    --ui-accent-hover: oklch(48.8% 0.243 264.376);
+    --ui-accent-fg: #fff;
+    --ui-danger: oklch(57.7% 0.245 27.325);
+    --ui-danger-hover: oklch(50.5% 0.213 27.518);
+    --ui-danger-fg: #fff;
+    --ui-focus-inner: #ffd43d;
+    --ui-focus-outer: #000;
+  }
+  :root[data-edition="app"] { --ui-tint: oklch(63.7% 0.237 25.331); }
+  :root[data-edition="com"] { --ui-tint: oklch(58.5% 0.233 277.117); }
+  :root[data-edition="org"] { --ui-tint: oklch(72.3% 0.219 149.579); }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ui-canvas: color-mix(in oklab, oklch(14.1% 0.005 285.823) 92%, var(--ui-tint));
+      --ui-surface: oklch(21% 0.006 285.885);
+      --ui-fg: oklch(96.7% 0.001 286.375);
+      --ui-fg-muted: oklch(70.5% 0.015 286.067);
+      --ui-line: oklch(37% 0.013 285.805);
+      --ui-control: oklch(70.5% 0.015 286.067);
+      --ui-link: oklch(70.7% 0.165 254.624);
+      --ui-link-visited: oklch(82.7% 0.119 306.383);
+      --ui-link-active: oklch(83.7% 0.128 66.29);
+      --ui-accent: oklch(62.3% 0.214 259.815);
+      --ui-accent-hover: oklch(70.7% 0.165 254.624);
+      --ui-accent-fg: oklch(14.1% 0.005 285.823);
+      --ui-danger: oklch(63.7% 0.237 25.331);
+      --ui-danger-hover: oklch(70.4% 0.191 22.216);
+      --ui-danger-fg: oklch(14.1% 0.005 285.823);
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: system-ui, sans-serif; font-size: 1rem; line-height: 1.5; color: var(--ui-fg); background: var(--ui-canvas); }
+  body:lang(ja) { line-height: 1.7; line-break: strict; word-break: normal; }
+  .ceremony-header { border-bottom: 1px solid var(--ui-line); border-top: 4px solid var(--ui-tint); background: var(--ui-surface); }
+  .ceremony-brand { max-width: calc(28rem + 2rem); margin: 0 auto; padding: 0.75rem 1rem; font-weight: 700; letter-spacing: 0.08em; }
+  .ceremony-brand span { font-weight: 400; color: var(--ui-fg-muted); }
+  @media (min-width: 640px) { .ceremony-brand { max-width: calc(28rem + 3rem); padding-inline: 1.5rem; } }
+  main { width: 100%; max-width: calc(28rem + 2rem); margin-inline: auto; padding: 2.5rem 1rem; }
+  @media (min-width: 640px) { main { max-width: calc(28rem + 3rem); padding: 4rem 1.5rem; } }
+  main:focus { outline: none; }
+  .ceremony { padding: 1.5rem; border: 1px solid var(--ui-line); border-radius: 12px; background: var(--ui-surface); }
+  h1 { margin: 0; font-size: 1.5rem; line-height: 1.4; overflow-wrap: anywhere; }
+  @media (min-width: 640px) { h1 { font-size: 1.875rem; } }
+  .ceremony-description { margin: 0.5rem 0 0; color: var(--ui-fg-muted); overflow-wrap: anywhere; }
+  .ceremony-actions { display: flex; flex-direction: column; gap: 0.75rem; margin: 1.5rem 0 0; padding: 0; }
+  .ceremony-actions form { margin: 0; }
+  .ceremony-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; min-width: 44px; padding: 0.625rem 1rem; border: 1px solid transparent; border-radius: 6px; font: inherit; font-weight: 600; text-align: center; text-decoration: none; white-space: normal; cursor: pointer; }
+  .ceremony-button--primary { background: var(--ui-accent); color: var(--ui-accent-fg); }
+  .ceremony-button--primary:hover { background: var(--ui-accent-hover); }
+  .ceremony-button--danger { background: var(--ui-danger); color: var(--ui-danger-fg); }
+  .ceremony-button--danger:hover { background: var(--ui-danger-hover); }
+  .ceremony-button--secondary { border-color: var(--ui-control); background: transparent; color: var(--ui-fg); }
+  .ceremony-button--secondary:hover { background: color-mix(in oklab, var(--ui-surface) 90%, var(--ui-fg)); }
+  .ceremony-footer { max-width: calc(28rem + 2rem); margin-inline: auto; padding: 0 1rem 2.5rem; text-align: center; color: var(--ui-fg-muted); }
+  .ceremony-footer small { font-size: 0.875rem; }
+  a { color: var(--ui-link); text-decoration: underline 1px; text-underline-offset: 0.2em; }
+  a:hover { text-decoration-thickness: 2px; }
+  a:visited { color: var(--ui-link-visited); }
+  a:active { color: var(--ui-link-active); }
+  a.ceremony-button, a.ceremony-button:visited { text-decoration: none; }
+  a.ceremony-button--secondary, a.ceremony-button--secondary:visited { color: var(--ui-fg); }
+  a:focus-visible, .ceremony-button:focus-visible { outline: 4px solid var(--ui-focus-outer); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ui-focus-inner); }
+  @media (forced-colors: active) {
+    .ceremony, .ceremony-button { border-color: ButtonText; }
+    a:focus-visible, .ceremony-button:focus-visible { outline-color: Highlight; box-shadow: none; }
+  }
+</style>

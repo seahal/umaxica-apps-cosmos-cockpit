@@ -142,13 +142,21 @@ Passkey sign-in requires all three of the following:
 ### Social Login (Google / Apple)
 
 - Unlinking is allowed only if at least one other social-unlink-safe sign-in method remains
-  available after removal.
-- For `app`, social-unlink-safe sign-in methods are verified email OTP, active passkey, active
-  Google social, and active Apple social.
+  available after removal, and only if removal keeps a usable Step-Up method when one exists before
+  it.
+- For `app`, social-unlink-safe sign-in methods are:
+  - email OTP through a verified, undiscarded email;
+  - an active passkey with its credential record, only while the account also has a verified,
+    undiscarded email or telephone. Access App passkey sign-in starts from that identifier, so a
+    passkey without one cannot sign in.
+- Each method counts only while the account's security mode allows it for sign-in.
+- Remaining Google or Apple bindings are not counted while Access provider availability is
+  unconfirmed. Removing one social binding therefore requires email OTP or a passkey to remain.
 - Passcode is not counted for the social unlink no-lockout guard.
 - Unlinking requires recent AAL2 step-up and Cloudflare Turnstile validation before the destructive
   request is executed.
-- Unlinking physically deletes the linked social identity immediately
+- Unlinking immediately ends the binding without deleting it: the linked social identity keeps its
+  row with state `unlinked` and a release time
 - Each unlink writes a `SOCIAL_UNLINKED` activity entry
 
 ### Passkey

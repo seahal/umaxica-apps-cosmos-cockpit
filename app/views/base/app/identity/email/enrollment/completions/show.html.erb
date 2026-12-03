@@ -1,0 +1,10 @@
+<h1><%= t("auth.step_up.register_first_email") %></h1>
+<%= form_with url: base_app_identity_email_enrollment_completion_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+  <%= hidden_field_tag :result_ref, reference %>
+  <%= submit_tag t("actions.save") %>
+<% end %>
+<%= render "base/app/identity/passkey_enrollments/form_submission",
+           scope: "settings_email_add",
+           return_target: new_base_app_identity_email_enrollment_path(ri: nil),
+           cancel_target: base_app_identity_path(ri: nil) %>
+<%= link_to t("actions.cancel"), base_app_identity_path(ri: params[:ri]) %>

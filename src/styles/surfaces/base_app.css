@@ -24,9 +24,7 @@
 @source "../../features";
 
 /*
- * The ERB this surface renders. Tailwind only emits a utility it has seen written down, so without
- * these lines every class in the Turbo-rendered views and the shared layout partials is dropped
- * from the bundle and those screens render unstyled.
+ * Retained ERB documents served on base/app (such as secret_presentations/create.html.erb).
  */
 @source "../../../app/views/layouts/base/app";
 @source "../../../app/views/layouts/shared";
@@ -34,10 +32,104 @@
 @source "../../../app/views/base/app";
 
 /*
- * Edition identity: one hue per TLD so an FQDN is recognisable on sight. `theme.css` mixes both the
- * light and the dark page background from this one token, so the two modes cannot drift apart, and
- * this is the only thing a surface owns.
+ * Base App visual refresh aligned with umaxica-apps-cosmos-access/DESIGN.md:
+ * - System fonts only (no web fonts).
+ * - Neutral light/dark surfaces with WCAG >= 4.5:1 contrast (>= 7:1 under prefers-contrast: more).
+ * - Scoped exclusively to base/app so base/com, base/org and tech/org remain unaffected.
  */
 :root {
-  --ui-tint: var(--color-red-500);
+  --ui-font-sans:
+    -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    Meiryo, system-ui, sans-serif;
+
+  --ui-canvas: #f5f5f7;
+  --ui-surface: #ffffff;
+  --ui-surface-muted: #f5f5f7;
+
+  --ui-fg: #111113;
+  --ui-fg-muted: #595960;
+
+  --ui-border: rgb(24 24 27 / 16%);
+  --ui-control-border: rgb(24 24 27 / 28%);
+  --ui-overlay-border: rgb(24 24 27 / 36%);
+  --ui-fill: rgb(24 24 27 / 6%);
+  --ui-fill-hover: rgb(24 24 27 / 12%);
+  --ui-press: rgb(24 24 27 / 4%);
+  --ui-card-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 4%);
+
+  --ui-link: #005fcc;
+  --ui-link-visited: #004ea8;
+  --ui-link-active: #003d85;
+  --ui-accent: #005fcc;
+  --ui-accent-hover: #004ea8;
+  --ui-accent-fg: #ffffff;
+
+  --ui-danger: #c41020;
+  --ui-danger-hover: #9b0c18;
+  --ui-danger-fg: #ffffff;
+  --ui-error: #c41020;
+  --ui-ring: #005fcc;
+
+  @variant dark {
+    --ui-canvas: #09090b;
+    --ui-surface: #18181b;
+    --ui-surface-muted: #242429;
+
+    --ui-fg: #f4f4f5;
+    --ui-fg-muted: #a1a1aa;
+
+    --ui-border: rgb(244 244 245 / 16%);
+    --ui-control-border: rgb(244 244 245 / 28%);
+    --ui-overlay-border: rgb(244 244 245 / 36%);
+    --ui-fill: rgb(244 244 245 / 10%);
+    --ui-fill-hover: rgb(244 244 245 / 18%);
+    --ui-press: rgb(255 255 255 / 6%);
+    --ui-card-shadow: 0 1px 2px rgb(0 0 0 / 24%), 0 12px 32px rgb(0 0 0 / 28%);
+
+    --ui-link: #60a5fa;
+    --ui-link-visited: #93c5fd;
+    --ui-link-active: #bfdbfe;
+    --ui-accent: #60a5fa;
+    --ui-accent-hover: #93c5fd;
+    --ui-accent-fg: #091529;
+
+    --ui-danger: #ff7b72;
+    --ui-danger-hover: #ffa198;
+    --ui-danger-fg: #09090b;
+    --ui-error: #ff7b72;
+    --ui-ring: #60a5fa;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ui-fg-muted: #38383d;
+    --ui-border: #52525b;
+    --ui-control-border: #27272a;
+    --ui-fill: rgb(24 24 27 / 14%);
+    --ui-link: #004494;
+    --ui-accent: #004494;
+    --ui-accent-hover: #003370;
+    --ui-danger: #9b0c18;
+    --ui-error: #9b0c18;
+
+    @variant dark {
+      --ui-fg-muted: #d4d4d8;
+      --ui-border: #a1a1aa;
+      --ui-control-border: #e4e4e7;
+      --ui-fill: rgb(244 244 245 / 22%);
+      --ui-link: #93c5fd;
+      --ui-accent: #93c5fd;
+      --ui-accent-hover: #bfdbfe;
+      --ui-danger: #ffa198;
+      --ui-error: #ffa198;
+    }
+  }
+}
+
+@layer base {
+  body {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 }

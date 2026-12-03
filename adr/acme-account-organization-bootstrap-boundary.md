@@ -2,6 +2,11 @@
 
 Status: accepted
 
+> **Amendment (2026-11-23):** Decision 6 governs the bootstrap result only. After bootstrap, an
+> owner may delete every Persona, Organization and Avatar, and a Client with none of them is a valid
+> steady state. Bootstrap runs once after registration and must not reprovision deleted resources.
+> See `client-withdrawal-identity-closure-after-owned-resource-deletion.md`.
+
 ## Context
 
 Acme is the identity and account-control plane for Project Umaxica. It owns identity, preference,

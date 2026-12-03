@@ -2,6 +2,8 @@
 # frozen_string_literal: true
 
 Rails.application.config.filter_parameters += %i(
+  h3_envelope h3_reference
+  attempt_ref result_ref provider_subject link_challenge link_handoff
   passw
   email
   telephone
@@ -19,26 +21,53 @@ Rails.application.config.filter_parameters += %i(
   jwk
   jwks
   pem
-  der
   certificate
   crypt
   salt
   ssn
   cvv
   cvc
-  rt
-  pt
-  code
   oauth_code
   authorization_code
+  id_token
+  access_token
+  refresh_token
+  code_verifier
   cf-turnstile-response
   turnstile_response
-  uid
-  state
   nonce
   assertion
+  entry_ref
+  binding_ref
+  confirmation_ref
+  transaction_ref
+  restart_of
+  toggle_ref
+  previous_state
+  sid
+  digest
+  result
   session_id
+  auth_ceremony_session_ref
+  auth_email_otp_generation
+  sign_up_flow_ref
+  sign_up_otp_counter
+  contact_ceremony_transaction_ref
+  contact_otp_counter
+  logout_intent_proof
   credential_id
   smtp_password
   aws_ses_smtp_password
 )
+
+Rails.application.config.filter_parameters += [
+  /\Ader\z/i,
+  /\Art\z/i,
+  /\A[hs]\z/i,
+  /\Apt\z/i,
+  /\Acode\z/i,
+  /(?:\A|_)uid\z/i,
+  /\Astate\z/i,
+]
+
+Rails.application.config.filter_redirect += ["/sign/in/session_delivery?reference="]

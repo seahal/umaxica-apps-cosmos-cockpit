@@ -1,0 +1,6 @@
+<% content_for :ceremony_title, t("exit.title") %>
+<h1><%= t("exit.title") %></h1>
+<p class="ceremony-description"><%= t("exit.recovered") %></p>
+<div class="ceremony-actions">
+  <%= link_to t("exit.sign_in"), sign_in_url, class: "ceremony-button ceremony-button--primary" %>
+</div>

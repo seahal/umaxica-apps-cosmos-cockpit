@@ -1,0 +1,9 @@
+<h1><%= (purpose == "addition") ? t("base.app.credential_lists.totp.add") : t("auth.step_up.register_first_totp") %></h1>
+<%= form_with url: base_app_identity_totp_enrollment_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+  <%= submit_tag t("actions.continue") %>
+<% end %>
+<%= render "base/app/identity/passkey_enrollments/form_submission",
+           scope: "settings_totp_add",
+           return_target: new_base_app_identity_totp_enrollment_path(ri: nil),
+           cancel_target: base_app_identity_totps_path(ri: nil) %>
+<%= link_to t("actions.cancel"), (purpose == "addition") ? base_app_identity_totps_path(ri: params[:ri]) : base_app_identity_path(ri: params[:ri]) %>

@@ -1,0 +1,3 @@
+# Clear persisted rows when client fixtures are reloaded.
+_fixture:
+  model_class: ClientExitSession

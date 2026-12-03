@@ -1,0 +1,705 @@
+openapi: 3.0.4
+info:
+  title: Umaxica JSON API (org surface)
+  version: '0'
+  contact:
+    name: API Support
+  description: |
+    Machine-facing JSON endpoints served under `/api/v0` on the **org** surface, including the
+    machine-readable health and revision endpoints.
+
+    The `app`, `com`, and `org` surfaces are independent trust boundaries served on separate
+    hosts, so each has its own description. This one covers the Base org surface. An endpoint
+    described here exists on this surface's own host; it is never shared across surfaces.
+
+    ## What is absent, and why
+
+    Endpoints whose wire format is fixed by another specification -- OAuth 2.0, OIDC, WebAuthn,
+    MCP (JSON-RPC 2.0), and `.well-known` resources -- are intentionally absent. They are
+    governed by their own specifications, not by this contract. No other host's routes are included
+    in this description.
+
+    ## Settings
+
+    The browser consent and guest experience APIs use this Base host only. The browser calls
+    these endpoints from its current origin.
+    Identity experience and notification APIs require an authenticated Base session.
+
+    The text operational endpoints -- `GET /health`, `GET /health/{startup,liveness,readiness}`,
+    and `GET /revision` -- are absent because they are not JSON: they render `text/plain` and do
+    not negotiate. Only the machine-readable `/api/v0/health.json` and `/api/v0/revision.json`
+    endpoints are described here.
+
+    ## Hosts
+
+    `servers` appears only where a host is real, public, and knowable from the repository. The
+    settings paths identify the Base org host. The health and revision endpoints carry none
+    because they are blocked at the edge.
+
+    ## Errors
+
+    Errors use RFC 9457 Problem Details (`application/problem+json`). Problem `type` values are
+    the stable identifiers clients branch on; `title` and `detail` are human-readable and may
+    change. Two extension members are defined: `request_id` and `errors`.
+
+    Some `/api/v0` error responses currently also carry a transitional `error` member that is
+    deliberately not described here. It has no known consumer and is scheduled for removal
+    (decision D6 in research/rails-nextjs-openapi-contract-audit.md). No schema in this description
+    sets `additionalProperties: false`, so clients must tolerate it and any other unknown member.
+tags:
+  - name: Health
+    description: Machine-readable health aggregate and deployment revision. Blocked at the edge, JSON only.
+  - name: Settings
+    description: JSON endpoints for cookie consent, display settings, and Web Push settings.
+paths:
+  /api/v0/health.json:
+    get:
+      summary: Machine-readable health aggregate
+      description: 'Internal probe for orchestrators and monitoring, not a user-facing availability contract. Aggregates the startup, liveness, and readiness verdicts into the `pass` / `warn` / `fail` vocabulary. A readiness outage never changes the liveness verdict: liveness is dependency-free. `fail` is served as HTTP 503; `pass` and `warn` as HTTP 200. The body identifies the controller namespace selected by routing and carries no dependency name, exception, path, or environment value.'
+      security: []
+      operationId: getApiV0Health
+      tags:
+        - Health
+      responses:
+        '200':
+          description: The instance is serving. `status` is `pass` or `warn`.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReport'
+        '406':
+          description: The request `Accept` excludes `application/json`. The refusal has an empty body.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+        '503':
+          description: The instance is not serving. `status` is `fail`.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReport'
+  /api/v0/revision.json:
+    get:
+      summary: Machine-readable deployment revision
+      description: Returns the deployment revision identifier, or `null` when the deployment has none, together with the RFC 3339 UTC render timestamp. Internal endpoint; no authentication, no database access.
+      security: []
+      operationId: getApiV0Revision
+      tags:
+        - Health
+      responses:
+        '200':
+          description: The current deployment revision, or `null`.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Revision'
+        '406':
+          description: The request `Accept` excludes `application/json`. The refusal has an empty body.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                  - no-store
+  /api/v0/browser/consent:
+    servers:
+      - url: https://www.umaxica.org
+        description: Base public host for the organization surface.
+    get:
+      summary: Read cookie-consent banner state
+      description: Reports whether this browser needs to make a choice. Both acceptance and refusal suppress the banner while the saved choice remains valid.
+      operationId: getBrowserConsent
+      tags:
+        - Settings
+      security: []
+      responses:
+        '200':
+          description: Banner visibility for the current browser.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CookieBanner'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    patch:
+      summary: Record browser cookie consent
+      description: Requires a same-origin request with valid CSRF protection. The top-level `consented` choice takes precedence over the nested form when both are supplied. Nested optional categories default to the overall choice. An overall refusal disables all optional categories.
+      operationId: patchBrowserConsent
+      tags:
+        - Settings
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentWrite'
+      responses:
+        '200':
+          description: The saved consent choice.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: CSRF verification failed or a supplied consent reference is no longer valid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v0/guest/experience/theme:
+    servers:
+      - url: https://www.umaxica.org
+        description: Base public host for the organization surface.
+    get:
+      summary: Read browser color theme
+      description: Returns the current browser color theme. Only signed-out visitors use this endpoint.
+      operationId: getGuestExperienceTheme
+      tags:
+        - Settings
+      security: []
+      responses:
+        '200':
+          description: Current theme code.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ColorTheme'
+        '403':
+          description: A signed-in browser cannot use the guest endpoint.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    patch:
+      summary: Update browser color theme
+      description: Writes the browser color theme. Requires a same-origin request with valid CSRF protection.
+      operationId: patchGuestExperienceTheme
+      tags:
+        - Settings
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ColorThemeWrite'
+      responses:
+        '200':
+          description: Theme code after the update.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ColorTheme'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          description: A signed-in browser cannot use the guest endpoint. CSRF verification failed or a supplied browser experience reference is no longer valid.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v0/identity/experience/theme:
+    servers:
+      - url: https://www.umaxica.org
+        description: Base public host for the organization surface.
+    get:
+      summary: Read account color theme
+      description: Returns the current account color theme. Only signed-in account holders use this endpoint.
+      operationId: getIdentityExperienceTheme
+      tags:
+        - Settings
+      security:
+        - BaseSession: []
+      responses:
+        '200':
+          description: Current theme code.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ColorTheme'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    patch:
+      summary: Update account color theme
+      description: Writes the account color theme. Requires a same-origin request with valid CSRF protection.
+      operationId: patchIdentityExperienceTheme
+      tags:
+        - Settings
+      security:
+        - BaseSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ColorThemeWrite'
+      responses:
+        '200':
+          description: Theme code after the update.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ColorTheme'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: The unsafe request did not pass this host's forgery protection.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/v0/identity/notification/web_push:
+    servers:
+      - url: https://www.umaxica.org
+        description: Base public host for the organization surface.
+    get:
+      summary: Read account Web Push setting
+      description: Returns `unset` when the account has made no explicit choice.
+      operationId: getIdentityNotificationWebPush
+      tags:
+        - Settings
+      security:
+        - BaseSession: []
+      responses:
+        '200':
+          description: Current Web Push setting.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebPushSetting'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    patch:
+      summary: Update account Web Push setting
+      description: Saves an explicit choice. Requires a same-origin request with valid CSRF protection. The explicit disabled setting suppresses browser permission prompts.
+      operationId: patchIdentityNotificationWebPush
+      tags:
+        - Settings
+      security:
+        - BaseSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebPushWrite'
+      responses:
+        '200':
+          description: Web Push setting after the update.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebPushWrite'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/CsrfVerificationFailed'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+components:
+  securitySchemes:
+    BaseSession:
+      type: apiKey
+      in: cookie
+      name: __Host-rp-session
+      description: A current session issued for this Base host. The browser supplies its own cookie.
+  schemas:
+    CheckStatus:
+      type: object
+      description: One check's verdict in the machine-readable health aggregate.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - pass
+            - warn
+            - fail
+    HealthReport:
+      type: object
+      description: Machine-readable health aggregate for `GET /api/v0/health.json`. See docs/reference/health-endpoints.md. Identifies the controller namespace selected by routing and carries the enum-bounded strings `status` and `checks.*.status`; no dependency name, exception, path, or environment value crosses this boundary.
+      required:
+        - status
+        - checks
+        - namespace
+        - timestamp
+      properties:
+        status:
+          type: string
+          description: Worst of the three checks. `fail` is served with HTTP 503; `pass` and `warn` with 200.
+          enum:
+            - pass
+            - warn
+            - fail
+        checks:
+          type: object
+          description: Per-check verdicts, mapped independently so a readiness failure never changes the dependency-free liveness verdict.
+          required:
+            - startup
+            - liveness
+            - readiness
+          properties:
+            startup:
+              $ref: '#/components/schemas/CheckStatus'
+            liveness:
+              $ref: '#/components/schemas/CheckStatus'
+            readiness:
+              $ref: '#/components/schemas/CheckStatus'
+        namespace:
+          type: string
+          pattern: ^[a-z]+/[a-z]+$
+          description: The `<frame>/<brand>` controller namespace that handled the request.
+        timestamp:
+          type: string
+          format: date-time
+          description: UTC time when Rails rendered the health response, formatted as RFC 3339 with `Z`.
+    Revision:
+      type: object
+      description: Machine-readable deployment revision for `GET /api/v0/revision.json`.
+      required:
+        - revision
+        - timestamp
+      properties:
+        revision:
+          type: string
+          nullable: true
+          description: The framework-resolved deployment revision (`Rails.application.revision`). Always present as a member; the value is `null` when no revision is configured, which is a normal state. Never a fabricated identifier.
+        timestamp:
+          type: string
+          format: date-time
+          description: UTC time when Rails rendered the revision response, formatted as RFC 3339 with `Z`.
+    CookieBanner:
+      type: object
+      required:
+        - show_banner
+      properties:
+        show_banner:
+          type: boolean
+          description: True when this browser has no valid saved choice.
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details. This repository defines exactly two extension members, `request_id` and `errors`; see docs/reference/api-design-standards.md.
+      required:
+        - type
+        - title
+        - status
+        - request_id
+      properties:
+        type:
+          type: string
+          format: uri
+          description: Stable problem identifier. Branch on this value, never on title or detail. Clients must not dereference it (RFC 9457 3.1.1). The registry is closed and enforced in code by `ProblemType`, which raises on an unregistered slug.
+          enum:
+            - urn:umaxica:problem:bad-request
+            - urn:umaxica:problem:authentication-required
+            - urn:umaxica:problem:token-expired
+            - urn:umaxica:problem:authorization-denied
+            - urn:umaxica:problem:csrf-verification-failed
+            - urn:umaxica:problem:not-found
+            - urn:umaxica:problem:method-not-allowed
+            - urn:umaxica:problem:not-acceptable
+            - urn:umaxica:problem:unsupported-media-type
+            - urn:umaxica:problem:validation-failed
+            - urn:umaxica:problem:rate-limited
+            - urn:umaxica:problem:server-error
+            - urn:umaxica:problem:service-unavailable
+        title:
+          type: string
+          description: Stable summary of the type. Not for programmatic use.
+        status:
+          type: integer
+          description: Duplicates the HTTP status code and always agrees with it.
+        detail:
+          type: string
+          description: Occurrence-specific explanation for a human. Absent when there is none.
+        instance:
+          type: string
+          description: Path identifying this occurrence.
+        request_id:
+          type: string
+          description: Request correlation identifier. Always present.
+        errors:
+          type: array
+          description: Field-level validation problems. Present only on 422.
+          items:
+            type: object
+            required:
+              - pointer
+              - type
+            properties:
+              pointer:
+                type: string
+                description: RFC 6901 JSON Pointer into the request body.
+              type:
+                type: string
+                format: uri
+              detail:
+                type: string
+    ConsentFlag:
+      oneOf:
+        - type: boolean
+        - type: integer
+          enum:
+            - 0
+            - 1
+        - type: string
+          enum:
+            - '0'
+            - '1'
+            - 'true'
+            - 'false'
+            - 'TRUE'
+            - 'FALSE'
+            - t
+            - f
+            - T
+            - F
+    ConsentWrite:
+      type: object
+      oneOf:
+        - required:
+            - consented
+          properties:
+            consented:
+              $ref: '#/components/schemas/ConsentFlag'
+        - required:
+            - cookie
+          not:
+            required:
+              - consented
+            properties:
+              consented: {}
+          properties:
+            cookie:
+              type: object
+              required:
+                - consented
+              properties:
+                consented:
+                  $ref: '#/components/schemas/ConsentFlag'
+                functional:
+                  $ref: '#/components/schemas/ConsentFlag'
+                performant:
+                  $ref: '#/components/schemas/ConsentFlag'
+                targetable:
+                  $ref: '#/components/schemas/ConsentFlag'
+    ConsentReceipt:
+      type: object
+      required:
+        - cookie
+      properties:
+        cookie:
+          type: object
+          required:
+            - consented
+            - functional
+            - performant
+            - targetable
+          properties:
+            consented:
+              type: boolean
+            functional:
+              type: boolean
+            performant:
+              type: boolean
+            targetable:
+              type: boolean
+    ColorTheme:
+      type: object
+      required:
+        - theme
+      properties:
+        theme:
+          type: string
+          description: Saved color theme (light, dark, or system).
+          enum:
+            - li
+            - dr
+            - sy
+    ColorThemeWrite:
+      type: object
+      required:
+        - theme
+      properties:
+        theme:
+          type: string
+          description: The case-insensitive theme name or its short code.
+          pattern: ^([lL][iI][gG][hH][tT]|[dD][aA][rR][kK]|[sS][yY][sS][tT][eE][mM]|[lL][iI]|[dD][rR]|[sS][yY])$
+          example: dark
+    WebPushSetting:
+      type: object
+      required:
+        - web_push
+      properties:
+        web_push:
+          type: string
+          enum:
+            - unset
+            - enabled
+            - disabled
+    WebPushWrite:
+      type: object
+      required:
+        - web_push
+      properties:
+        web_push:
+          type: string
+          enum:
+            - enabled
+            - disabled
+  headers:
+    NoStore:
+      description: The response carries browser- or account-specific settings.
+      schema:
+        type: string
+        enum:
+          - no-store
+  responses:
+    NotAcceptable:
+      description: The request `Accept` excludes both `application/json` and `application/problem+json`. The refusal is still sent as a problem document (RFC 9110 15.5.7).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RateLimited:
+      description: A rate limit was exceeded.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying. This is the authoritative retry signal; the RateLimit header is informational and may be absent, and no client behaviour may depend on it.
+          schema:
+            type: integer
+        RateLimit:
+          schema:
+            type: string
+            example: '"default";r=0;t=60'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    BadRequest:
+      description: The request body is not well-formed JSON.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: The request carries a body whose `Content-Type` is not `application/json`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ValidationFailed:
+      description: The body is well-formed JSON but a field is missing or not an accepted value. `errors` names each field with an RFC 6901 JSON Pointer.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    AuthenticationRequired:
+      description: This host requires a valid signed-in Base session.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    CsrfVerificationFailed:
+      description: The unsafe request did not pass this host's forgery protection.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

@@ -12,6 +12,27 @@ Accepted on 2026-04-07.
 > `explicit_fields` marker, dynamic `?ri` seeding (`jp` -> `ja`, `us` -> `en`) for unset users, then
 > the default `ja`.
 
+> **Regional-bundle reset (2026-09-09, currency added 2026-09-11):** A `/preference/region` write
+> rewrites all region-owned locale defaults — language, date format, clock format, and currency — to
+> the region's values in one transaction and marks each explicit (`jp` → `ja` / ISO / 24h / JPY,
+> `us` → `en` / US / 12h / USD). This extends the region → language force-update that already
+> existed. Each value stays overridable on its own screen. See `docs/architecture/preference.md`
+> "Region is a regional-bundle reset".
+
+## Amendment 2026-11-29: Base Experience cutover
+
+Accepted for [Phase 1](../specs/base-experience-cutover/spec.md). This amendment governs the new
+Experience paths and supersedes the previous regional bundle write behavior at cutover.
+
+Resolve region from a valid explicit `ri`, then an explicitly saved region, then `jp`. Preserve
+valid explicit region context through redirects. Resolve language from a valid explicit `lx`, then
+an explicitly saved language, then the effective region (`jp` selects `ja` and `us` selects `en`),
+then `ja`. Request-local overrides do not modify saved values.
+
+When the user changes their saved region, save that region and clear explicit values for language,
+date format, clock format, and currency. Derive those defaults from the new region. Preserve the
+other saved fields.
+
 ## Context
 
 GitHub issue `#631` tracked completion of the localization preference flow across the sign surfaces.
@@ -31,6 +52,12 @@ The request and cookie contract keeps:
 
 The preference UI, redirect behavior, and persisted state use the same contract across all three
 surfaces.
+
+User-facing timestamps on identity Activities and Sessions use the hydrated `Actor.preferences`
+projection as their source of truth. Rendering applies the preference timezone first, then the
+date-format preference (`ISO`, `US`, or `UK`) and clock-format preference (`24h` or `12h`). Browser
+locale and region-only request parameters do not choose date or clock formatting. Lists always sort
+the underlying absolute timestamp before rendering; localized display strings are not sort keys.
 
 Region resolution follows request-context precedence:
 
@@ -78,5 +105,4 @@ preference access token.
 
 ## Related
 
-- Former plan: `plans/backlog/gh631-localization-preference-flow.md`
 - Related contract: `adr/theme-preference-cookie-and-param-contract.md`

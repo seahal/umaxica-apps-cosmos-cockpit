@@ -1,0 +1,5 @@
+<% session_change = session.delete(:base_app_session_change) %>
+<% if %w(rotated signed_out).include?(session_change) %>
+  <meta name="base-app-session-change" content="<%= session_change %>">
+<% end %>
+<%= vite_typescript_tag "entrypoints/base/session_tabs.ts", nonce: content_security_policy_nonce %>

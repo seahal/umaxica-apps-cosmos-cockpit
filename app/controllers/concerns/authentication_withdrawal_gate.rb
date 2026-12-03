@@ -1,14 +1,11 @@
 # typed: false
 # frozen_string_literal: true
 
-# Enforces the "current actor is in withdrawal lifecycle" gate: actors
-# in `closing` / `suspended` / `terminated` / `deactivated` states are
-# restricted to the withdrawal flow itself. Anything else gets a redirect (HTML) or a 403 with
-# `WITHDRAWAL_REQUIRED` (JSON / non-HTML).
+# Blocks protected requests by an actor in a restricted withdrawal state.
+# Closing operators can still use the Org withdrawal information page.
 #
-# Lives as its own concern (extracted from the very large
-# `AuthenticationBase`) so the rule is reviewable in isolation and
-# to make it obvious where the allowlist gets edited.
+# Shared by retained Base and Tech request controllers so the withdrawal rule and allowlist remain
+# explicit at the request boundary.
 module AuthenticationWithdrawalGate
   extend ActiveSupport::Concern
 
@@ -28,24 +25,23 @@ module AuthenticationWithdrawalGate
       return
     end
 
-    # HTML: redirect to the withdrawal lifecycle surface
-    safe_redirect_to(withdrawal_gate_redirect_path, fallback: acme_withdrawal_gate_redirect_path, status: :found)
+    case withdrawal_gate_surface_family
+    when "app"
+      head :forbidden
+    when "org"
+      redirect_to(
+        base_org_identity_withdrawal_path(ri: params[AuthIoKeys::Params::RI]),
+        allow_other_host: false, status: :found,
+      )
+    else
+      raise ArgumentError, "no withdrawal gate configured for controller_path=#{controller_path}"
+    end
   end
 
   def withdrawal_gate_allowlisted?
-    return true if withdrawal_controller_allowlisted?
-
-    # Allowlist: health/assets (rarely needed but safe)
     return true if controller_path == "rails/health"
 
-    false
-  end
-
-  def withdrawal_controller_allowlisted?
-    %w(
-      base/app/identity/withdrawals
-      base/com/identity/withdrawals
-    ).include?(controller_path) && %w(show new edit update create destroy).include?(action_name)
+    controller_path == "base/org/identity/withdrawals" && action_name == "show"
   end
 
   def withdrawal_restricted_resource?(resource)
@@ -56,26 +52,9 @@ module AuthenticationWithdrawalGate
     resource.respond_to?(:deactivated?) && resource.deactivated?
   end
 
-  def withdrawal_gate_redirect_path
-    ri = params[AuthIoKeys::Params::RI]
-
-    case withdrawal_gate_surface_family
-    when "app" then edit_base_app_identity_withdrawal_path(ri: ri)
-    when "com" then edit_base_com_identity_withdrawal_path(ri: ri)
-    when "org" then base_org_identity_withdrawal_path(ri: ri)
-    else
-      raise ArgumentError, "no withdrawal redirect path configured for controller_path=#{controller_path}"
-    end
-  end
-
-  # Derives the app/com/org family from the surface/family/... controller_path shape shared by
-  # every surface (auth, base, core, side). A rescued default here would silently cross surfaces
-  # (e.g. redirect an org request to the app withdrawal page), so unknown families raise instead.
+  # Derives the app/org family from a retained controller path. Unknown families raise instead of
+  # crossing request ownership by guessing a destination.
   def withdrawal_gate_surface_family
     controller_path.split("/")[1]
-  end
-
-  def acme_withdrawal_gate_redirect_path
-    edit_base_app_identity_withdrawal_path(ri: params[AuthIoKeys::Params::RI])
   end
 end

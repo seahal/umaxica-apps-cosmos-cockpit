@@ -1,0 +1,28 @@
+# typed: false
+# frozen_string_literal: true
+
+module Base
+  module App
+    module Api
+      module V0
+        module Identity
+          module Experience
+            class ThemesController < ::Base::App::ApplicationController
+              include ::BaseExperienceJsonActions
+              include ::BaseExperienceAdmission
+              include ::BaseExperienceApi
+
+              AUTHENTICATION_MODE = :private
+
+              base_experience_api!
+              EXPERIENCE_ADMISSION = :identity
+
+              declare_authentication_mode! :private
+              before_action :authorize_account_experience
+            end
+          end
+        end
+      end
+    end
+  end
+end

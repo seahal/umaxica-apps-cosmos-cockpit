@@ -1,0 +1,7 @@
+<% content_for :ceremony_title, t("exit.terminate") %>
+<h1><%= t("exit.terminate") %></h1>
+<p class="ceremony-description"><%= t("exit.termination_summary") %></p>
+<div class="ceremony-actions">
+  <%= button_to t("exit.terminate"), exit_app_termination_path, class: "ceremony-button ceremony-button--danger" %>
+  <%= link_to t("exit.back"), exit_app_withdrawal_path, class: "ceremony-button ceremony-button--secondary" %>
+</div>

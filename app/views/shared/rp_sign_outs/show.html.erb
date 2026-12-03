@@ -1,0 +1,16 @@
+<% content_for :ceremony_title, title %>
+<h1><%= title %></h1>
+<p class="ceremony-description"><%= description %></p>
+<div class="ceremony-actions">
+  <% if form %>
+    <%= form_with url: form.fetch(:action), method: :post, local: true do |f| %>
+      <%= f.submit form.fetch(:submit), class: "ceremony-button ceremony-button--danger" %>
+    <% end %>
+  <% end %>
+  <% if sign_entry_link %>
+    <%= link_to sign_entry_link.fetch(:label), sign_entry_link.fetch(:href), class: "ceremony-button" %>
+  <% end %>
+  <% if retry_link %>
+    <a class="ceremony-button ceremony-button--secondary" href="<%= retry_link.fetch(:href) %>"><%= retry_link.fetch(:label) %></a>
+  <% end %>
+</div>

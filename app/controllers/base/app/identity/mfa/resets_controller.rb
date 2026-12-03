@@ -9,38 +9,25 @@ module Base
           include ::SurfaceInertiaPage
 
           AUTHENTICATION_MODE = :private
+
+          layout "base/app/inertia"
+          inertia_share chrome: -> { surface_chrome }
+          inertia_share clear_history: -> { session[:inertia_clear_history] == true }
+
           declare_authentication_mode! :private
 
-          before_action :authenticate_client!
+          public
+
           def show
             authorize!(current_client, to: :show?)
             render inertia: true, props: {
-              title: t("sign.app.settings.show.mfa_reset"),
-              reset_unavailable: t("sign.app.settings.mfa.show.reset_unavailable"),
-              back_link: {
-                label: t("sign.app.settings.show.back"),
+              title: t("sign.app.settings.mfa.show.reset_title"),
+              description: t("sign.app.settings.mfa.show.reset_unavailable"),
+              up_link: {
+                label: t("base.shared.identity.up_link"),
                 href: base_app_identity_path(ri: params[:ri]),
               },
             }
-          end
-
-          def create
-            authorize!(current_client, to: :update?)
-            current_client.update!(
-              mfa_level_id: ClientMfaLevel::NOTHING,
-              mfa_level_enabled: false,
-            )
-            CredentialSecurityTransition.call(
-              actor: current_client,
-              current_session: current_session,
-              reason: :mfa_reset,
-              affected_surface: "app",
-              request: request,
-            )
-            redirect_to(
-              base_app_identity_mfa_reset_path(ri: params[:ri]),
-              status: :see_other,
-            )
           end
         end
       end

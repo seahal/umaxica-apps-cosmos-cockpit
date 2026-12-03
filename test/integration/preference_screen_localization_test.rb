@@ -18,7 +18,7 @@ class PreferenceScreenLocalizationTest < ActionDispatch::IntegrationTest
   ].freeze
 
   SCREENS = %w(
-    region timezone language theme cookie motion density pagination currency calendar clock
+    region timezone language theme screen motion density pagination currency calendar clock
   ).freeze
 
   REGIONS = %w(jp us).freeze
@@ -45,7 +45,7 @@ class PreferenceScreenLocalizationTest < ActionDispatch::IntegrationTest
             get_preference_screen(surface, screen, region: region, locale: locale)
 
             assert_response :success,
-                            "/preference/#{screen}/edit?ri=#{region}&lx=#{locale} must render on base_#{name}"
+                            "/guest/experience/#{screen}/edit?ri=#{region}&lx=#{locale} must render on base_#{name}"
 
             props = inertia_props
 
@@ -54,7 +54,7 @@ class PreferenceScreenLocalizationTest < ActionDispatch::IntegrationTest
 
             assert_no_match(
               /translation missing/i, response.body,
-              "/preference/#{screen}/edit?ri=#{region}&lx=#{locale} rendered a missing-translation marker",
+              "/guest/experience/#{screen}/edit?ri=#{region}&lx=#{locale} rendered a missing-translation marker",
             )
           end
         end
@@ -75,6 +75,16 @@ class PreferenceScreenLocalizationTest < ActionDispatch::IntegrationTest
                             "#{label.inspect} is a humanized key fragment, not a translation"
       end
     end
+
+    test "base_#{name} theme choices list system, light, then dark" do
+      get_preference_screen(surface, "theme", region: "jp", locale: "ja")
+
+      assert_response :success
+      assert_equal(
+        %w(system light dark),
+        inertia_props.dig("form", "choices").pluck("value"),
+      )
+    end
   end
 
   private
@@ -83,7 +93,7 @@ class PreferenceScreenLocalizationTest < ActionDispatch::IntegrationTest
     host!(surface_host(surface))
     get(
       public_send(
-        "edit_base_#{surface.fetch(:name)}_preference_#{screen}_url",
+        "edit_base_#{surface.fetch(:name)}_guest_experience_#{screen}_url",
         host: surface_host(surface), ri: region, lx: locale,
       ),
     )

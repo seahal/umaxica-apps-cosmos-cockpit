@@ -8,6 +8,9 @@ class TrustedForwardedHeaders
     HTTP_X_FORWARDED_HOST
     HTTP_X_FORWARDED_PORT
     HTTP_X_FORWARDED_PROTO
+    HTTP_X_FORWARDED_SCHEME
+    HTTP_X_FORWARDED_SSL
+    HTTP_CLIENT_IP
     HTTP_CF_CONNECTING_IP
   ).freeze
 
@@ -16,6 +19,7 @@ class TrustedForwardedHeaders
     @trusted_proxies = trusted_proxies
   end
 
+  public
   def call(env)
     strip_forwarded_headers(env) unless trusted_peer?(env["REMOTE_ADDR"])
     app.call(env)

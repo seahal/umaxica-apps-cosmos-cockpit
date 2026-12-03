@@ -66,16 +66,28 @@ export default function Page({
   width = "default",
   children,
 }: PageProps) {
+  // The back button: a 44px round icon control at the top-left of every page that has a parent.
+  // Its accessible name is the parent's label; the arrow itself is decorative.
   const UP_CLASS =
-    "inline-flex w-fit items-center gap-1 text-sm text-fg-muted underline-offset-4 " +
-    "hover:text-fg hover:underline";
+    "inline-flex size-11 items-center justify-center rounded-full bg-fill text-fg no-underline " +
+    "transition-colors hover:bg-fill-hover";
 
-  // The arrow is decorative: the label already says where the link goes, so announcing "left arrow"
-  // in front of it would only add noise.
   const upBody = (
     <>
-      <span aria-hidden="true">&larr;</span>
-      <span>{up?.label}</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="size-5"
+      >
+        <path d="M19 12H5" />
+        <path d="m12 19-7-7 7-7" />
+      </svg>
+      <span className="sr-only">{up?.label}</span>
     </>
   );
 
@@ -83,6 +95,7 @@ export default function Page({
     upVisit === "inertia" ? (
       <Link
         href={up.href}
+        title={up.label}
         className={UP_CLASS}
       >
         {upBody}
@@ -90,6 +103,7 @@ export default function Page({
     ) : (
       <a
         href={up.href}
+        title={up.label}
         className={UP_CLASS}
       >
         {upBody}
@@ -99,21 +113,27 @@ export default function Page({
 
   return (
     <div className={`mx-auto flex w-full flex-col gap-8 ${WIDTHS[width]}`}>
-      {upLink || title || description ? (
-        <header className="flex flex-col gap-3">
+      {upLink || title || description || actions ? (
+        <header className="flex flex-col items-start gap-4">
           {upLink}
 
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            {title ? (
-              <h1 className="text-2xl font-semibold tracking-tight text-balance text-fg">
-                {title}
-              </h1>
-            ) : null}
+          {title || actions ? (
+            <div className="flex w-full flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              {title ? (
+                <h1 className="min-w-0 wrap-anywhere text-2xl leading-tight font-bold text-balance text-fg sm:text-3xl">
+                  {title}
+                </h1>
+              ) : null}
 
-            {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-          </div>
+              {actions ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
+              ) : null}
+            </div>
+          ) : null}
 
-          {description ? <p className="text-sm text-pretty text-fg-muted">{description}</p> : null}
+          {description ? (
+            <p className="ui-prose -mt-2 text-base text-pretty text-fg-muted">{description}</p>
+          ) : null}
         </header>
       ) : null}
 

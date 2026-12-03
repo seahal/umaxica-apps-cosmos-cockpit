@@ -1,40 +1,44 @@
-import Card from "@/components/ui/Card";
-import ErrorList from "@/components/ui/ErrorList";
-import Page from "@/components/ui/Page";
-import type { IdentityLink } from "@/types/identity";
+import ButtonLink from "@/components/ui/ButtonLink";
+import Page, { type PageUpLink } from "@/components/ui/Page";
+import TextLink from "@/components/ui/TextLink";
 
 type Props = {
   title: string;
-  reset_unavailable: string;
-  toggle_title: string;
-  state_label: string;
-  back_link: IdentityLink;
-  error: string | null;
+  mode_label: string;
+  unavailable_message: string;
+  prerequisite: { message: string; link: PageUpLink } | null;
+  sign_out_message: string;
+  verification_link: PageUpLink;
+  up_link: PageUpLink;
 };
 
 export default function MfaChallengeShow({
   title,
-  reset_unavailable: resetUnavailable,
-  toggle_title: toggleTitle,
-  state_label: stateLabel,
-  back_link: backLink,
-  error,
+  mode_label: modeLabel,
+  unavailable_message: unavailableMessage,
+  prerequisite,
+  sign_out_message: signOutMessage,
+  verification_link: verificationLink,
+  up_link: upLink,
 }: Props) {
   return (
     <Page
       title={title}
-      description={resetUnavailable}
-      up={backLink}
-      width="narrow"
+      up={upLink}
+      upVisit="inertia"
     >
-      <ErrorList errors={error === null ? [] : [error]} />
-
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <span className="font-medium text-fg">{toggleTitle}</span>
-          <span className="text-fg-muted">{stateLabel}</span>
-        </div>
-      </Card>
+      <div className="flex flex-col items-start gap-4">
+        <p>{modeLabel}</p>
+        <p>{unavailableMessage}</p>
+        {prerequisite && (
+          <>
+            <p>{prerequisite.message}</p>
+            <TextLink href={prerequisite.link.href}>{prerequisite.link.label}</TextLink>
+          </>
+        )}
+        <p>{signOutMessage}</p>
+        <ButtonLink href={verificationLink.href}>{verificationLink.label}</ButtonLink>
+      </div>
     </Page>
   );
 }

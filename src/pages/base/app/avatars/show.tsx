@@ -1,34 +1,18 @@
-import ButtonLink from "@/components/ui/ButtonLink";
-import Page from "@/components/ui/Page";
+import Page, { type PageUpLink } from "@/components/ui/Page";
 
-type Props = {
+type AvatarShowProps = {
   title: string;
-  moniker: string;
   handle: string | null;
-  // The server omits the link when the actor may not edit the avatar.
-  edit: { label: string; href: string } | null;
+  up_link: PageUpLink;
 };
 
-export default function AvatarShow({ moniker, handle, edit }: Props) {
+export default function AvatarShow({ title, handle, up_link: upLink }: AvatarShowProps) {
   return (
     <Page
-      title={moniker}
-      {...(handle === null ? {} : { description: handle })}
-      width="narrow"
-      {...(edit === null
-        ? {}
-        : {
-            actions: (
-              <ButtonLink
-                href={edit.href}
-                variant="secondary"
-                size="sm"
-                inertia
-              >
-                {edit.label}
-              </ButtonLink>
-            ),
-          })}
+      title={title}
+      up={upLink}
+      upVisit="inertia"
+      {...(handle ? { description: handle } : {})}
     />
   );
 }

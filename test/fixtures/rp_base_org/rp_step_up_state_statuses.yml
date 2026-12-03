@@ -1,0 +1,24 @@
+# Fixed reference rows; the matching migration inserts them in deployed databases.
+_fixture:
+  model_class: RpBaseOrgStepUpStateStatus
+
+pending:
+  id: <%= RpBaseOrgStepUpStateStatus::PENDING %>
+
+dispatching:
+  id: <%= RpBaseOrgStepUpStateStatus::DISPATCHING %>
+
+installed:
+  id: <%= RpBaseOrgStepUpStateStatus::INSTALLED %>
+
+cancelled:
+  id: <%= RpBaseOrgStepUpStateStatus::CANCELLED %>
+
+expired:
+  id: <%= RpBaseOrgStepUpStateStatus::EXPIRED %>
+
+refused:
+  id: <%= RpBaseOrgStepUpStateStatus::REFUSED %>
+
+indeterminate:
+  id: <%= RpBaseOrgStepUpStateStatus::INDETERMINATE %>

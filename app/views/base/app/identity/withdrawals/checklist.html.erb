@@ -1,0 +1,15 @@
+<% content_for :ceremony_title, t("withdrawal_preparation.checklist_title") %>
+<h1 class="ceremony-title"><%= t("withdrawal_preparation.checklist_title") %></h1>
+<ul>
+  <li>
+    <%= @checks.fetch(:active_avatars) ? t("withdrawal_preparation.avatars_clear") : t("withdrawal_preparation.avatars_blocked") %>
+  </li>
+  <li>
+    <%= @checks.fetch(:pending_transfers) ? t("withdrawal_preparation.transfers_clear") : t("withdrawal_preparation.transfers_blocked") %>
+  </li>
+</ul>
+<% if @checks.values.all? %>
+  <%= link_to t("withdrawal_preparation.review"), confirmation_base_app_identity_withdrawal_path(ri: params[:ri]) %>
+<% end %>
+<%= button_to t("withdrawal_preparation.cancel"), cancel_base_app_identity_withdrawal_path(ri: params[:ri]),
+              method: :delete, class: "ceremony-button ceremony-button--secondary" %>

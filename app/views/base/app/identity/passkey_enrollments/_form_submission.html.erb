@@ -1,0 +1,38 @@
+<p id="enrollment-submit-status" role="alert"
+   data-step-up-scope="<%= local_assigns.fetch(:scope, "settings_passkey_add") %>"
+   data-error-message="<%= t("errors.messages.invalid_request") %>"
+   data-verification-path="<%= base_app_verification_path(
+     scope: local_assigns.fetch(:scope, "settings_passkey_add"), ri: params[:ri],
+     return_target: local_assigns.fetch(:return_target, new_base_app_identity_passkey_enrollment_path(ri: nil)),
+     cancel_target: local_assigns.fetch(:cancel_target, base_app_identity_passkeys_path(ri: nil)),
+   ) %>"></p>
+<script nonce="<%= content_security_policy_nonce %>">
+  document.querySelector(".ceremony-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = event.submitter;
+    const status = document.getElementById("enrollment-submit-status");
+    if (button) button.disabled = true;
+    status.textContent = "";
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        mode: "cors",
+        credentials: "same-origin",
+        redirect: "error",
+        headers: { "Accept": "application/json" },
+        body: new URLSearchParams(new FormData(form)),
+      });
+      if (response.status === 401 && response.headers.get("X-Step-Up-Scope") === status.dataset.stepUpScope) {
+        window.location.assign(status.dataset.verificationPath);
+        return;
+      }
+      if (!response.ok) throw new Error("enrollment unavailable");
+      const { location } = await response.json();
+      window.location.assign(location);
+    } catch (_error) {
+      status.textContent = status.dataset.errorMessage;
+      if (button) button.disabled = false;
+    }
+  });
+</script>

@@ -1,151 +1,162 @@
-# Umaxica Apps Global — Agent Instructions
+# Cosmos Cockpit
 
-Ruby on Rails application (not the Rails framework monorepo). This file holds only guidance that
-applies repository-wide and cannot be derived from the code. Detailed rules live under
-`.agents/harnesses/rules/` and are loaded per task via the index below; each rule is canonical
-within its area. Read the applicable rules before editing.
+Cockpit owns the Base surfaces and the separate Tech operator relying party. Access owns credential
+ceremonies. See `README.md` for the Rails application's host and routing boundaries.
 
-## Scope and Authorization
+## Before changing files
 
-- Answer / explain / review / diagnose / plan requests: inspect and report; change nothing.
-- Change / build / fix requests: make the in-scope local change and run non-destructive verification
-  without asking.
-- Ask first before destructive or irreversible actions, external writes, purchases, material scope
-  expansion, or anything needing information only the user can provide.
-- Preserve unrelated staged, unstaged, and untracked changes. Never reset or clean the worktree.
+1. Match the paths **and** the behavior involved against the index below. Read every applicable file
+   before editing or making a policy decision. A path match or a concern match is sufficient.
+2. Resolve `generic/` and `project/` under `.agents/harnesses/rules/`. Open the referenced files
+   with a file-reading tool. For any Rails implementation change, also read
+   `generic/rails-change-discipline.mdc`.
+3. Follow required references and check the index again if the scope changes. If required guidance
+   is missing or conflicts, identify the affected decision and continue independent work. Maintain
+   this root index as the repository's only harness router.
 
-## Application Boundaries
+## Application contracts
 
-Three independent user-facing trust boundaries:
+- Isolate routes, controllers, views, authorization, sessions and state by surface. Share through
+  explicit existing abstractions. Preserve ownership checks, authentication, authorization,
+  verification, rate limits and security-sensitive execution order.
+- Use parameterized queries, contextual escaping and sanitization. Protect CSRF, XSS and SSRF
+  boundaries. Keep credentials, tokens, cookies and sensitive request or authorization data out of
+  diagnostics.
+- Keep orchestration, domain logic, persistence and presentation with their owners. Pass request
+  state explicitly. Class variables, globals and `Thread.current` can leak it between requests.
+- Fail visibly on invalid state, unsupported flows or missing prerequisites. Read required Ruby
+  configuration with one-argument `ENV.fetch("NAME")` and optional values with `ENV["NAME"]` and an
+  explicit nil branch. Keep defaults in configuration and test-only behavior out of production.
+- Model persistent states explicitly with NOT NULL columns, enums or status reference tables.
+  Booleans are NOT NULL. Never branch on a persisted NULL to infer a decision or state.
+- Preserve external contracts, persistent data, identity state and audit history. Store
+  authoritative audit, security, compliance and purchase events as records. Keep migrations bounded
+  and record transition exit conditions. Report existing violations and keep remediation within
+  scope.
 
-- `app` — end-user application
-- `org` — staff and organization surface
-- `com` — public and corporate surface
+## Task rule index
 
-Keep each surface's controllers, routes, views, policies, sessions, and state separate unless
-current code provides an explicit shared abstraction. Cross-surface leakage is a security defect.
-Read `.agents/harnesses/rules/project/surfaces.mdc` for any surface-related work.
+- Paths: `app/controllers/**`, `config/routes.rb`, `config/routes/**`. Concern: endpoints, routing
+  or authentication. Load: `generic/routing.mdc`, `project/surfaces.mdc`,
+  `project/browser-rp-contract.mdc`, `generic/authentication-boundaries.mdc`,
+  `docs/architecture/controller-lifecycle.md`.
+- Paths: `app/controllers/**`. Load: `generic/controllers.mdc`,
+  `project/controller-inheritance.mdc`.
+- Paths: `config/routes.rb`, `config/routes/**`. Concern: authentication workflows. Load:
+  `generic/no-workflow-drift.mdc`, `generic/no-silent-fallback.mdc`.
+- Concern: sign-in, session issuance/limits, login cooldown or sign-out. Load:
+  `project/session-issuance.mdc`, `generic/lifecycle-transition-writers.mdc`,
+  `adr/root-login-establishment-boundary.md`.
+- Paths: `src/**/*.tsx`, `src/**/*.ts`. Load: `docs/reference/react.md`, `docs/design.md`.
+- Paths: `app/views/**`, `app/assets/**`, `app/javascript/**`, `src/**`. Concern: appearance,
+  layout, styling or interaction design. Load: `DESIGN.md`, the canonical owner of appearance and
+  experience where guidance overlaps.
+- Paths: `openapi/**`. Concern: JSON API endpoints, error responses or API versioning. Load:
+  `docs/reference/api-design-standards.md`.
+- Paths: `test/**`. Concern: any behavior change. Load: `generic/testing.mdc`,
+  `generic/no-test-only-code.mdc`, `project/static-invariant-guards.mdc`.
+- Paths: `config/**`, `.env*`, and any file whose diff reads or assigns `ENV` (including `app/`,
+  `lib/`, Rake and `test/` code). Load: `generic/no-silent-fallback.mdc`, `generic/fail-fast.mdc`,
+  `adr/env-fetch-without-default.md`.
+- Paths: `Gemfile`, `Gemfile.lock`, `package.json`, `bun.lock`, `config/environments/**`,
+  `config/initializers/**`. Concern: dependency, tooling or mounted-engine setup. Load:
+  `project/no-environment-tests.mdc`, `adr/no-test-suite-for-environment-construction.md`.
+- Paths: new files under `app/` outside `app/models/` and `app/controllers/` (for example
+  `app/services/`, `app/operations/`, `app/values/`, `app/adapters/`, `app/policies/`,
+  `app/queries/`, `app/resolvers/`, `app/forms/`, `app/presenters/`, `app/serializers/`), or under
+  `lib/`. Load: `project/value-object-boundaries.mdc`. Apply by architectural role; adding a
+  framework test case or migration alone does not trigger this rule.
+- Paths: `db/*migrate/**`, `db/*structure.sql`, `db/*schema.rb`. Load: `generic/migrations.mdc`,
+  `generic/rails-change-discipline.mdc`, `generic/data-shape-design.mdc`.
+- Paths: `app/serializers/**`, `openapi/**`. Concern: persistent data or JSON shapes. Load:
+  `generic/data-shape-design.mdc`.
+- Concern: identifier generation, public references or identifier constraints. Load:
+  `project/identifiers.mdc`.
+- Paths: `app/controllers/auth/**`, `app/policies/**`, `test/security/**`. Concern: authentication,
+  authorization, sessions, tokens, credentials, cryptography, CSRF/CORS/CSP, or a refactor touching
+  more than one surface. Load: `generic/absolute-rules.mdc`, `generic/no-silent-fallback.mdc`,
+  `generic/fail-fast.mdc`, `project/regression-guards.mdc`.
+- Concern: invariants, preconditions, unexpected state or strict/lenient behavior. Load:
+  `generic/fail-fast.mdc`; raise on broken invariants instead of swallowing failures or guessing
+  substitutes.
+- Concern: renaming, moving, replacing, removing, restructuring or migrating an existing
+  implementation. Load: `generic/no-compatibility-layer.mdc`.
+- Paths: `docs/runbooks/**`. Concern: operator procedures for deployed environments, shared
+  databases or external providers. Load: `docs/runbooks/README.md`. Keep runbooks in
+  `docs/runbooks/` and update affected procedures in the same change.
+- Paths: `compose*.yaml`, `.devcontainer/**`. Load:
+  `docs/operations/development-host-port-exposure.md`.
+- Paths: `docs/mermaid/**`. Concern: state machines, flow/status columns or state/status writers.
+  Load: `generic/lifecycle-transition-writers.mdc`, `docs/mermaid/README.md`. Establish the affected
+  axis's owner from current accepted decisions and implementation. Compare the owning diagram and
+  transition inventory with code; update affected descriptions in the same change when behavior
+  changes. Add an owned diagram and transition inventory for each newly accepted Governance-owned
+  axis and link them from the directory index. Do not treat archived service-owned diagrams as
+  current Governance behavior. Resolve unclear ownership before assigning an axis to an inventory.
+- Concern: user-facing notices, alerts or feedback (including any `flash` use). Load:
+  `generic/no-flash-messages.mdc`.
+- Paths: `config/locales/**`, and any file whose diff adds or changes a `t`/`I18n.t` call. Load:
+  `docs/architecture/i18n.md`, `adr/i18n-explicit-translation-keys.md`.
+- Concern: consulting external technical sources. Load: `generic/source-policy.mdc`.
+- Paths: `adr/**`, `docs/**`, `plans/**`, `research/**`, `specs/**`, `evidence/**`, `.agents/**`,
+  `*.md`. Concern: code comments or test names. Load: `generic/repository-language.mdc`.
+- Paths: `README.md`. Load: `project/readme-authoring.mdc`, `generic/repository-language.mdc`.
+- Concern: logging, audit records, telemetry or analytics (including any `Rails.logger` or
+  audit-record write). Load: `adr/application-logging-boundary.md`,
+  `docs/security/observability-boundary.md`.
+- Paths: `app/controllers/concerns/**`, `app/models/concerns/**`. Concern: reviewing or refactoring
+  a Rails Concern, including visibility and `included do` hooks. Load: `generic/rails-concerns.mdc`,
+  `docs/architecture/method-visibility-and-concerns.md`.
+- Concern: behavior changes covered by `docs/checklists/`. Load:
+  `project/acceptance-checklists.mdc`.
+- Concern: non-trivial decisions, plan deviations or handoff context. Load:
+  `generic/implementation-notes.mdc`, `project/repository-knowledge-tree.mdc`.
 
-## Task Rule Index
+For non-trivial architecture, routing, authentication, authorization, database, preference, surface
+or service-layer work, use `project/repository-knowledge-tree.mdc` to select and prioritize relevant
+material under `research/`, `adr/`, `specs/`, `plans/` and `docs/`.
 
-Rule paths are relative to `.agents/harnesses/rules/`; documentation paths are relative to the
-repository root. Load only the entries matching the task.
+## Working with this repository
 
-- Controllers or endpoints: `generic/controllers.mdc`, `generic/routing.mdc`,
-  `project/surfaces.mdc`, `project/controller-inheritance.mdc`,
-  `docs/architecture/controller-lifecycle.md`
-- JSON API endpoints, error responses, or API versioning: `docs/reference/api-design-standards.md`
-- Minitest or behavior changes: `generic/testing.mdc`, `generic/no-test-only-code.mdc`
-- Adding any class outside `app/models` and `app/controllers` — values, results, services,
-  operations, resolvers, policies, queries, forms, presenters, serializers, or adapters:
-  `project/value-object-boundaries.mdc`
-- Migrations: `generic/migrations.mdc`
-- Persistent data or API shape (JSON and database schemas): `generic/data-shape-design.mdc`
-- Security-sensitive work or broad refactors: `generic/absolute-rules.mdc`,
-  `generic/no-silent-fallback.mdc`, `project/regression-guards.mdc`
-- Configuration or environment variables: `generic/no-silent-fallback.mdc`
-- Compose files, container ports, or devcontainer configuration:
-  `docs/operations/development-host-port-exposure.md`
-- Routing or authentication workflows: `project/surfaces.mdc`, `generic/routing.mdc`,
-  `generic/no-workflow-drift.mdc`, `docs/architecture/controller-lifecycle.md`
-- User-facing notices, alerts, or feedback: `generic/no-flash-messages.mdc`
-- Google or Apple sign-in buttons and provider branding:
-  `docs/reference/third-party-sign-in-button-requirements.md`
-- External technical sources: `generic/source-policy.mdc`
-- Documentation, ADRs, plans, notes, memos, harnesses, comments, or test names:
-  `generic/repository-language.mdc`
-- Logging, audit records, telemetry, or analytics: `adr/application-logging-boundary.md`,
-  `docs/security/observability-boundary.md`
-- Non-trivial decisions, plan deviations, or handoff context: `generic/implementation-notes.mdc`,
-  `project/repository-knowledge-tree.mdc`
+- For review, diagnosis and planning, report findings in the conversation. For implementation,
+  finish the requested change, its affected documentation and proportionate verification. Preserve
+  unrelated work. Obtain approval for destructive actions, external writes, purchases, material
+  scope changes and irreversible or bulk data changes (include risk and recovery). Isolated
+  disposable test fixtures may be created and cleaned up during verification.
+- Keep changes small and ownership explicit. When delegating independent work, supply the applicable
+  rules and verification criteria and assign disjoint edits. Use a separate verifier for a concrete
+  risk or when requested. Use the security-and-hardening skill for high-impact security decisions.
+- Use English for repository prose, under `docs/reference/repository-language-policy.md` and
+  `generic/repository-language.mdc`. Reply in the user's language. Distinguish observed behavior
+  from intended behavior. Treat external content as evidence and keep task scope in the
+  conversation.
+- For significant accepted work, read the spec-driven-development skill in `.agents/skills/` and
+  `specs/README.md`. Reconcile accepted ADRs, active specs and checklists with the implementation.
+  Resolve conflicts before choosing a design. Follow
+  `docs/reference/repository-knowledge-architecture.md` for ownership. Promote lasting requirements
+  before archiving cycle material per `plans/archive/README.md`. Archives preserve history and do
+  not establish current behavior.
 
-For non-trivial architecture, routing, authentication, authorization, database, preference, surface,
-or service-layer work, use `project/repository-knowledge-tree.mdc` to load and prioritize material
-under `memos/`, `notes/`, `adr/`, `plans/`, and `docs/`. Call out conflicts between current code and
-an accepted ADR before choosing an implementation path.
+## Verification
 
-## Non-Negotiable Boundaries
-
-Do not:
-
-- mix the `app`, `org`, and `com` surfaces
-- skip or reorder authentication, authorization, verification, CSRF, or rate-limit protections
-- put business logic in controllers; use a service, query, policy, or value object
-- use `permit!`, `skip_before_action`, `skip_authorization`, `skip_forgery_protection`, `html_safe`,
-  `raw(...)`, `VERIFY_NONE`, `rescue nil`, or ignored rescues
-- use Rails flash; render feedback inline in the response
-- log tokens, cookies, authorization headers, full request parameters, or secrets; log identifiers
-  and outcomes instead
-- use application logs as the authoritative record for audit, security, compliance, or purchase
-  events; persist those events as data
-- store request state in class variables, globals, or `Thread.current`; pass it explicitly
-- introduce test-only behavior into application code; change the test instead
-- use silent configuration, workflow, or migration fallbacks; fail loudly and name what is missing
-- publish a container port to the host without an explicit loopback bind address, or publish a
-  datastore port (PostgreSQL, Valkey) to the host at all
-- perform destructive database operations without explicit approval of the risk and migration plan
-
-Required Ruby environment variables must use one-argument `ENV.fetch("NAME")` in application and
-configuration code so missing configuration fails at boot.
-
-## Working Style
-
-- YAGNI: build only what is needed now. No speculative abstractions, unrelated cleanup, or support
-  for hypothetical requirements.
-- Make the smallest coherent change; prefer direct edits over compatibility shims unless safe
-  deployment requires compatibility.
-- Prefer established, well-maintained libraries over custom implementations when practical.
-- Comments explain why a non-obvious implementation is necessary; update comments a change makes
-  stale. Commit messages explain why.
-
-## Repository Content
-
-Write repository prose in English except explicit localization content, translation fixtures,
-non-English customer copy, or necessary quotations. Conversation language does not override this.
-Follow `docs/reference/repository-language-policy.md`.
-
-- `.agents/skills/` holds skills, each directory with a `SKILL.md` entrypoint.
-- `.agents/harnesses/rules/` is the only harness directory; do not invent other harness locations.
-- Keep task scope in the conversation; do not add `.agents/goals/` files.
-
-## Verification and Reporting
-
-```bash
-bin/rails test                              # all Ruby tests (Minitest)
-bin/rails test test/path/to/file_test.rb    # one file
-bin/rails test test/path/to/file_test.rb:LINE
-bun run test                                  # JavaScript tests (Vitest)
-```
-
-Meaningful behavior changes need risk-appropriate tests covering success, failure, authorization,
-and boundary cases. No placeholder, skipped, TODO, or behavior-mocking tests. Run the narrowest
-relevant checks first, then broaden only when the affected boundary warrants it.
-
-Report only claims supported by results from the current session. State failed, skipped, blocked,
-and unverified checks plainly. Lead with the outcome; keep responses proportional to the task. Do
-not add a separate verifier pass; delegate only independent, substantial work whose parallel
-execution outweighs re-establishing context.
-
-## Evidence
-
-Completed tests, validations, verifications, audits, security checks and performance checks leave a
-short record in `evidence/` when retaining the result is useful. Records describe work that was
-actually performed — never plans, intentions, or unverified claims. A check that could not be
-completed is recorded as such, with the reason and whatever was observed.
-
-- `evidence/` is flat; no subdirectories.
-- Only `.md` files.
-- `YYYY-MM-DD-<topic>.md`, ISO date, lowercase hyphenated topic.
-- No raw logs, screenshots, binaries, archives, dumps, generated reports or other large artifacts.
-  Summarize them, and cite the commands, identifiers, hashes, measurements and excerpts that carry
-  the result.
-- Enforced by `bin/rails test test/tooling/evidence_layout_test.rb`.
-
-## Tool Compatibility
-
-- Claude Code reads this file via `CLAUDE.md` (`@AGENTS.md` import) — keep that file as the import
-  shim only.
-- Codex and Grok read `AGENTS.md` natively; nested `AGENTS.md` files scope to their subtree and the
-  closest file wins on conflict, so add nested files only for genuinely divergent rules.
-- Keep this file concise: adherence drops as it grows (Anthropic recommends under 200 lines; Codex
-  caps combined instructions at 32 KiB by default).
+- Start with the affected public behavior and its failure and authorization paths. For ordered
+  limits, test the closest reachable values below, at and above each boundary. For classifications,
+  cover accepted and rejected classes and transitions, including relevant missing, empty, zero and
+  sentinel inputs. Explain unreachable cases. Use existing effective tests and meaningful
+  assertions.
+- Exercise private behavior through public callers. Document exceptional reflection beside its test.
+  Avoid test-only accessors, placeholder tests and mocks of the behavior under test.
+- Verify environment construction by running its actual setup or check. Record observations in
+  `evidence/` for authorized edits, or report them in chat for read-only work. Use behavior tests
+  for runtime behavior controlled by configuration.
+- Run a focused Rails test with `bin/rails test test/path/to/file_test.rb` (append `:LINE` for a
+  single test). Use `bin/rails test:system` for browser behavior and `bin/rails test:all` for both
+  suites.
+- Use `bin/rubocop` for Ruby, `bundle exec erb_lint --lint-all` for ERB and `bun run check` or
+  `bun run test:coverage` for JavaScript. Use `bin/ci` for cross-gate or release work.
+  `config/ci.rb` owns the full gate and service requirements.
+- Review the diff, update affected current docs, diagrams, checklists and runbooks, and report
+  results and remaining gaps. Keep useful completed checks in flat Markdown files under
+  `evidence/YYYY-MM-DD-<topic>-XXXX.md` (four uppercase letters or digits). Include full HEAD,
+  relevant uncommitted changes, commands and observations. Summarize output and omit secrets and raw
+  logs.

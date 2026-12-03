@@ -1,0 +1,3 @@
+# Empty fixture — clears passkeys left by non-transactional tests before client fixtures reload.
+_fixture:
+  model_class: ClientPasskey

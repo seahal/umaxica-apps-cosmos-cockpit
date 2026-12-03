@@ -10,30 +10,22 @@ module Security
       self.fixture_table_names = []
 
       AUTHENTICATED_SURFACE_CONTROLLERS = [
-        Auth::App::ApplicationController,
-        Auth::Com::ApplicationController,
-        Auth::Org::ApplicationController,
         Base::App::ApplicationController,
-        Base::Com::ApplicationController,
         Base::Org::ApplicationController,
-        Core::App::ApplicationController,
-        Core::Com::ApplicationController,
-        Core::Org::ApplicationController,
-        Side::App::ApplicationController,
-        Side::Com::ApplicationController,
-        Side::Org::ApplicationController,
+        Tech::Org::ApplicationController,
       ].freeze
 
       REQUIRED_ORDER = %i(
+        guard_browser_rp_unsafe_request!
         set_current_context
         reset_flash
-        set_preferences_cookie
         resolve_param_context
         set_region
         transparent_refresh_access_token
         set_current_actor
         apply_localization_preferences
-        set_color_theme
+        set_locale
+        set_timezone
         enforce_verification_if_required
         enforce_access_policy!
         set_current_observability
@@ -43,8 +35,16 @@ module Security
         violations =
           AUTHENTICATED_SURFACE_CONTROLLERS.filter_map do |controller|
             filters = before_filters_for(controller)
-            missing = REQUIRED_ORDER - filters
-            out_of_order = out_of_order_filters(filters)
+            required_order = REQUIRED_ORDER
+            if controller < BrowserRpAuthentication
+              required_order = REQUIRED_ORDER - [:transparent_refresh_access_token]
+            end
+            if controller != Tech::Org::ApplicationController
+              required_order = required_order.dup
+              required_order.insert(required_order.index(:enforce_verification_if_required), :set_color_theme)
+            end
+            missing = required_order - filters
+            out_of_order = out_of_order_filters(filters, required_order)
             next if missing.empty? && out_of_order.empty?
 
             "#{controller.name}: missing=#{missing.inspect}, out_of_order=#{out_of_order.inspect}"
@@ -76,9 +76,9 @@ module Security
         end
       end
 
-      def out_of_order_filters(filters)
+      def out_of_order_filters(filters, required_order)
         positions =
-          REQUIRED_ORDER.filter_map do |filter|
+          required_order.filter_map do |filter|
             index = filters.index(filter)
             [filter, index] if index
           end

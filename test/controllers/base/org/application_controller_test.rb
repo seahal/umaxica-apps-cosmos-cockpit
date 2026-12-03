@@ -12,12 +12,11 @@ module Base
 
         assert_includes controller.class, RateLimit
         assert_includes controller.class, ::PreferenceGlobal
-        assert_includes controller.class, ::PreferenceAdoption
-        assert_includes controller.class, ::AuthenticationOperator
+        assert_includes controller.class, ::BaseExperienceContext
+        assert_includes controller.class, ::BrowserRpAuthentication
         assert_includes controller.class, ::AuthorizationOperator
         assert_includes controller.class, ::VerificationOperator
         assert_includes controller.class, ActionPolicy::Controller
-        assert_includes controller.class, ::OidcSsoInitiator
         assert_includes controller.class, ::ActorSupport
         assert_includes controller.class, ::Finisher
       end
@@ -26,10 +25,13 @@ module Base
         callbacks = ApplicationController._process_action_callbacks
         before_filters = callbacks.select { |c| c.kind == :before }.map(&:filter)
 
-        assert_includes before_filters, :set_preferences_cookie
+        assert_not_includes before_filters, :set_preferences_cookie
         assert_includes before_filters, :resolve_param_context
         assert_includes before_filters, :set_region
         assert_includes before_filters, :set_color_theme
+        after_filters = callbacks.select { |callback| callback.kind == :after }.map(&:filter)
+
+        assert_includes after_filters, :refresh_base_display_snapshot
       end
 
       test "has correct callback order" do
@@ -39,12 +41,14 @@ module Base
         expected_order = %i(
           set_current_context
           reset_flash
-          set_preferences_cookie
           resolve_param_context
           set_region
-          transparent_refresh_access_token
+          enforce_withdrawal_gate!
           set_current_actor
+          enforce_second_passkey_gate!
           apply_localization_preferences
+          set_locale
+          set_timezone
           set_color_theme
           enforce_verification_if_required
           enforce_access_policy!
@@ -60,26 +64,6 @@ module Base
         around_filters = callbacks.select { |c| c.kind == :around }.map(&:filter)
 
         assert_includes around_filters, :with_actor_lifecycle
-      end
-
-      test "has oidc_client_id method" do
-        controller = ApplicationController.new
-
-        assert_respond_to controller, :oidc_client_id
-        assert_equal "base-rails-rp", controller.send(:oidc_client_id)
-      end
-
-      test "has oidc_sign_host method" do
-        controller = ApplicationController.new
-
-        assert_respond_to controller, :oidc_sign_host
-      end
-
-      test "has oidc_base_host method" do
-        controller = ApplicationController.new
-
-        assert_respond_to controller, :oidc_base_host
-        assert_equal ENV.fetch("PUBLIC_BASE_STAFF_URL", "base.org.localhost"), controller.send(:oidc_base_host)
       end
     end
   end

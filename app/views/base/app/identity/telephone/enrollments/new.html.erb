@@ -1,0 +1,9 @@
+<h1><%= t("base.app.credential_lists.telephone.add") %></h1>
+<%= form_with url: base_app_identity_telephone_enrollment_path(ri: params[:ri]), method: :post, class: "ceremony-form" do %>
+  <%= submit_tag t("actions.continue") %>
+<% end %>
+<%= render "base/app/identity/passkey_enrollments/form_submission",
+           scope: "settings_telephone_add",
+           return_target: new_base_app_identity_telephone_enrollment_path(ri: nil),
+           cancel_target: base_app_identity_telephones_path(ri: nil) %>
+<%= link_to t("actions.cancel"), base_app_identity_telephones_path(ri: params[:ri]) %>

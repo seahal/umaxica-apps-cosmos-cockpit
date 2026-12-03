@@ -1,0 +1,7 @@
+<% content_for :ceremony_title, t("oidc_rp.interruption.title") %>
+<h1><%= t("oidc_rp.interruption.title") %></h1>
+<p class="ceremony-description"><%= t("oidc_rp.interruption.body") %></p>
+<div class="ceremony-actions">
+  <a class="ceremony-button ceremony-button--primary" href="<%= interruption_sign_path %>"><%= t("oidc_rp.interruption.sign_in") %></a>
+  <a class="ceremony-button ceremony-button--secondary" href="<%= interruption_cancellation_path %>"><%= t("oidc_rp.interruption.cancel") %></a>
+</div>
