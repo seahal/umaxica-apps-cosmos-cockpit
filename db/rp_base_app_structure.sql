@@ -692,7 +692,7 @@ ALTER SEQUENCE public.rp_sessions_id_seq OWNED BY public.rp_sessions.id;
 -- Name: rp_social_link_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE UNLOGGED TABLE public.rp_social_link_attempts (
+CREATE TABLE public.rp_social_link_attempts (
     id bigint NOT NULL,
     public_id character varying(21) NOT NULL,
     rp_session_id bigint NOT NULL,
@@ -726,7 +726,7 @@ ALTER TABLE ONLY public.rp_social_link_attempts ALTER COLUMN updated_at SET (pg_
 -- Name: rp_social_link_attempts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE UNLOGGED SEQUENCE public.rp_social_link_attempts_id_seq
+CREATE SEQUENCE public.rp_social_link_attempts_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -745,7 +745,7 @@ ALTER SEQUENCE public.rp_social_link_attempts_id_seq OWNED BY public.rp_social_l
 -- Name: rp_social_link_candidates; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE UNLOGGED TABLE public.rp_social_link_candidates (
+CREATE TABLE public.rp_social_link_candidates (
     id bigint NOT NULL,
     attempt_id bigint NOT NULL,
     issuer character varying NOT NULL,
@@ -770,7 +770,7 @@ ALTER TABLE ONLY public.rp_social_link_candidates ALTER COLUMN created_at SET (p
 -- Name: rp_social_link_candidates_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE UNLOGGED SEQUENCE public.rp_social_link_candidates_id_seq
+CREATE SEQUENCE public.rp_social_link_candidates_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -789,7 +789,7 @@ ALTER SEQUENCE public.rp_social_link_candidates_id_seq OWNED BY public.rp_social
 -- Name: rp_social_link_transitions; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE UNLOGGED TABLE public.rp_social_link_transitions (
+CREATE TABLE public.rp_social_link_transitions (
     id bigint NOT NULL,
     attempt_id bigint NOT NULL,
     version integer NOT NULL,
@@ -813,7 +813,7 @@ ALTER TABLE ONLY public.rp_social_link_transitions ALTER COLUMN occurred_at SET 
 -- Name: rp_social_link_transitions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
-CREATE UNLOGGED SEQUENCE public.rp_social_link_transitions_id_seq
+CREATE SEQUENCE public.rp_social_link_transitions_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE

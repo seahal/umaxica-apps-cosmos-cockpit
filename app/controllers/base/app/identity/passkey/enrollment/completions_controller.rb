@@ -5,13 +5,10 @@ module Base
     module Identity
       module Passkey
         module Enrollment
-          class CompletionsController < BaseController
+          class CompletionsController < CredentialEnrollmentController
             AUTHENTICATION_MODE = :private
 
             declare_authentication_mode! :private
-            layout "standalone_ceremony"
-            before_action :protect_enrollment_response
-            after_action :provide_enrollment_destination, only: :create
 
             public
 
@@ -19,7 +16,7 @@ module Base
               authorize!(ClientPasskey, to: :create?)
               # Auth returns here with error=access_denied when the user cancels registration.
               if params[:error] == "access_denied"
-                return redirect_to(base_app_identity_passkeys_path(ri: params[:ri]), status: :see_other)
+                return respond_with_enrollment_location(base_app_identity_passkeys_path(ri: params[:ri]))
               end
 
               reference = enrollment_result_reference
@@ -39,28 +36,7 @@ module Base
               )
               return head :forbidden unless result == :completed
 
-              redirect_to(base_app_identity_passkeys_path(ri: params[:ri]), status: :see_other)
-            end
-
-            private
-
-            def enrollment_result_reference
-              reference = params[:result_ref]
-              reference if reference.is_a?(String) && /\A[0-9a-f]{64}\z/.match?(reference)
-            end
-
-            def protect_enrollment_response
-              response.set_header("Cache-Control", "private, no-store")
-              response.set_header("Referrer-Policy", "no-referrer")
-            end
-
-            def provide_enrollment_destination
-              return unless request.format.json? && response.status == 303
-
-              location = response.headers.delete("Location")
-              response.status = :ok
-              response.content_type = "application/json"
-              self.response_body = { location: }.to_json
+              respond_with_enrollment_location(base_app_identity_passkeys_path(ri: params[:ri]))
             end
           end
         end

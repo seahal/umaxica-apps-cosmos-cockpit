@@ -1,6 +1,0 @@
-<h1><%= params[:kind] == "email" ? t("auth.step_up.register_first_email") : t("auth.step_up.register_first_totp") %></h1>
-<%= form_with url: base_app_identity_first_enrollment_admission_path(kind: params[:kind], ri: params[:ri]), method: :post, class: "ceremony-form" do %>
-  <%= submit_tag t("actions.continue") %>
-<% end %>
-<%= render "base/app/identity/passkey_enrollments/form_submission" %>
-<%= link_to t("actions.cancel"), base_app_identity_path(ri: params[:ri]) %>

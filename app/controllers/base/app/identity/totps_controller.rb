@@ -32,12 +32,18 @@ module Base
         def show
           find_totp
           authorize!(@totp)
-          render inertia: true, props: show_page_props
+          render_totp_details
         end
 
+        # The admission owns both first registration and Step-Up-gated addition
+        # (specs/base-app-totp-management/spec.md AC-1).
         def new
           authorize!(ClientTotpCredential, to: :create?)
-          first_method_resource_addition(kind: "totp", back_path: base_app_identity_totps_path(ri: params[:ri]))
+          return if reject_step_up_for_authentication_context! || step_up_session_revoked?
+
+          redirect_to(
+            new_base_app_identity_totp_enrollment_path(ri: params[:ri]), status: :see_other,
+          )
         end
 
         def edit
@@ -77,10 +83,41 @@ module Base
           authorize!(@totp, to: :destroy?)
           return if require_declared_step_up! == false
 
-          render_credential_unavailable(base_app_identity_totps_path(ri: params[:ri]), status: :unprocessable_content)
+          result = BaseAppTotpRemoval.call(
+            actor: current_client, session: browser_rp_access_state.rp_session,
+            evidence: current_step_up_evidence, public_id: @totp.public_id,
+          )
+          case result
+          when :removed
+            redirect_to(base_app_identity_totps_path(ri: params[:ri]), status: :see_other)
+          when :verification_required
+            redirect_to(base_app_identity_totp_path(@totp.public_id, ri: params[:ri]), status: :see_other)
+          when :blocked
+            render_totp_details(status: :unprocessable_content)
+          else
+            raise ArgumentError, "Unexpected TOTP removal outcome"
+          end
         end
 
         private
+
+        def render_totp_details(status: :ok)
+          removal =
+            if @totp.active? || @totp.inactive?
+              if status == :ok && AuthMethodGuard.can_remove_totp?(current_client, @totp)
+                {
+                  action: base_app_identity_totp_path(@totp.public_id, ri: params[:ri]),
+                  label: t("actions.delete"),
+                  confirmation: t("base.shared.identity.totps.remove_confirm"),
+                }
+              else
+                { blocked_reason: t("base.shared.identity.totps.remove_blocked") }
+              end
+            end
+          props = show_page_props
+          props[:removal] = removal if removal
+          render inertia: "base/app/identity/totps/show", status:, props:
+        end
 
         def render_totp_name(status: :ok)
           path = base_app_identity_totp_path(@totp.public_id, ri: params[:ri])
@@ -128,18 +165,38 @@ module Base
             rows: @totps.map { |totp| serialize_totp(totp) },
           }
 
-          if current_client.security_mode_id == SecurityModeConfigurable::NORMAL &&
-              StepUpBootstrapEligibilityQuery.for_app_session?(
-                actor: current_client, session: browser_rp_access_state.rp_session,
-              )
+          if totp_addition_offered?
             props[:add_link] = {
               label: t("base.app.credential_lists.totp.add"),
-              href: new_base_app_identity_first_enrollment_admission_path(kind: "totp", ri: params[:ri]),
+              href: new_base_app_identity_totp_enrollment_path(ri: params[:ri]),
             }
           else
-            props[:add_unavailable_message] = t("base.app.credential_lists.totp.add_unavailable")
+            props[:add_unavailable_message] = totp_addition_unavailable_message
           end
           props
+        end
+
+        # The list shows the add entry for a first method, or for Normal mode when a Step-Up method
+        # and a lifecycle-ADR slot are both available. The enrollment entrance requires Step-Up.
+        def totp_addition_offered?
+          return false unless current_client.security_mode_id == SecurityModeConfigurable::NORMAL
+          return true if StepUpBootstrapEligibilityQuery.for_app_session?(
+            actor: current_client, session: browser_rp_access_state.rp_session,
+          )
+
+          available_step_up_methods.present? &&
+            ClientTotpCredential.slot_consuming.where(user_id: current_client.id).count <
+              ClientTotpCredential::MAX_TOTP_SLOTS
+        end
+
+        def totp_addition_unavailable_message
+          at_slot_limit = ClientTotpCredential.slot_consuming.where(user_id: current_client.id).count >=
+            ClientTotpCredential::MAX_TOTP_SLOTS
+          if current_client.security_mode_id != SecurityModeConfigurable::NORMAL || at_slot_limit
+            return t("base.app.credential_lists.totp.add_unavailable")
+          end
+
+          unavailable_step_up_message(current_client)
         end
 
         def serialize_totp(totp)

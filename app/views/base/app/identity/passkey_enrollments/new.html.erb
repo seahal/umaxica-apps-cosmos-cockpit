@@ -1,6 +1,6 @@
 <h1><%= t("base.shared.identity.passkeys.enrollment_title") %></h1>
 <% if local_assigns[:step_up_unavailable] %>
-  <p role="alert"><%= t("auth.step_up.recovery_required") %></p>
+  <p role="alert"><%= unavailable_message %></p>
 <% elsif local_assigns[:capacity_reached] %>
   <p role="alert"><%= t("base.shared.identity.passkeys.enrollment_capacity_reached") %></p>
 <% else %>

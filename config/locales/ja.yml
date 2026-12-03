@@ -1097,7 +1097,12 @@ ja:
     step_up:
       login_required:
         title: サインイン状態を確認できませんでした
-        description: 認証基盤のサインイン状態が切れたか、現在のセッションと一致しないため、追加認証を続けられません。いったんログアウトし、サインインし直してから、元の操作をもう一度お試しください。
+        description: 認証サービス側のブラウザセッションがないため、追加の確認は終了しました。このアプリケーションのセッションはサインインしたままです。もう一度サインインしてから、操作をやり直してください。中断した確認は再開しません。
+        sign_in: もう一度サインイン
+      unavailable:
+        resign_in: 確認方法はまだ登録されておらず、このセッションでは初回登録を始められません。パスキー、認証アプリ、またはメールコードでサインインし直すと登録できます。
+        email_locked: メールによる確認は一時的にロックされています。確認手段がなくなったわけではありません。ロックが解けるまで待ってから、もう一度お試しください。
+        recovery_link: アカウント復旧を確認する
       canceled: 認証をキャンセル
       challenge:
         description: リクエストは完了していません。再試行する前に本人確認をしてください。
@@ -1140,6 +1145,7 @@ ja:
         telephone:
           title: 電話番号
           description: 登録済みの電話番号と確認状況を表示します。
+          add: 電話番号を追加
           add_unavailable: 現在、電話番号を追加できません。
         secret:
           title: シークレット
@@ -2047,6 +2053,8 @@ ja:
           notifiable: 通知メール
           promotional: プロモーションメール
           locked: このアドレスの確認後に配信設定を変更できます。
+          remove_blocked: このメールアドレスを削除するには、先にサインインと本人確認に使える別の方法を追加してください。
+          remove_confirm: このメールアドレスを削除しますか？
         sections:
           experience: 表示設定
           account: アカウント
@@ -2076,6 +2084,7 @@ ja:
           unknown_mode: 不明
         totps:
           description: 登録済みの認証アプリを管理します。
+          remove_blocked: この認証アプリを削除するには、先に本人確認に使える別の方法を追加してください。
           remove_confirm: この認証アプリを削除しますか？
           show_description: この認証アプリを確認し、名前を変更できます。
           show_title: 認証アプリ
@@ -3263,6 +3272,9 @@ ja:
           telephone:
             title: "電話番号の確認"
             description: "登録済みの電話番号を確認するには、本人確認が必要です。"
+          telephone_add:
+            title: "電話番号の追加"
+            description: "電話番号を追加するには、本人確認が必要です。"
           secret_view:
             title: "シークレットの表示"
             description: "登録済みのシークレットを表示するには、本人確認が必要です。"

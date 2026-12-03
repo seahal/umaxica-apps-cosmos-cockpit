@@ -50,10 +50,11 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
   end
 
   unavailable_writes = [
-    ["telephones", "new", :get], ["telephones", "create", :post],
     ["telephones", "update", :patch], ["telephones", "destroy", :delete],
-    ["emails", "destroy", :delete], ["totps", "destroy", :delete],
   ]
+  # Email removal is available (specs/base-app-email-removal/spec.md); its Step-Up and refusal paths
+  # are covered by test/controllers/base/app/identity/credential_lists_test.rb and
+  # test/operations/base_app_email_removal_committer_test.rb.
   unavailable_writes.product(%i(configured eligible recovery)).each do |(kind, action, verb), state|
     test "APP #{kind} #{action} remains read-only after its Step-Up gate for #{state} clients" do
       host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
@@ -184,6 +185,16 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
 
         assert_no_difference ["ClientPasskey.count", "ClientEmail.count", "ClientTotpCredential.count",
                               "ClientFirstMethodEnrollment.count", "RpPasskeyEnrollment.count",] do
+          if %w(emails totps).include?(kind)
+            [configured, addition_headers(eligible, host), addition_headers(recovery, host)].each do |headers|
+              process(verb, "https://#{host}#{path}?ri=jp", headers:)
+
+              assert_response :see_other
+              assert_match(%r{/identity/#{kind.singularize}/enrollment/new}, response.location)
+            end
+            next
+          end
+
           process(verb, "https://#{host}#{path}?ri=jp", headers: configured)
 
           assert_plain_text_challenge
@@ -259,17 +270,17 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
     session = RpBaseAppSession.find_by!(public_id: session_ref)
     RpBaseAppSessionAuthenticationEvidence.find_by!(rp_session: session).update!(amr: ["secret"])
 
-    %w(emails passkeys totps).each do |kind|
+    %w(email passkey totp).each do |kind|
       assert_no_difference ["ClientFirstMethodEnrollment.count", "RpPasskeyEnrollment.count"] do
-        get("https://#{host}/identity/#{kind}/new?ri=jp", headers:)
+        get("https://#{host}/identity/#{kind}/enrollment/new?ri=jp", headers:)
 
         assert_response :unprocessable_content
-        assert_includes response.body, I18n.t("auth.step_up.recovery_required")
+        assert_includes response.body, I18n.t("auth.step_up.unavailable.resign_in")
 
-        post("https://#{host}/identity/#{kind}?ri=jp", headers:)
+        post("https://#{host}/identity/#{kind}/enrollment?ri=jp", headers:)
 
         assert_response :unprocessable_content
-        assert_includes response.body, I18n.t("auth.step_up.recovery_required")
+        assert_includes response.body, I18n.t("auth.step_up.unavailable.resign_in")
       end
     end
   end
@@ -595,9 +606,12 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
       if kind == "passkey"
         new_path = new_base_app_identity_passkey_enrollment_path
         create_path = base_app_identity_passkey_enrollment_path
+      elsif kind == "email"
+        new_path = new_base_app_identity_email_enrollment_path
+        create_path = base_app_identity_email_enrollment_path
       else
-        new_path = new_base_app_identity_first_enrollment_admission_path(kind:)
-        create_path = base_app_identity_first_enrollment_admission_path(kind:)
+        new_path = new_base_app_identity_totp_enrollment_path
+        create_path = base_app_identity_totp_enrollment_path
       end
 
       check =
@@ -612,12 +626,7 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
           else
             get("https://#{host}#{new_path}?ri=jp", headers:)
 
-            expected =
-              case state
-              when :eligible then :success
-              when :recovery then ((kind == "passkey") ? :unprocessable_content : :forbidden)
-              else ((kind == "passkey") ? :success : :see_other)
-              end
+            expected = (state == :recovery) ? :unprocessable_content : :success
 
             assert_response expected
             if state == :recovery
@@ -821,6 +830,86 @@ class StepUpRequiredResponseShapeTest < ActionDispatch::IntegrationTest
       assert_equal declaration.fetch(:scope), response.headers["X-Step-Up-Scope"]
     end
   end
+
+  public
+
+  test "empty Step-Up methods name the cause at each enrollment entrance and verification" do
+    host = ENV.fetch("PUBLIC_BASE_SERVICE_URL")
+    entrances = %w(passkey totp email telephone)
+    fresh = actor_for_step_up_state(:eligible)
+    history = actor_for_step_up_state(:recovery)
+    secret_headers = addition_headers(actor_for_step_up_state(:eligible), host)
+    secret_ref = Rack::Utils.parse_cookies_header(secret_headers.fetch("Cookie")).fetch(
+      OidcRpBrowserCredentialContract::SESSION_COOKIE,
+    )
+    RpBaseAppSessionAuthenticationEvidence.find_by!(rp_session: RpBaseAppSession.find_by!(public_id: secret_ref))
+      .update!(amr: ["secret"])
+
+    assert_enrollment_cause(host, entrances, addition_headers(fresh, host), :bootstrap)
+    assert_enrollment_cause(host, entrances, addition_headers(history, host), :recovery)
+    assert_enrollment_cause(host, entrances, secret_headers, :resign_in)
+
+    locked = actor_for_step_up_state(:eligible)
+    now = Time.zone.at(Client.database_now.to_i)
+    email = locked.client_emails.create!(
+      address: "locked-step-up@example.com", user_email_status_id: ClientEmailStatus::VERIFIED,
+      step_up_otp_failures: 5,
+    )
+    email.update!(binding_finalized_at: now)
+    headers = addition_headers(locked, host)
+    {
+      1 => :email_locked,
+      0 => :email_available,
+      -1 => :email_available,
+    }.each do |offset, cause|
+      Client.stub(:database_now, now) do
+        email.update!(step_up_otp_locked_until: now + Rational(offset, 1_000_000))
+
+        assert_enrollment_cause(host, entrances, headers, cause)
+      end
+    end
+  end
+
+  def assert_enrollment_cause(host, entrances, headers, cause)
+    notice = {
+      recovery: I18n.t("auth.step_up.recovery_required"),
+      resign_in: I18n.t("auth.step_up.unavailable.resign_in"),
+      email_locked: I18n.t("auth.step_up.unavailable.email_locked"),
+    }[cause]
+    get("https://#{host}/verification?ri=jp&return_target=/identity", headers:)
+    if cause == :bootstrap
+      assert_includes response.body, I18n.t("auth.step_up.no_available_methods")
+    elsif notice
+      assert_includes response.body, notice
+    else
+      assert_not_includes response.body, I18n.t("auth.step_up.unavailable.email_locked")
+      assert_not_includes response.body, I18n.t("auth.step_up.recovery_required")
+    end
+    entrances.each do |kind|
+      new_path = public_send(:"new_base_app_identity_#{kind}_enrollment_path", ri: "jp")
+      create_path = public_send(:"base_app_identity_#{kind}_enrollment_path", ri: "jp")
+      [new_path, create_path].each do |path|
+        verb = (path == create_path) ? :post : :get
+        if notice
+          assert_no_difference ["ClientFirstMethodEnrollment.count", "RpPasskeyEnrollment.count"] do
+            process(verb, "https://#{host}#{path}", headers:)
+          end
+        else
+          process(verb, "https://#{host}#{path}", headers:)
+        end
+        if notice
+          assert_response :unprocessable_content
+          assert_includes response.body, notice
+        else
+          assert_not_includes response.body, I18n.t("auth.step_up.recovery_required")
+          assert_not_includes response.body, I18n.t("auth.step_up.unavailable.email_locked")
+          assert_not_includes response.body, I18n.t("auth.step_up.unavailable.resign_in")
+        end
+      end
+    end
+  end
+
+  private
 
   def unavailable_write_target(kind, actor, state)
     if kind == "totps"

@@ -579,6 +579,22 @@ module VerificationBase
     result
   end
 
+  def unavailable_step_up_message(actor = current_verification_actor)
+    cause = StepUpUnavailableCauseQuery.call(
+      actor:, session: browser_rp_access_state.rp_session, available_methods: available_step_up_methods(actor),
+    )
+    case cause
+    when :resign_in_for_first_method
+      t("auth.step_up.unavailable.resign_in")
+    when :email_temporarily_locked
+      t("auth.step_up.unavailable.email_locked")
+    when :recovery
+      t("auth.step_up.recovery_required")
+    else
+      raise ArgumentError, "unexpected Step-Up unavailability"
+    end
+  end
+
   def configured_step_up_methods(actor = current_verification_actor)
     return @configured_step_up_methods if actor.nil? && defined?(@configured_step_up_methods)
 

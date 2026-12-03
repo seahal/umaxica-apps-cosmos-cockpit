@@ -676,17 +676,31 @@ class RpStepUpCallbackTest < ActionDispatch::IntegrationTest
           get callback, params: params.merge(state: SecureRandom.urlsafe_base64(32))
 
           assert_response :conflict
+          assert_not_includes response.body, "target_link_uri"
+
+          get callback, params: params.merge(iss: "https://issuer.example.invalid")
+
+          assert_response :conflict
+          assert_not_includes response.body, "target_link_uri"
 
           get(callback, params:)
 
           assert_response :unauthorized
           assert_includes response.headers.fetch("Cache-Control"), "no-store"
+          assert_equal rp_session.public_id, cookies[OidcRpBrowserCredentialContract::SESSION_COOKIE]
           assert_select "h1", text: I18n.t("auth.step_up.login_required.title")
-          assert_select "a[href=?]", "/identity?ri=jp"
+          sign_in = public_send(
+            (realm == "app") ? :base_app_sign_show_path : :base_org_sign_show_path,
+            ri: "jp", target_link_uri: return_target,
+          )
+
+          assert_select "a[href=?]", sign_in
+          assert_not_includes sign_in, "state="
 
           get(callback, params:)
 
           assert_response :conflict
+          assert_not_includes response.body, "target_link_uri"
         end
       end
       stubs.verify_stubbed_calls

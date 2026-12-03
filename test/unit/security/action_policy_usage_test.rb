@@ -46,12 +46,6 @@ class ActionPolicyUsageTest < ActiveSupport::TestCase
 
     # Identity registration and credential ceremony endpoints are sequence-bound controllers.
     # They create or complete pending identity artifacts scoped to the authenticated actor.
-    # First-method mutations use FirstEnrollments::BaseController's before_action, which selects
-    # the email/TOTP policy from the route kind and authorizes the authenticated actor before the
-    # action and its step-up work. Keep these two callback-authorized actions narrowly enumerated.
-    "app/controllers/base/app/identity/first_enrollments/admissions_controller.rb#create",
-    "app/controllers/base/app/identity/first_enrollments/completions_controller.rb#create",
-    "app/controllers/base/app/identity/telephones_controller.rb#create",
     "app/controllers/base/org/identity/rotations_controller.rb#create",
     "app/controllers/base/org/identity/telephones_controller.rb#create",
 
@@ -155,11 +149,15 @@ class ActionPolicyUsageTest < ActiveSupport::TestCase
       content.include?("AUTHENTICATION_MODE = :private")
   end
 
-  def action_body(content, action)
+  def action_body(content, action, depth: 0)
     action_re = Regexp.escape(action)
     match = content.match(
       /^\s*def #{action_re}\b(?<body>[\s\S]*?)(?=^\s*def\s|^\s*private\b|^\s*protected\b|^\s*end\s*$)/,
     )
-    match&.named_captures&.fetch("body")
+    body = match&.named_captures&.fetch("body")
+    return body if body.blank? || depth >= 1
+
+    delegated = body.match(/\A\s*=\s*(?<target>[a-z_][a-z0-9_]*)\s*\z/)
+    delegated ? action_body(content, delegated[:target], depth: depth + 1) : body
   end
 end

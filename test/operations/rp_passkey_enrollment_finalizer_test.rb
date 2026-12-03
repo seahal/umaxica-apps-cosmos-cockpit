@@ -44,6 +44,8 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
       ClientPasskeyCredentialRecord.where(client_passkey_id: passkeys.select(:id)).delete_all
       passkeys.delete_all
       ClientPasskeyAuditOutbox.where(actor_ref: @actor.public_id).delete_all
+      ClientEmail.where(user_id: @actor.id).delete_all
+      ClientContactAuditOutbox.where(owner_ref: @actor.public_id).delete_all
       Client.where(id: @actor.id).delete_all
     end
   end
@@ -559,6 +561,75 @@ class RpPasskeyEnrollmentFinalizerTest < ActiveSupport::TestCase
   ensure
     workers&.size&.times { start << true }
     workers&.each(&:join)
+  end
+
+  test "concurrent passkey email and totp removals keep one usable Step-Up method" do
+    passkey = PasskeyRegistrationOperation.call!(
+      actor: @actor, passkey_class: ClientPasskey, signed_record: "cross-removal #{SecureRandom.uuid}",
+      audit: { event_type: "passkey.registered.settings", surface: "app" },
+      attributes: { webauthn_id: SecureRandom.uuid, public_key: "cross-removal", uv_verified_at: @now },
+    )
+    email = @actor.client_emails.create!(
+      address: "cross-removal-#{SecureRandom.hex(4)}@example.com",
+      user_email_status_id: ClientEmailStatus::VERIFIED,
+    )
+    email.update!(binding_finalized_at: @now)
+    totp = ClientTotpCredential.create_for_user!(
+      user: @actor, user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
+      title: "Authenticator", private_key: ROTP::Base32.random_base32,
+    )
+    @step_up = RpStepUpState.create!(
+      public_id: PublicId.generate, rp_session: @session,
+      state_digest: SecureRandom.hex(32), browser_binding_digest: SecureRandom.hex(32),
+      nonce_digest: SecureRandom.hex(32), pkce_challenge: SecureRandom.urlsafe_base64(32),
+      pkce_verifier_ciphertext: "ciphertext:v1:cross-removal", issuer: @anchor.issuer, realm: "APP",
+      client_id: @anchor.client_id, return_target: "/identity/passkeys", initiating_generation: 0,
+      state_id: RpStepUpStateStatus::PENDING, expires_at: @now + 10.minutes,
+    )
+    stored = RpBaseAppSessionStepUpEvidence.create!(
+      rp_session: @session, rp_step_up_state: @step_up, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["passkey"], auth_time: @now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+    )
+    evidence = StepUpEvidenceValue.new(
+      acr: stored.acr, amr: stored.amr, auth_time: stored.auth_time,
+      sid: @anchor.sid, sub: @actor.public_id, client_id: @anchor.client_id,
+      aud: [OidcClientRegistry.find!(@anchor.client_id).aud], jti: stored.id_token_jti_digest,
+    )
+    calls = [
+      ->(actor, session) { BaseAppPasskeyRemoval.call(actor:, session:, evidence:, public_id: passkey.public_id) },
+      ->(actor, session) { BaseAppEmailRemovalCommitter.call(actor:, session:, evidence:, public_id: email.public_id) },
+      ->(actor, session) { BaseAppTotpRemoval.call(actor:, session:, evidence:, public_id: totp.public_id) },
+    ]
+    ready = Queue.new
+    start = Queue.new
+    AppZenithRecord.connection_pool.release_connection
+    RpBaseAppRecord.connection_pool.release_connection
+    workers = calls.map { |call| removal_worker(call, ready, start) }
+    backends = Timeout.timeout(10) { Array.new(3) { ready.pop } }
+    3.times { start << true }
+    results = Timeout.timeout(10) { workers.map(&:value) }
+
+    assert_equal 3, backends.uniq.size
+    assert_includes results, :blocked
+    assert_predicate StepUpAvailableMethods.call(@actor.reload), :any?
+  ensure
+    workers&.size&.times { start << true }
+    workers&.each(&:join)
+    ClientEmail.where(user_id: @actor.id).delete_all if @actor
+    ClientContactAuditOutbox.where(owner_ref: @actor&.public_id).delete_all if @actor
+  end
+
+  def removal_worker(call, ready, start)
+    Thread.new do
+      AppZenithRecord.connection_pool.with_connection(prevent_permanent_checkout: true) do |connection|
+        connection.execute("SET lock_timeout = '15s'")
+        actor = Client.find(@actor.id)
+        session = RpBaseAppSession.find(@session.id)
+        ready << connection.select_value("SELECT pg_backend_pid()")
+        start.pop
+        call.call(actor, session)
+      end
+    end
   end
 
   test "current evidence on the passkey delete route cannot remove the last usable method" do

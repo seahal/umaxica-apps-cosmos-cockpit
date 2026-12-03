@@ -15,17 +15,15 @@ class Base::App::FirstMethodEnrollmentsTest < ActionDispatch::IntegrationTest
 
   test "first email and TOTP start with a read-only form and an explicit submission to the matching Access ceremony" do
     %w(email totp).each do |kind|
-      params = { kind:, ri: "jp" }
       assert_no_difference "ClientFirstMethodEnrollment.count" do
-        get new_base_app_identity_first_enrollment_admission_path(**params), headers: @headers
+        get new_enrollment_path(kind), headers: @headers
       end
       assert_response :success
-      assert_select "form[action=?]", base_app_identity_first_enrollment_admission_path(**params)
-      assert_equal "no-referrer", response.headers["Referrer-Policy"]
+      assert_select "form[action=?]", enrollment_path(kind)
+      assert_equal "same-origin", response.headers["Referrer-Policy"]
 
       assert_difference "ClientFirstMethodEnrollment.count", 1 do
-        post base_app_identity_first_enrollment_admission_path(**params),
-             headers: @headers.merge("Accept" => "application/json")
+        post enrollment_path(kind), headers: @headers.merge("Accept" => "application/json")
       end
       assert_response :success
       location = URI.parse(response.parsed_body.fetch("location"))
@@ -36,35 +34,36 @@ class Base::App::FirstMethodEnrollmentsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a cancelled Access registration returns to identity without completing an enrollment" do
-    %w(email totp).each do |kind|
-      get base_app_identity_first_enrollment_completion_path(kind:, error: "access_denied", ri: "jp"), headers: @headers
+  test "retired first_enrollments routes are not served" do
+    get "/identity/first_enrollments/totp/admission/new", headers: @headers
 
-      assert_redirected_to base_app_identity_path(ri: "jp"), status: :see_other
-    end
+    assert_response :not_found
+  end
+
+  test "a cancelled Access registration returns without completing an enrollment" do
+    get base_app_identity_email_enrollment_completion_path(error: "access_denied", ri: "jp"), headers: @headers
+
+    assert_redirected_to base_app_identity_emails_path(ri: "jp"), status: :see_other
+
+    get base_app_identity_totp_enrollment_completion_path(error: "access_denied", ri: "jp"), headers: @headers
+
+    assert_redirected_to base_app_identity_totps_path(ri: "jp"), status: :see_other
   end
 
   test "a completion return without a result reference or a cancellation is refused" do
-    get base_app_identity_first_enrollment_completion_path(kind: "totp", error: "server_error", ri: "jp"),
-        headers: @headers
+    get base_app_identity_totp_enrollment_completion_path(error: "server_error", ri: "jp"), headers: @headers
 
     assert_response :bad_request
   end
 
   test "first-method mutations reject callers without an authenticated App session" do
-    paths =
-      %w(email totp).flat_map do |kind|
-        [
-          base_app_identity_first_enrollment_admission_path(kind:, ri: "jp"),
-          base_app_identity_first_enrollment_completion_path(kind:, ri: "jp"),
-        ]
-      end
+    paths = %w(email totp).flat_map { |kind| [enrollment_path(kind), completion_path(kind)] }
 
     assert_no_difference ["ClientFirstMethodEnrollment.count", "ClientEmail.count", "ClientTotpCredential.count"] do
       paths.each do |path|
         post path
 
-        assert_response :redirect
+        assert_response :unauthorized
       end
     end
   end
@@ -73,9 +72,9 @@ class Base::App::FirstMethodEnrollmentsTest < ActionDispatch::IntegrationTest
     @client.update!(security_mode_id: SecurityModeConfigurable::ADVANCED)
     assert_no_difference "ClientFirstMethodEnrollment.count" do
       %w(email totp).each do |kind|
-        post base_app_identity_first_enrollment_admission_path(kind:, ri: "jp"), headers: @headers
+        post enrollment_path(kind), headers: @headers
 
-        assert_response :forbidden
+        assert_response :unprocessable_content
       end
     end
   end
@@ -91,9 +90,72 @@ class Base::App::FirstMethodEnrollmentsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_empty inertia_props.dig("unavailable", "registrations")
     assert_no_difference "ClientFirstMethodEnrollment.count" do
-      post base_app_identity_first_enrollment_admission_path(kind: "totp", ri: "jp"), headers: @headers
+      post enrollment_path("totp"), headers: @headers
     end
-    assert_response :forbidden
+    assert_response :unprocessable_content
+  end
+
+  test "a caller with no Step-Up method cannot open or submit telephone addition" do
+    paths = [
+      new_base_app_identity_telephone_path(ri: "jp"),
+      new_base_app_identity_telephone_enrollment_path(ri: "jp"),
+      base_app_identity_telephone_enrollment_path(ri: "jp"),
+    ]
+
+    assert_no_difference "ClientFirstMethodEnrollment.count" do
+      get paths[0], headers: @headers
+
+      assert_redirected_to paths[1], status: :see_other
+      follow_redirect!(headers: @headers)
+
+      assert_response :unprocessable_content
+      assert_select "[role=alert]", text: I18n.t("auth.step_up.no_available_methods")
+      assert_select "a[href=?]", base_app_identity_mfa_reset_path(ri: "jp"), count: 0
+      assert_select "form", count: 0
+
+      get paths[1], headers: @headers
+
+      assert_response :unprocessable_content
+      assert_select "form", count: 0
+
+      post paths[2], headers: @headers
+
+      assert_response :unprocessable_content
+    end
+  end
+
+  test "an existing Step-Up method issues telephone addition only after Step-Up" do
+    ClientTotpCredential.create_for_user!(
+      user: @client, private_key: ROTP::Base32.random_base32,
+      user_identity_totp_credential_status_id: ClientTotpCredentialStatus::ACTIVE,
+    )
+    new_path = new_base_app_identity_telephone_enrollment_path(ri: "jp")
+    create_path = base_app_identity_telephone_enrollment_path(ri: "jp")
+
+    assert_no_difference "ClientFirstMethodEnrollment.count" do
+      get new_path, headers: @headers
+
+      assert_response :unauthorized
+      assert_equal I18n.t("auth.step_up.challenge.description"), response.body
+    end
+
+    install_current_telephone_evidence(return_target: "/identity/telephone/enrollment/new")
+
+    get new_path, headers: @headers
+
+    assert_response :success
+    assert_select "form[action=?]", create_path
+
+    assert_difference "ClientFirstMethodEnrollment.count", 1 do
+      post create_path, headers: @headers.merge("Accept" => "application/json")
+    end
+    assert_response :success
+    location = URI.parse(response.parsed_body.fetch("location"))
+    query = Rack::Utils.parse_query(location.query)
+
+    assert_equal "/verification/registration/telephone/new", location.path
+    assert_equal "addition", query.fetch("flow")
+    assert_equal "addition", ClientFirstMethodEnrollment.sole.purpose
   end
 
   test "a Secret sign-in cannot bootstrap a first authenticator" do
@@ -105,8 +167,55 @@ class Base::App::FirstMethodEnrollmentsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_empty inertia_props.dig("unavailable", "registrations")
     assert_no_difference "ClientFirstMethodEnrollment.count" do
-      post base_app_identity_first_enrollment_admission_path(kind: "email", ri: "jp"), headers: @headers
+      post enrollment_path("email"), headers: @headers
     end
-    assert_response :forbidden
+    assert_response :unprocessable_content
+  end
+
+  private
+
+  def new_enrollment_path(kind)
+    if kind == "email"
+      new_base_app_identity_email_enrollment_path(ri: "jp")
+    else
+      new_base_app_identity_totp_enrollment_path(ri: "jp")
+    end
+  end
+
+  def enrollment_path(kind)
+    if kind == "email"
+      base_app_identity_email_enrollment_path(ri: "jp")
+    else
+      base_app_identity_totp_enrollment_path(ri: "jp")
+    end
+  end
+
+  def install_current_telephone_evidence(return_target:)
+    cookies = Rack::Utils.parse_cookies_header(@headers.fetch("Cookie"))
+    session = RpBaseAppSession.includes(:op_session_binding).find_by!(
+      public_id: cookies.fetch(OidcRpBrowserCredentialContract::SESSION_COOKIE),
+    )
+    now = RpBaseAppRecord.database_now
+    state = RpStepUpState.create!(
+      public_id: PublicId.generate, rp_session: session,
+      state_digest: SecureRandom.hex(32), browser_binding_digest: SecureRandom.hex(32),
+      nonce_digest: SecureRandom.hex(32), pkce_challenge: SecureRandom.urlsafe_base64(32),
+      pkce_verifier_ciphertext: "ciphertext:v1:telephone-addition",
+      issuer: session.op_session_binding.issuer, realm: "APP", client_id: "base-app-ww", return_target:,
+      initiating_generation: session.installed_generation,
+      state_id: RpStepUpStateStatus::PENDING, expires_at: now + 5.minutes,
+    )
+    RpBaseAppSessionStepUpEvidence.create!(
+      rp_session: session, rp_step_up_state: state, acr: StepUpEvidenceResolver::STEP_UP_ACR,
+      amr: ["totp"], auth_time: now.to_i, id_token_jti_digest: SecureRandom.hex(32),
+    )
+  end
+
+  def completion_path(kind)
+    if kind == "email"
+      base_app_identity_email_enrollment_completion_path(ri: "jp")
+    else
+      base_app_identity_totp_enrollment_completion_path(ri: "jp")
+    end
   end
 end

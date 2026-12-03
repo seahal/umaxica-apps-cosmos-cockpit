@@ -1383,8 +1383,10 @@ CREATE TABLE public.client_first_method_enrollments (
     expires_at timestamp with time zone NOT NULL,
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    purpose character varying NOT NULL,
     CONSTRAINT first_method_digests CHECK (((octet_length(browser_digest) = 32) AND (octet_length(attempt_digest) = 32) AND (octet_length(result_digest) = 32))),
-    CONSTRAINT first_method_kind CHECK (((method_name)::text = ANY ((ARRAY['email'::character varying, 'totp'::character varying])::text[]))),
+    CONSTRAINT first_method_kind CHECK (((method_name)::text = ANY ((ARRAY['email'::character varying, 'totp'::character varying, 'telephone'::character varying])::text[]))),
+    CONSTRAINT first_method_purpose CHECK (((((purpose)::text = 'first_method'::text) AND ((method_name)::text = ANY ((ARRAY['email'::character varying, 'totp'::character varying])::text[]))) OR (((purpose)::text = 'addition'::text) AND ((method_name)::text = ANY ((ARRAY['email'::character varying, 'totp'::character varying, 'telephone'::character varying])::text[]))))),
     CONSTRAINT first_method_public_refs CHECK (((length((public_id)::text) = 21) AND (length((rp_session_ref)::text) = 21))),
     CONSTRAINT first_method_state CHECK (((state)::text = ANY ((ARRAY['issued'::character varying, 'admitted'::character varying, 'proved'::character varying, 'completed'::character varying])::text[])))
 );
@@ -11802,6 +11804,8 @@ ALTER TABLE ONLY public.client_secret_management_receipts
     ADD CONSTRAINT fk_rails_4830b966fb FOREIGN KEY (client_id) REFERENCES public.clients(id);
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261203120001'),
+('20261203120000'),
 ('20261201170001'),
 ('20261130124200'),
 ('20261129235003'),

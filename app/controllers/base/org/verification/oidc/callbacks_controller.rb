@@ -22,18 +22,24 @@ module Base
               code: params[:code], actor: current_operator,
               browser_nonce: session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY],
             )
-            if target == :login_required
-              return render(
-                "shared/identity/step_up_login_required",
-                layout: "standalone_ceremony",
-                status: :unauthorized,
-                locals: { back_path: base_org_identity_path(ri: params[:ri]) },
-              )
-            end
+            return render_step_up_login_required(target) if target.is_a?(RpStepUpCallback::LoginRequired)
 
             return head :conflict unless target
 
             redirect_to(target, status: :see_other, allow_other_host: false)
+          end
+
+          private
+
+          def render_step_up_login_required(target)
+            render(
+              "shared/identity/step_up_login_required",
+              layout: "standalone_ceremony", status: :unauthorized,
+              locals: {
+                back_path: base_org_identity_path(ri: params[:ri]),
+                sign_in_path: rp_sign_path(**{ ri: params[:ri], target_link_uri: target.return_path }.compact),
+              },
+            )
           end
         end
       end

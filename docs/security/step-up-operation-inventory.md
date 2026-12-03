@@ -20,9 +20,12 @@ this evidence. Credential inventory routes remain distinct from the Access cerem
 | C2    | Passkey, email and TOTP additions                                                                                                                            | Existing methods require current evidence. Eligible first-method enrollment uses its existing ceremony. Clients without a usable method or eligibility receive recovery guidance. |
 | C3    | Identity hub, current-session inventory, passkey list, TOTP list, Account Experience and Web Push settings                                                   | The signed-in session is sufficient.                                                                                                                                              |
 
-Telephone writes and email or TOTP removals have no completed Base App write path. Owner-bound
-ceremony completions continue to consume their own authority. A challenged mutation requires a fresh
-user submission after verification.
+Telephone writes and TOTP removals have no completed Base App write path. Email removal
+(`settings_email`, [Base App Email Removal](../../specs/base-app-email-removal/spec.md)) rechecks
+the live RP session and session-wide Step-Up evidence under the Client lock at commit, applies
+`AuthMethodGuard.can_remove_email?`, and releases the binding with a `released` contact audit record
+in the same transaction. Owner-bound ceremony completions continue to consume their own authority. A
+challenged mutation requires a fresh user submission after verification.
 
 Manual Secret management uses the existing Access Step-Up handoff and the
 `settings_secret_credential` scope. Cockpit admits a specific operation and owned target, binds them

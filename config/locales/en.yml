@@ -1099,8 +1099,19 @@ en:
       login_required:
         title: Could not verify your sign-in session
         description:
-          Additional verification cannot continue because your authentication session has expired or
-          no longer matches this session. Sign out, sign back in, and then retry the operation.
+          Additional verification stopped because the authentication service no longer has a browser
+          session. This application session is still signed in. Sign in again, then retry the
+          operation. The interrupted verification is not resumed.
+        sign_in: Sign in again
+      unavailable:
+        resign_in:
+          No verification method is registered yet, and this session cannot start the first
+          registration. Sign in again with a passkey, authenticator app, or email code to register
+          one.
+        email_locked:
+          Email verification is temporarily locked. This is not a permanent loss of verification.
+          Wait until the lock ends, then try again.
+        recovery_link: Review account recovery
       canceled: Cancel verification
       challenge:
         description: Your request was not completed. Confirm your identity before trying again.
@@ -1145,6 +1156,7 @@ en:
         telephone:
           title: Phone numbers
           description: View your registered phone numbers and their verification status.
+          add: Add a phone number
           add_unavailable: Adding a phone number is currently unavailable.
         secret:
           title: Secrets
@@ -2089,6 +2101,9 @@ en:
           notifiable: Notification emails
           promotional: Promotional emails
           locked: Preferences can be changed after this address is verified.
+          remove_blocked:
+            Add another way to sign in and verify your identity before removing this email address.
+          remove_confirm: Remove this email address?
         sections:
           experience: Display preferences
           account: Account
@@ -2118,6 +2133,7 @@ en:
           unknown_mode: Unknown
         totps:
           description: Manage your authenticator apps.
+          remove_blocked: Add another verification method before removing this authenticator app.
           remove_confirm: Remove this authenticator app?
           show_description: Review or rename this authenticator app.
           show_title: Authenticator app
@@ -3328,6 +3344,9 @@ en:
           telephone:
             title: "Review phone numbers"
             description: "Verify your identity to review your registered phone numbers."
+          telephone_add:
+            title: "Add a phone number"
+            description: "Verify your identity to add a phone number."
           secret_view:
             title: "View secrets"
             description: "Verify your identity to view your registered secrets."

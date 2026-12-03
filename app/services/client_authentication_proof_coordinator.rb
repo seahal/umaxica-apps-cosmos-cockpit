@@ -33,7 +33,12 @@ class ClientAuthenticationProofCoordinator
 
     claims = request.claims
     return org_response(claims) if realm == :org
-    if %w(first_method_admission first_email_candidate first_totp_candidate).include?(claims.fetch("operation"))
+    if %w(
+      first_method_admission first_email_candidate first_totp_candidate
+      settings_totp_admission settings_totp_candidate
+      settings_email_admission settings_email_candidate
+      settings_telephone_admission settings_telephone_candidate
+    ).include?(claims.fetch("operation"))
       return first_method_response(claims)
     end
 
@@ -89,7 +94,7 @@ class ClientAuthenticationProofCoordinator
     response_jwt = ClientAuthApiResponseCodec.encode(
       operation:, request_id: claims.fetch("request_id"),
       issuer: ClientRegistrationPeerValue.base_origin, audience: ClientRegistrationPeerValue.auth_origin,
-      result: (operation == "first_method_admission") ? "admitted" : "candidate_received", attributes:,
+      result: operation.end_with?("_admission") ? "admitted" : "candidate_received", attributes:,
     )
     Result.new(status: :verified, response_jwt:, reason: nil)
   end

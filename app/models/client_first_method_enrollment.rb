@@ -4,7 +4,7 @@ class ClientFirstMethodEnrollment < AppZenithRecord
   belongs_to :client
 
   encrypts :payload
-  attr_readonly :client_id, :method_name, :public_id, :rp_session_ref, :browser_digest,
+  attr_readonly :client_id, :method_name, :purpose, :public_id, :rp_session_ref, :browser_digest,
                 :attempt_digest, :result_digest, :expires_at
 
   public

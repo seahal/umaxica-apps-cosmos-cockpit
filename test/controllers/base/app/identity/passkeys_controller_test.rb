@@ -134,6 +134,7 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
 
     assert_response :unprocessable_content
     assert_select "[role=alert]", text: notice
+    assert_select "a[href=?]", base_app_identity_mfa_reset_path(ri: "jp"), count: 0
     assert_select "form", count: 0
   end
 
@@ -214,7 +215,7 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
 
     assert_response :unauthorized
     assert_equal "settings_passkey_add", response.headers["X-Step-Up-Scope"]
-    assert_equal "no-referrer", response.headers["Referrer-Policy"]
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
   end
 
   test "enrollment completion GET after a cancelled registration returns to the passkey list" do
@@ -262,7 +263,7 @@ class Base::App::Identity::PasskeysControllerTest < ActionDispatch::IntegrationT
 
     assert_response :success
     assert_equal "private, no-store", response.headers["Cache-Control"]
-    assert_equal "no-referrer", response.headers["Referrer-Policy"]
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
     assert_select "form[action=?][method=post]", path do
       assert_select "input[name=result_ref][value=?]", reference
     end

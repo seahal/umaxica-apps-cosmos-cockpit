@@ -3,6 +3,7 @@ import Button from "@/components/ui/Button";
 import Checkbox from "@/components/ui/Checkbox";
 import ErrorList from "@/components/ui/ErrorList";
 import type { PageUpLink } from "@/components/ui/Page";
+import { PasskeyRemoval, type PasskeyShowProps } from "@/features/base_identity/PasskeyShow";
 import CredentialFormLayout from "@/features/identity/CredentialFormLayout";
 import { csrfToken } from "@/lib/csrf";
 
@@ -21,6 +22,8 @@ export type EmailSubscriptionEditProps = {
     submit_label: string;
   };
   error_messages: string[];
+  // Offered only on the App surface; the Org surface omits it.
+  removal?: PasskeyShowProps["removal"];
 };
 
 export default function EmailSubscriptionEdit({
@@ -31,6 +34,7 @@ export default function EmailSubscriptionEdit({
   up_link: upLink,
   form,
   error_messages: errorMessages,
+  removal,
 }: EmailSubscriptionEditProps) {
   return (
     <CredentialFormLayout
@@ -94,6 +98,7 @@ export default function EmailSubscriptionEdit({
       ) : (
         <p className="text-base text-fg-muted">{lockedMessage}</p>
       )}
+      <PasskeyRemoval removal={removal} />
     </CredentialFormLayout>
   );
 }

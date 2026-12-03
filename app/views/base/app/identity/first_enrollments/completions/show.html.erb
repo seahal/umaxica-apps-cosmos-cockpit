@@ -1,6 +1,0 @@
-<h1><%= params[:kind] == "email" ? t("auth.step_up.register_first_email") : t("auth.step_up.register_first_totp") %></h1>
-<%= form_with url: base_app_identity_first_enrollment_completion_path(kind: params[:kind], ri: params[:ri]), method: :post do %>
-  <%= hidden_field_tag :result_ref, reference %>
-  <%= submit_tag t("actions.save") %>
-<% end %>
-<%= link_to t("actions.cancel"), base_app_identity_path(ri: params[:ri]) %>

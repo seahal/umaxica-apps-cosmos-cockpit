@@ -108,18 +108,18 @@ module Base
           }
           if current_client.security_mode_id == SecurityModeConfigurable::NORMAL
             registrations << {
-              href: new_base_app_identity_first_enrollment_admission_path(kind: "email", ri: params[:ri]),
+              href: new_base_app_identity_email_enrollment_path(ri: params[:ri]),
               label: t("auth.step_up.register_first_email"),
             }
             registrations << {
-              href: new_base_app_identity_first_enrollment_admission_path(kind: "totp", ri: params[:ri]),
+              href: new_base_app_identity_totp_enrollment_path(ri: params[:ri]),
               label: t("auth.step_up.register_first_totp"),
             }
           end
         end
         message =
           if registrations.empty?
-            t("auth.step_up.recovery_required")
+            unavailable_step_up_message(current_client)
           else
             t("auth.step_up.no_available_methods")
           end
@@ -127,7 +127,7 @@ module Base
           **purpose,
           unavailable: {
             message:,
-            registrations: registrations,
+            registrations:,
           },
           form: nil,
           cancel: verification_cancel_link,
@@ -227,6 +227,9 @@ module Base
         when "settings_telephone"
           { title: t("sign.app.verification.purpose.telephone.title"),
             description: t("sign.app.verification.purpose.telephone.description"), }
+        when "settings_telephone_add"
+          { title: t("sign.app.verification.purpose.telephone_add.title"),
+            description: t("sign.app.verification.purpose.telephone_add.description"), }
         when "settings_passkey"
           { title: t("sign.app.verification.purpose.passkey_management.title"),
             description: t("sign.app.verification.purpose.passkey_management.description"), }

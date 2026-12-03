@@ -27,14 +27,18 @@ module Base
               StepUpBootstrapEligibilityQuery.for_app_session?(
                 actor: current_client, session: browser_rp_access_state.rp_session,
               )
-            return redirect_to(
-              new_base_app_identity_first_enrollment_admission_path(kind:, ri: params[:ri]), status: :see_other,
-            )
+            destination =
+              if kind == "email"
+                new_base_app_identity_email_enrollment_path(ri: params[:ri])
+              else
+                new_base_app_identity_totp_enrollment_path(ri: params[:ri])
+              end
+            return redirect_to(destination, status: :see_other)
           end
 
           if available_step_up_methods.empty?
             return render_credential_unavailable(
-              back_path, status: :unprocessable_content, message: t("auth.step_up.recovery_required"),
+              back_path, status: :unprocessable_content, message: unavailable_step_up_message(current_client),
             )
           end
           return if require_declared_step_up! == false

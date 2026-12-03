@@ -17,7 +17,8 @@ module Base
 
         before_action :authorize_telephone_inventory!, only: :index
         step_up only: :index, scope: "settings_telephone"
-        step_up only: %i(new create show edit update destroy), scope: "settings_telephone", at: :action
+        step_up only: %i(show edit update destroy), scope: "settings_telephone", at: :action
+        step_up only: %i(new create), scope: "settings_telephone_add", at: :action
 
         public
 
@@ -44,7 +45,7 @@ module Base
 
         def new
           authorize!(ClientTelephone, to: :create?)
-          unavailable_telephone_operation
+          redirect_to(new_base_app_identity_telephone_enrollment_path(ri: params[:ri]), status: :see_other)
         end
 
         def edit
@@ -78,14 +79,26 @@ module Base
             title: t("base.app.credential_lists.telephone.title"),
             description: t("base.app.credential_lists.telephone.description"),
             back_link: { label: t("base.shared.identity.up_link"), href: base_app_identity_path(ri: params[:ri]) },
-            add_unavailable_message: t("base.app.credential_lists.telephone.add_unavailable"),
             columns: [
               t("activerecord.attributes.user_telephone.number"),
               t("base.app.credential_lists.status"),
             ],
             empty_message: t("views.sign.app.settings.telephones.index.empty"),
             rows: telephones.map { |telephone| serialize_telephone(telephone) },
-          }
+          }.tap do |props|
+            if contact_addition_offered?
+              props[:add_link] = {
+                label: t("base.app.credential_lists.telephone.add"),
+                href: new_base_app_identity_telephone_enrollment_path(ri: params[:ri]),
+              }
+            else
+              props[:add_unavailable_message] = t("base.app.credential_lists.telephone.add_unavailable")
+            end
+          end
+        end
+
+        def contact_addition_offered?
+          available_step_up_methods.present?
         end
 
         def serialize_telephone(telephone)

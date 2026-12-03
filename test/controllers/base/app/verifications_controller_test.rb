@@ -21,8 +21,8 @@ class Base::App::VerificationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal(
       [
         new_base_app_identity_passkey_enrollment_path(ri: "jp"),
-        new_base_app_identity_first_enrollment_admission_path(kind: "email", ri: "jp"),
-        new_base_app_identity_first_enrollment_admission_path(kind: "totp", ri: "jp"),
+        new_base_app_identity_email_enrollment_path(ri: "jp"),
+        new_base_app_identity_totp_enrollment_path(ri: "jp"),
       ],
       inertia_props.dig("unavailable", "registrations").pluck("href"),
     )
@@ -148,6 +148,7 @@ class Base::App::VerificationsControllerTest < ActionDispatch::IntegrationTest
       "settings_email" => "/identity/emails",
       "settings_email_add" => "/identity/emails/new",
       "settings_telephone" => "/identity/telephones",
+      "settings_telephone_add" => "/identity/telephones/new",
       "settings_passkey" => "/identity/passkeys",
       "settings_passkey_add" => "/identity/passkeys/new",
       "settings_mfa" => "/identity/mfa/challenge",

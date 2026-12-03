@@ -4,6 +4,9 @@ require "digest"
 
 # Correlates an OP callback with the initiating browser and live RP session.
 class RpStepUpCallback
+  # The refused Step-Up is finished. return_path is a same-origin GET path, or nil.
+  LoginRequired = Data.define(:return_path)
+
   class << self
     public
 
@@ -36,21 +39,13 @@ class RpStepUpCallback
               next
             end
 
-            if pending.expires_at <= now
-              decision(entry.status_class::EXPIRED, "expired", "step_up.expired", :expired)
-            elsif code
-              dispatch = pending
-              decision(entry.status_class::DISPATCHING, "dispatch_started", nil, :dispatching)
-            elsif error == "access_denied"
-              return_target = pending.return_target
-              decision(entry.status_class::CANCELLED, "user_cancelled", "step_up.cancelled", :cancelled)
-            else
-              outcome = (error == "login_required") ? :login_required : :refused
-              decision(entry.status_class::REFUSED, "op_error", "step_up.refused", outcome)
-            end
+            classified = classify_pending(entry, pending, now, code:, error:)
+            dispatch = classified.fetch(:dispatch)
+            return_target = classified.fetch(:return_target)
+            classified.fetch(:decision)
           end
         next return_target if result.outcome == :cancelled
-        next :login_required if result.outcome == :login_required
+        next login_required(return_target) if result.outcome == :login_required
         next unless result.outcome == :dispatching
 
         complete_exchange(cell:, entry:, dispatch:, actor:, code:, writer:)
@@ -58,6 +53,34 @@ class RpStepUpCallback
     end
 
     private
+
+    def classify_pending(entry, pending, now, code:, error:)
+      if pending.expires_at <= now
+        { decision: decision(entry.status_class::EXPIRED, "expired", "step_up.expired", :expired),
+          dispatch: nil,
+          return_target: nil, }
+      elsif code
+        { decision: decision(entry.status_class::DISPATCHING, "dispatch_started", nil, :dispatching),
+          dispatch: pending,
+          return_target: nil, }
+      elsif error == "access_denied"
+        { decision: decision(entry.status_class::CANCELLED, "user_cancelled", "step_up.cancelled", :cancelled),
+          dispatch: nil,
+          return_target: pending.return_target, }
+      elsif error == "login_required"
+        { decision: decision(entry.status_class::REFUSED, "op_error", "step_up.refused", :login_required),
+          dispatch: nil,
+          return_target: pending.return_target, }
+      else
+        { decision: decision(entry.status_class::REFUSED, "op_error", "step_up.refused", :refused),
+          dispatch: nil,
+          return_target: nil, }
+      end
+    end
+
+    def login_required(return_target)
+      LoginRequired.new(return_path: RpTargetLinkUri.normalize(return_target))
+    end
 
     def rejection_reason(pending, pending_status_id, browser_digest:, issuer:, code:, error:)
       unless ActiveSupport::SecurityUtils.secure_compare(pending.browser_binding_digest, browser_digest)

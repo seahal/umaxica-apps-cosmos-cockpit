@@ -39,6 +39,12 @@ class ClientAuthApiRequestVerifier
     "first_method_admission" => %w(attempt_ref cer method),
     "first_email_candidate" => %w(attempt_ref cer sub email),
     "first_totp_candidate" => %w(attempt_ref cer sub totp_seed totp_at),
+    "settings_totp_admission" => %w(attempt_ref cer),
+    "settings_totp_candidate" => %w(attempt_ref cer sub totp_seed totp_at),
+    "settings_email_admission" => %w(attempt_ref cer),
+    "settings_email_candidate" => %w(attempt_ref cer sub email),
+    "settings_telephone_admission" => %w(attempt_ref cer),
+    "settings_telephone_candidate" => %w(attempt_ref cer sub telephone),
     "settings_passkey_admission" => %w(attempt_ref cer),
     "settings_passkey_candidate" => %w(attempt_ref sub cer cid cpk uh cnt uv be bs crd),
     "registration_start" => %w(mth idf bdt prf cer browser_digest),
@@ -148,7 +154,11 @@ class ClientAuthApiRequestVerifier
     when "secret_authentication" then validate_secret_authentication(claims)
     when "social_authentication" then validate_social_authentication(claims)
     when "settings_social_link_admission", "settings_social_link_candidate" then validate_settings_social_link(claims)
-    when "first_method_admission", "first_email_candidate", "first_totp_candidate" then validate_first_method(claims)
+    when "first_method_admission", "first_email_candidate", "first_totp_candidate",
+         "settings_totp_admission", "settings_totp_candidate",
+         "settings_email_admission", "settings_email_candidate",
+         "settings_telephone_admission", "settings_telephone_candidate"
+      validate_enrollment_ceremony(claims)
     when "settings_passkey_admission", "settings_passkey_candidate" then validate_settings_passkey(claims)
     when "registration_start" then validate_registration_start(claims)
     when "registration_cancellation", "registration_credential" then validate_registration_proof(claims)
@@ -192,6 +202,49 @@ class ClientAuthApiRequestVerifier
       IdentifierBlindIndex.normalize_email(email) == email
 
     nil
+  end
+
+  def validate_enrollment_ceremony(claims)
+    operation = claims.fetch("operation")
+    return validate_settings_totp(claims) if operation.start_with?("settings_totp_")
+    return validate_settings_email(claims) if operation.start_with?("settings_email_")
+    return validate_settings_telephone(claims) if operation.start_with?("settings_telephone_")
+
+    validate_first_method(claims)
+  end
+
+  def validate_settings_email(claims)
+    return "attempt" unless claims["attempt_ref"].is_a?(String) && CEREMONY_DIGEST_FORMAT.match?(claims["attempt_ref"])
+    return "ceremony" unless claims["cer"].is_a?(String) && HEX_DIGEST_FORMAT.match?(claims["cer"])
+    return if claims.fetch("operation") == "settings_email_admission"
+    return "subject" unless claims["sub"].is_a?(String) && PUBLIC_ID_FORMAT.match?(claims["sub"])
+
+    email = claims["email"]
+    return "email" unless email.is_a?(String) && email.bytesize.between?(3, 254) &&
+      IdentifierBlindIndex.normalize_email(email) == email
+
+    nil
+  end
+
+  def validate_settings_telephone(claims)
+    return "attempt" unless claims["attempt_ref"].is_a?(String) && CEREMONY_DIGEST_FORMAT.match?(claims["attempt_ref"])
+    return "ceremony" unless claims["cer"].is_a?(String) && HEX_DIGEST_FORMAT.match?(claims["cer"])
+    return if claims.fetch("operation") == "settings_telephone_admission"
+    return "subject" unless claims["sub"].is_a?(String) && PUBLIC_ID_FORMAT.match?(claims["sub"])
+
+    number = claims["telephone"]
+    return "telephone" unless number.is_a?(String) && IdentifierBlindIndex.normalize_telephone(number) == number
+
+    nil
+  end
+
+  def validate_settings_totp(claims)
+    return "attempt" unless claims["attempt_ref"].is_a?(String) && CEREMONY_DIGEST_FORMAT.match?(claims["attempt_ref"])
+    return "ceremony" unless claims["cer"].is_a?(String) && HEX_DIGEST_FORMAT.match?(claims["cer"])
+    return if claims.fetch("operation") == "settings_totp_admission"
+    return "subject" unless claims["sub"].is_a?(String) && PUBLIC_ID_FORMAT.match?(claims["sub"])
+
+    validate_first_totp_candidate(claims)
   end
 
   def validate_first_totp_candidate(claims)

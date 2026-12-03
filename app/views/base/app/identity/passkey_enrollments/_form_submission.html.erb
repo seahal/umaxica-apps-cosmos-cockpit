@@ -1,9 +1,10 @@
 <p id="enrollment-submit-status" role="alert"
+   data-step-up-scope="<%= local_assigns.fetch(:scope, "settings_passkey_add") %>"
    data-error-message="<%= t("errors.messages.invalid_request") %>"
    data-verification-path="<%= base_app_verification_path(
-     scope: "settings_passkey_add", ri: params[:ri],
-     return_target: new_base_app_identity_passkey_enrollment_path(ri: nil),
-     cancel_target: base_app_identity_passkeys_path(ri: nil),
+     scope: local_assigns.fetch(:scope, "settings_passkey_add"), ri: params[:ri],
+     return_target: local_assigns.fetch(:return_target, new_base_app_identity_passkey_enrollment_path(ri: nil)),
+     cancel_target: local_assigns.fetch(:cancel_target, base_app_identity_passkeys_path(ri: nil)),
    ) %>"></p>
 <script nonce="<%= content_security_policy_nonce %>">
   document.querySelector(".ceremony-form").addEventListener("submit", async event => {
@@ -22,7 +23,7 @@
         headers: { "Accept": "application/json" },
         body: new URLSearchParams(new FormData(form)),
       });
-      if (response.status === 401 && response.headers.get("X-Step-Up-Scope") === "settings_passkey_add") {
+      if (response.status === 401 && response.headers.get("X-Step-Up-Scope") === status.dataset.stepUpScope) {
         window.location.assign(status.dataset.verificationPath);
         return;
       }

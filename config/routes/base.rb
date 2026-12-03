@@ -266,12 +266,25 @@ scope(module: :base, as: :base) do
           resource :preparation, only: %i(show create)
           resource :completion, only: %i(show create)
         end
-        scope path: "first_enrollments/:kind", module: :first_enrollments, as: :first_enrollment,
-              constraints: { kind: /email|totp/ } do
-          resource :admission, only: %i(new create)
-          resource :completion, only: %i(show create)
-        end
         namespace :passkey do
+          resource :enrollment, only: %i(new create)
+          namespace :enrollment do
+            resource :completion, only: %i(show create)
+          end
+        end
+        namespace :totp do
+          resource :enrollment, only: %i(new create)
+          namespace :enrollment do
+            resource :completion, only: %i(show create)
+          end
+        end
+        namespace :email do
+          resource :enrollment, only: %i(new create)
+          namespace :enrollment do
+            resource :completion, only: %i(show create)
+          end
+        end
+        namespace :telephone do
           resource :enrollment, only: %i(new create)
           namespace :enrollment do
             resource :completion, only: %i(show create)

@@ -32,7 +32,7 @@ class Base::App::Identity::PasskeysController < Base::App::Identity::BaseControl
       unless passkey_bootstrap_eligible?
         return render_credential_unavailable(
           base_app_identity_passkeys_path(ri: params[:ri]), status: :unprocessable_content,
-                                                            message: t("auth.step_up.recovery_required"),
+                                                            message: unavailable_step_up_message(current_client),
         )
       end
     elsif require_declared_step_up! == false
@@ -101,7 +101,7 @@ class Base::App::Identity::PasskeysController < Base::App::Identity::BaseControl
           },
         }
       else
-        { add_unavailable_message: t("auth.step_up.recovery_required") }
+        { add_unavailable_message: unavailable_step_up_message(current_client) }
       end
     props.merge(
       columns: [t("activerecord.attributes.user_passkey.description")],

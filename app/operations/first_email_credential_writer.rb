@@ -13,6 +13,13 @@ class FirstEmailCredentialWriter
       return unless IdentifierBlindIndex.normalize_email(email) == email
 
       ClientEmail.transaction(requires_new: true) do
+        actor.client_emails.effective_binding.lock.each do |existing|
+          existing.release_binding!
+          ClientContactAuditOutbox.record!(
+            contact_kind: "email", event_name: "released", owner_ref: actor.public_id, actor_ref: actor.public_id,
+            contact_ref: existing.public_id, operation_ref:,
+          )
+        end
         contact = ClientEmail.create!(
           user: actor, address: email, user_email_status_id: ClientEmailStatus::VERIFIED,
           binding_finalized_at: ClientEmail.database_now,

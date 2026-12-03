@@ -46,7 +46,7 @@ module Base
 
         def new
           authorize!(ClientEmail, to: :create?)
-          first_method_resource_addition(kind: "email", back_path: base_app_identity_emails_path(ri: params[:ri]))
+          redirect_to(new_base_app_identity_email_enrollment_path(ri: params[:ri]), status: :see_other)
         end
 
         def edit
@@ -90,15 +90,52 @@ module Base
           authorize!(email, to: :destroy?)
           return if require_declared_step_up! == false
 
-          render_credential_unavailable(base_app_identity_emails_path(ri: params[:ri]), status: :unprocessable_content)
+          result = BaseAppEmailRemovalCommitter.call(
+            actor: current_client, session: browser_rp_access_state.rp_session,
+            evidence: current_step_up_evidence, public_id: email.public_id,
+          )
+          case result
+          when :removed
+            redirect_to(base_app_identity_emails_path(ri: params[:ri]), status: :see_other)
+          when :verification_required
+            redirect_to(edit_base_app_identity_email_path(email.public_id, ri: params[:ri]), status: :see_other)
+          when :blocked
+            render_email_preferences(email, status: :unprocessable_content, removal_blocked: true)
+          else
+            raise ArgumentError, "Unexpected email removal outcome"
+          end
         end
 
         private
 
         def authorize_email_inventory! = authorize!(ClientEmail, to: :index?)
 
-        def render_email_preferences(email, status: :ok)
-          render inertia: "base/app/identity/emails/preferences", status:, props: {
+        def render_email_preferences(email, status: :ok, removal_blocked: false)
+          props = email_preferences_props(email, status:)
+          removal = email_removal_props(email, removal_blocked:)
+          props[:removal] = removal if removal
+          # A refused removal explains itself through the removal block, not the preferences form.
+          props[:error_messages] = [] if removal_blocked
+          render inertia: "base/app/identity/emails/preferences", status:, props:
+        end
+
+        # Retired rows and protected rows offer no removal (specs/base-app-email-removal/spec.md AC-1).
+        def email_removal_props(email, removal_blocked:)
+          return unless email.binding_effective? && !email.undeletable?
+
+          if !removal_blocked && AuthMethodGuard.can_remove_email?(current_client, email)
+            {
+              action: base_app_identity_email_path(email.public_id, ri: params[:ri]),
+              label: t("actions.delete"),
+              confirmation: t("base.shared.identity.email_preferences.remove_confirm"),
+            }
+          else
+            { blocked_reason: t("base.shared.identity.email_preferences.remove_blocked") }
+          end
+        end
+
+        def email_preferences_props(email, status:)
+          {
             title: t("base.shared.identity.email_preferences.title"),
             address: email.address,
             editable: !email.subscription_preferences_locked?,
@@ -129,18 +166,24 @@ module Base
             rows: emails.map { |email| serialize_email(email) },
           }
 
-          if current_client.security_mode_id == SecurityModeConfigurable::NORMAL &&
-              StepUpBootstrapEligibilityQuery.for_app_session?(
-                actor: current_client, session: browser_rp_access_state.rp_session,
-              )
+          if contact_addition_offered?
             props[:add_link] = {
               label: t("base.app.credential_lists.email.add"),
-              href: new_base_app_identity_first_enrollment_admission_path(kind: "email", ri: params[:ri]),
+              href: new_base_app_identity_email_enrollment_path(ri: params[:ri]),
             }
           else
             props[:add_unavailable_message] = t("base.app.credential_lists.email.add_unavailable")
           end
           props
+        end
+
+        def contact_addition_offered?
+          return true if current_client.security_mode_id == SecurityModeConfigurable::NORMAL &&
+            StepUpBootstrapEligibilityQuery.for_app_session?(
+              actor: current_client, session: browser_rp_access_state.rp_session,
+            )
+
+          available_step_up_methods.present?
         end
 
         def serialize_email(email)

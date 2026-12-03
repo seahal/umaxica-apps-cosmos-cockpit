@@ -22,14 +22,7 @@ module Base
               code: params[:code], actor: current_client,
               browser_nonce: session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY],
             )
-            if target == :login_required
-              return render(
-                "shared/identity/step_up_login_required",
-                layout: "standalone_ceremony",
-                status: :unauthorized,
-                locals: { back_path: base_app_identity_path(ri: params[:ri]) },
-              )
-            end
+            return render_step_up_login_required(target) if target.is_a?(RpStepUpCallback::LoginRequired)
 
             if target == :signed_out
               reset_session
@@ -47,6 +40,17 @@ module Base
           end
 
           private
+
+          def render_step_up_login_required(target)
+            render(
+              "shared/identity/step_up_login_required",
+              layout: "standalone_ceremony", status: :unauthorized,
+              locals: {
+                back_path: base_app_identity_path(ri: params[:ri]),
+                sign_in_path: rp_sign_path(**{ ri: params[:ri], target_link_uri: target.return_path }.compact),
+              },
+            )
+          end
 
           def install_rotated_session!(rotation)
             nonce = session[BaseAdmissionBrowserBinding::BROWSER_NONCE_SESSION_KEY]
